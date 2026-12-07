@@ -4,7 +4,7 @@
 # Test DB: postgresql://git_affinity:git_affinity@localhost:55432/git_affinity_test
 services:
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17  # PostgreSQL 17 + pgvector (M2)
     container_name: git-affinity-postgres
     environment:
       POSTGRES_USER: git_affinity

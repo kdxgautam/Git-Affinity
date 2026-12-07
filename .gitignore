@@ -25,3 +25,8 @@ reports/
 .vscode/
 .idea/
 .DS_Store
+
+# Service-account keys (ADC is preferred; never commit keys)
+*.json.key
+*-sa-key.json
+gcloud-*.json

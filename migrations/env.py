@@ -24,6 +24,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from git_affinity.db import embedding_models  # noqa: F401  (registers M2 tables on Base)
 from git_affinity.db.engine import prepare_async_url
 from git_affinity.db.models import Base
 

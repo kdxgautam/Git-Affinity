@@ -127,6 +127,35 @@ class Settings(BaseSettings):
     # Comma-separated in the environment, e.g. LICENSE_ALLOWLIST=MIT,Apache-2.0
     license_allowlist: Annotated[tuple[str, ...], NoDecode] = DEFAULT_LICENSE_ALLOWLIST
 
+    # --- Embeddings (M2) --------------------------------------------------------------
+    # Vertex AI uses Application Default Credentials; only the project is configured.
+    google_cloud_project: str | None = None
+    openai_api_key: SecretStr | None = None
+    embed_gemini_model: str = "gemini-embedding-2"
+    # Verified 2026-12-07: `global` and `us` serve gemini-embedding-2; regional ids 404.
+    embed_gemini_location: str = "global"
+    embed_openai_model: str = "text-embedding-3-large"
+    embed_dimensions: int = Field(default=768, ge=64, le=3072)
+    embed_format_version: str = "f1"
+    embed_gemini_price_per_mtok: float = Field(default=0.20, ge=0)  # Vertex online, text
+    embed_openai_price_per_mtok: float = Field(default=0.13, ge=0)
+    embed_max_cost_usd_per_run: float = Field(default=1.00, ge=0)
+    embed_max_cost_usd_total: float = Field(default=5.00, ge=0)
+    embed_gemini_concurrency: int = Field(default=4, ge=1, le=32)
+    embed_openai_concurrency: int = Field(default=4, ge=1, le=32)
+    embed_gemini_batch_size: int = Field(default=32, ge=1, le=250)  # API max 250
+    embed_openai_batch_size: int = Field(default=64, ge=1, le=2048)
+    embed_max_input_tokens: int = Field(default=8192, ge=256)
+    # Safety margin below the provider limit for tokenizer disagreement.
+    embed_token_margin: int = Field(default=192, ge=0)
+    embed_max_retries: int = Field(default=5, ge=0, le=10)
+    embed_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    embed_backoff_base_seconds: float = Field(default=1.0, gt=0)
+    embed_backoff_max_seconds: float = Field(default=60.0, gt=0)
+    embed_chunk_target_chars: int = Field(default=1600, ge=200)
+    embed_max_chunks: int = Field(default=8, ge=1, le=64)
+    embed_profile_max_chars: int = Field(default=24_000, ge=1000)
+
     # --- Misc ------------------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["text", "json"] = "text"
@@ -148,6 +177,16 @@ class Settings(BaseSettings):
         if self.github_token is None or not self.github_token.get_secret_value():
             raise RuntimeError("GITHUB_TOKEN is not configured")
         return self.github_token.get_secret_value()
+
+    def require_openai_key(self) -> str:
+        if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
+            raise RuntimeError("OPENAI_API_KEY is not configured")
+        return self.openai_api_key.get_secret_value()
+
+    def require_google_project(self) -> str:
+        if not self.google_cloud_project:
+            raise RuntimeError("GOOGLE_CLOUD_PROJECT is not configured")
+        return self.google_cloud_project
 
     def ingestion_database_url(self) -> str:
         """Direct URL when available (migrations, ingestion), else the pooled URL."""

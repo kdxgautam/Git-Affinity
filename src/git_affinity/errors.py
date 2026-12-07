@@ -95,6 +95,70 @@ class RateLimitExhaustedError(GitAffinityError):
     """Waiting for a rate-limit reset would exceed GITHUB_MAX_RATE_LIMIT_WAIT_SECONDS."""
 
 
+# --- Embedding providers (M2) -------------------------------------------------------
+
+
+class EmbeddingProviderError(GitAffinityError):
+    """Base for provider errors. Messages never contain credentials or input text.
+
+    `billable_unknown` is True when the request may have been processed (and billed)
+    by the provider even though no usable response arrived.
+    """
+
+    retryable: bool = False
+    billable_unknown: bool = False
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class EmbeddingPermanentError(EmbeddingProviderError):
+    """400/401/403/404 and invalid arguments: not retried. Billing follows
+    `billable_unknown` (False unless a subclass says otherwise)."""
+
+
+class ContextLengthError(EmbeddingPermanentError):
+    """Input exceeded the model context despite client-side validation."""
+
+
+class MalformedEmbeddingResponseError(EmbeddingPermanentError):
+    """HTTP success but unusable payload. Not retried, but WAS processed (billable)."""
+
+    billable_unknown = True
+
+
+class EmbeddingTransientError(EmbeddingProviderError):
+    """5xx and connection errors after the request may have been sent."""
+
+    retryable = True
+    billable_unknown = True
+
+
+class EmbeddingTimeoutError(EmbeddingTransientError):
+    pass
+
+
+class EmbeddingRateLimitedError(EmbeddingTransientError):
+    """429 / RESOURCE_EXHAUSTED: rejected before processing, so not billed."""
+
+    billable_unknown = False
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+    ) -> None:
+        super().__init__(message, status_code=status_code)
+        self.retry_after_seconds = retry_after_seconds
+
+
+class SpendLimitExceededError(GitAffinityError):
+    """A reservation would exceed EMBED_MAX_COST_USD_PER_RUN or _TOTAL. Stop gracefully."""
+
+
 # --- Persistence / runs -------------------------------------------------------------
 
 

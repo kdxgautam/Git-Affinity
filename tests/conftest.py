@@ -14,7 +14,15 @@ import pytest
 
 from git_affinity.config import Settings
 
-_CREDENTIAL_VARS = ("GITHUB_TOKEN", "DATABASE_URL", "DATABASE_DIRECT_URL")
+_CREDENTIAL_VARS = (
+    "GITHUB_TOKEN",
+    "DATABASE_URL",
+    "DATABASE_DIRECT_URL",
+    "OPENAI_API_KEY",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GEMINI_API_KEY",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +41,10 @@ def make_settings() -> Callable[..., Settings]:
             "github_backoff_base_seconds": 0.001,
             "github_backoff_max_seconds": 0.01,
             "github_search_min_interval_seconds": 0.0,
+            "openai_api_key": "sk-test-not-real",
+            "google_cloud_project": "test-project",
+            "embed_backoff_base_seconds": 0.001,
+            "embed_backoff_max_seconds": 0.01,
         }
         values.update(overrides)
         return Settings(_env_file=None, **values)

@@ -11,9 +11,10 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from git_affinity.db.embedding_models import EMBEDDING_TABLES
 from git_affinity.db.engine import create_engine
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
-from git_affinity.db.models import Base
+from git_affinity.db.models import ALL_TABLES, Base
 from git_affinity.schemas.domain import (
     EligibilityStatus,
     IngestionSource,
@@ -25,14 +26,16 @@ from tests.integration.db.builders import fetch_all, fetch_one
 
 pytestmark = pytest.mark.integration
 
-EXPECTED_TABLES = {
-    "alembic_version",
+M1_TABLES = {
     "organizations",
     "repositories",
     "repository_topics",
     "ingestion_runs",
     "sync_state",
 }
+# M2 (0002_embeddings) is covered in detail by test_embedding_schema.py.
+EXPECTED_TABLES = {"alembic_version", *M1_TABLES, *EMBEDDING_TABLES}
+HEAD = "0002_embeddings"
 
 
 def _load_initial_migration() -> ModuleType:
@@ -52,30 +55,29 @@ async def _public_tables(engine: AsyncEngine) -> set[str]:
     return {row["table_name"] for row in rows}
 
 
-async def test_migration_creates_exactly_the_m1_tables(pg_engine: AsyncEngine) -> None:
+async def test_migration_creates_exactly_the_expected_tables(pg_engine: AsyncEngine) -> None:
+    assert set(ALL_TABLES) == M1_TABLES
     assert await _public_tables(pg_engine) == EXPECTED_TABLES
-    assert await current_revision(pg_engine) == "0001_initial"
-    assert head_revision() == "0001_initial"
+    assert await current_revision(pg_engine) == HEAD
+    assert head_revision() == HEAD
 
 
-async def test_no_vector_objects(pg_engine: AsyncEngine) -> None:
-    ext = await fetch_one(
-        pg_engine, "SELECT count(*) AS n FROM pg_extension WHERE extname = 'vector'"
-    )
-    vector_types = await fetch_one(
-        pg_engine, "SELECT count(*) AS n FROM pg_type WHERE typname IN ('vector', 'halfvec')"
-    )
-    vector_columns = await fetch_one(
+async def test_no_vector_objects_in_m1_tables_or_migrations(pg_engine: AsyncEngine) -> None:
+    m1_vector_columns = await fetch_one(
         pg_engine,
         "SELECT count(*) AS n FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND udt_name IN ('vector', 'halfvec', 'sparsevec')",
+        "WHERE table_schema = 'public' AND udt_name IN ('vector', 'halfvec', 'sparsevec') "
+        "AND table_name = ANY(:tables)",
+        tables=sorted(M1_TABLES),
     )
+    # HNSW indexes are created at runtime by PostgresEmbeddingStore.ensure_space, never
+    # by a migration (embedding tests drop the ones they create).
     vector_indexes = await fetch_one(
         pg_engine,
         "SELECT count(*) AS n FROM pg_class c JOIN pg_am a ON a.oid = c.relam "
         "WHERE c.relkind = 'i' AND a.amname IN ('hnsw', 'ivfflat')",
     )
-    assert ext["n"] == vector_types["n"] == vector_columns["n"] == vector_indexes["n"] == 0
+    assert m1_vector_columns["n"] == vector_indexes["n"] == 0
 
 
 async def test_migrated_schema_matches_models(pg_engine: AsyncEngine) -> None:
@@ -113,7 +115,8 @@ async def test_expected_indexes_and_constraints_exist(pg_engine: AsyncEngine) ->
         for row in await fetch_all(
             pg_engine,
             "SELECT conname, confdeltype::text AS confdeltype "
-            "FROM pg_constraint WHERE contype = 'f'",
+            "FROM pg_constraint WHERE contype = 'f' AND conrelid::regclass::text = ANY(:tables)",
+            tables=sorted(M1_TABLES),
         )
     }
     assert fks == {
@@ -157,13 +160,13 @@ def test_upgrade_is_idempotent_from_sync_code(pg_url: str) -> None:
 
     tables, revision, version_rows = asyncio.run(_inspect())
     assert tables == EXPECTED_TABLES
-    assert revision == "0001_initial"
+    assert revision == HEAD
     assert version_rows == 1
 
 
 async def test_upgrade_from_async_code_uses_a_thread(pg_url: str, pg_engine: AsyncEngine) -> None:
     await asyncio.to_thread(upgrade_to_head, pg_url)
-    assert await current_revision(pg_engine) == "0001_initial"
+    assert await current_revision(pg_engine) == HEAD
 
 
 async def test_upgrade_inside_running_loop_fails_clearly(pg_url: str) -> None:

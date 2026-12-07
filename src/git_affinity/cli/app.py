@@ -46,6 +46,15 @@ app.add_typer(db_app, name="db")
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(dataset_app, name="dataset")
 
+
+def _register_m2() -> None:
+    from git_affinity.cli.m2 import embed_app, eval_app, features_app
+
+    app.add_typer(features_app, name="features")
+    app.add_typer(embed_app, name="embed")
+    app.add_typer(eval_app, name="eval")
+
+
 log = logging.getLogger("git_affinity.cli")
 
 _EXIT_CODES = {
@@ -407,6 +416,9 @@ def dataset_report(
     md_path.write_text(render_markdown(report), encoding="utf-8")
     typer.echo(f"Wrote {json_path}")
     typer.echo(f"Wrote {md_path}")
+
+
+_register_m2()
 
 
 def main() -> None:

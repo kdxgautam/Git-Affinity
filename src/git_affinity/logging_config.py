@@ -19,6 +19,10 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "***"),
     (re.compile(r"(?i)\b(bearer|token)\s+[A-Za-z0-9_\-\.]{16,}"), r"\1 ***"),
     (re.compile(r"(?i)(postgres(?:ql)?(?:\+asyncpg)?://[^:/@\s]+:)[^@\s]+@"), r"\1***@"),
+    (re.compile(r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}"), "***"),  # OpenAI
+    (re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}"), "***"),  # Google API keys
+    (re.compile(r"\bya29\.[0-9A-Za-z_\-\.]{20,}"), "***"),  # Google OAuth access tokens
+    (re.compile(r"\b1//[0-9A-Za-z_\-]{20,}"), "***"),  # Google refresh tokens
 )
 
 
@@ -78,3 +82,5 @@ def configure_logging(level: str = "INFO", fmt: str = "text") -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("alembic").setLevel(logging.WARNING)
+    # openai and google-genai use httpx2, which logs full request URLs at INFO.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
