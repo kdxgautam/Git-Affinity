@@ -9,6 +9,8 @@ retrieval, evaluation and the experiment are done by P after S1–S3.
 - [x] 4. (S2) `embeddings/` providers, formatting, token validation, retry, mocked tests [R1, R2, R7]
 - [x] 5. (S3) `documents/` builders and chunker, `quality/features.py`, subset selector, unit tests [R10, R11, R13]
 - [x] 6. (P) Budget ledger service, embedding pipeline, CLI `embed`, `features` [R7, R8, R9]
-- [~] 7. (P) Retrieval + strategies, evaluation harness, query sets, labelling CLI [R6, R12]
-- [~] 8. (P) Neon migration and subset embedding done; evaluation pending — see docs/milestones/M2-handoff.md. Subset experiment (both providers, v1 + v1-ki), provisional labels, metrics
-- [ ] 9. (P) Review, full gates, `docs/milestones/M2.md`, local commit (no push)
+- [x] 7. (P) Retrieval + strategies, evaluation harness, query sets, labelling CLI [R6, R12]
+- [x] 8. (P) Neon migration, subset experiment (both providers, v1 + v1-ki), provisional labels, metrics
+- [x] 9. (P) Review, full gates, `docs/milestones/M2.md`, local commit (no push)
+- [ ] 10. Human review of provisional discovery judgments (`eval label`)
+- [ ] 11. Full-catalogue embedding (awaiting approval)

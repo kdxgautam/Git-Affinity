@@ -1,5 +1,7 @@
 # M2 handoff (paused 2026-12-08 at a safe point)
 
+> **Superseded:** M2 was resumed and completed the same day. Results are in `M2.md`.
+
 M2 was paused on request (low credit) after the subset embedding stage and before the
 evaluation stage. Every external call made so far is persisted and settled in the
 ledger. No run is in progress, no reservation is open, and nothing has been pushed.

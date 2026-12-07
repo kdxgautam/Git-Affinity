@@ -1,0 +1,2885 @@
+{
+ "name": "disc-m2-v1",
+ "description": "Natural-language discovery queries over the m2-150 subset (v1 documents). Tags: topical, contribution (contribution-oriented intent), negative-probe (query designed with topically close but wrong candidates). Judgments are agent-provisional until reviewed with `git-affinity eval label`.",
+ "queries": [
+  {
+   "key": "d01",
+   "text": "detect leaked API keys and secrets before committing code",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d02",
+   "text": "postgres change data capture streaming to kafka",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d03",
+   "text": "self-hosted dashboard to manage docker services and servers",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d04",
+   "text": "terminal UI for monitoring a message broker",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d05",
+   "text": "generate documentation from a GraphQL schema",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d06",
+   "text": "ETL tool to sync data between SaaS APIs and a database",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d07",
+   "text": "OpenUSD file format plugins for 3D and geospatial data",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d08",
+   "text": "rust SQL query plugins for a database client",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d09",
+   "text": "security guardrails for AI coding agents",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d10",
+   "text": "real-time video and audio streaming infrastructure WebRTC",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d11",
+   "text": "web-based 3D medical image viewer",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d12",
+   "text": "HTTP latency and TLS diagnostics command line tool for SREs",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d13",
+   "text": "run Airflow DAGs declared in YAML",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d14",
+   "text": "python library to query AWS Athena and Redshift into pandas dataframes",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d15",
+   "text": "monitor GPU usage on a cluster from the terminal",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d16",
+   "text": "sanitize HAR files and logs to remove tokens and personal data",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d17",
+   "text": "async ORM for SQLite-compatible databases in Rust",
+   "intent": "find a tool",
+   "tags": [
+    "topical",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d18",
+   "text": "life cycle assessment data migration utilities",
+   "intent": "find a tool",
+   "tags": [
+    "topical"
+   ]
+  },
+  {
+   "key": "d19",
+   "text": "Rust database project with a contributing guide where I can help",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d20",
+   "text": "beginner friendly JavaScript CLI tool that welcomes contributions",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d21",
+   "text": "how to build from source and run the tests for a C++ graphics plugin",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d22",
+   "text": "open source data pipeline project with local development setup instructions",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d23",
+   "text": "contribute to a GraphQL documentation tool, development workflow and pull requests",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d24",
+   "text": "security tool for developers that accepts pull requests and has contribution guidelines",
+   "intent": "contribute",
+   "tags": [
+    "contribution",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d25",
+   "text": "Go client library with tests I could contribute to",
+   "intent": "contribute",
+   "tags": [
+    "contribution",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d26",
+   "text": "getting started developing a self-hosted infrastructure management app",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d27",
+   "text": "help improve an open source AI agent memory or retrieval SDK",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d28",
+   "text": "contribute to a React UI component library",
+   "intent": "contribute",
+   "tags": [
+    "contribution",
+    "negative-probe"
+   ]
+  },
+  {
+   "key": "d29",
+   "text": "medical imaging web app open to contributors with build instructions",
+   "intent": "contribute",
+   "tags": [
+    "contribution"
+   ]
+  },
+  {
+   "key": "d30",
+   "text": "Java project for LLM chat or AI assistants that I can contribute to",
+   "intent": "contribute",
+   "tags": [
+    "contribution",
+    "negative-probe"
+   ]
+  }
+ ],
+ "judgments": [
+  {
+   "query": "d01",
+   "repository_id": 1378287083,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1388279148,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1440578186,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1443958846,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1449717332,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1470941887,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1483875624,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d01",
+   "repository_id": 1485064796,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 151716986,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 388025411,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1190025576,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1196739196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1328376523,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1366880579,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1423985243,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d02",
+   "repository_id": 1478997954,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 388025411,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 536229199,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1299582943,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1387936918,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1400781736,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1426981177,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1438650483,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1449850197,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d03",
+   "repository_id": 1478125022,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 151716986,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 628937024,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1149896353,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1268359128,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1299582943,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1415535196,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1423807535,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1438650483,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d04",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 271746033,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 1356438930,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 1358322787,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 1365713734,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 1450037641,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d05",
+   "repository_id": 1486872047,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 151716986,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 165772648,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 194154001,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 201061542,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 215721755,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1190025576,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1196739196,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1303710140,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1328376523,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1372008597,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1423985243,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1449850197,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d06",
+   "repository_id": 1478997954,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 205201673,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 536229199,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1318857096,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1335920644,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1383158752,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1398138260,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1443666901,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1451797322,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1457602529,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1458753229,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d07",
+   "repository_id": 1478036151,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1196739196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1217058675,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1292181505,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1401079620,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1441345004,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1451797322,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1457602529,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1458658453,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d08",
+   "repository_id": 1458753229,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1179999792,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1253142717,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1378287083,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1390809848,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1405818840,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1423807535,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1427048987,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1427569919,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1440578186,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1440988694,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1443868879,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1443958846,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1459379501,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1478786732,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1479066852,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d09",
+   "repository_id": 1483875624,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 458046043,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 626201997,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 628937024,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1200774035,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1281875716,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1299582943,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1438491149,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1438650483,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1443286344,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1450530840,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1451945833,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d10",
+   "repository_id": 1482783373,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 113836550,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 205201673,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1318857096,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1335920644,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1365713734,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1398138260,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1423807535,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1427048987,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1438650483,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1482783373,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d11",
+   "repository_id": 1483090770,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1268359128,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1299582943,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1353608448,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1372008597,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1395790852,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1398862361,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1413354058,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1415535196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1440578186,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1461720825,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1470146400,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1478125022,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d12",
+   "repository_id": 1485064796,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 165772648,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 201061542,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1190025576,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1196739196,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1299582943,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1373264878,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1423985243,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d13",
+   "repository_id": 1449850197,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 172615836,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 194154001,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 201061542,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 644880826,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 1113066912,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 1196739196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d14",
+   "repository_id": 1449850197,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 201061542,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1149896353,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1253142717,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1268359128,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1299582943,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1388424858,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1397119867,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1423807535,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1438491149,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1438650483,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1459706965,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1478278960,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1482783373,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d15",
+   "repository_id": 1483875624,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 688398456,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1353608448,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1378287083,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1388279148,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1400781736,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1440578186,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1449717332,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1470146400,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d16",
+   "repository_id": 1470941887,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1113066912,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1196739196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1217058675,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1372008597,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1383158752,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1388424858,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1399742975,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1401079620,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1441345004,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1451797322,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1457602529,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1458753229,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d17",
+   "repository_id": 1478278960,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 194154001,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 201061542,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 215721755,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 586794789,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 671613277,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 832363318,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 1196739196,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 1383158752,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 1449850197,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d18",
+   "repository_id": 1450530840,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1113066912,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1217058675,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1292181505,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1372008597,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1383158752,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1385085983,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1387936918,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1388424858,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1401079620,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1441345004,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1451797322,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1457602529,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1458658453,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1458753229,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d19",
+   "repository_id": 1478278960,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 194154001,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1180421941,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1268027733,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1281875716,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1365713734,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1373264878,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1385085983,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1398862361,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1423807535,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1440578186,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1449717332,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1470146400,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1470941887,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1479066852,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d20",
+   "repository_id": 1483090770,
+   "grade": 1,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 205201673,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 388025411,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1217058675,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1268027733,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1303710140,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1318857096,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1335920644,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1392328938,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1397119867,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1398138260,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1441345004,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1457602529,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d21",
+   "repository_id": 1458753229,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 194154001,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 388025411,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1190025576,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1196739196,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1353608448,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1423985243,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1449850197,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1450037641,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d22",
+   "repository_id": 1478997954,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 271746033,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1353608448,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1356438930,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1358322787,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1385085983,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1387936918,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1405818840,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1450037641,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1473694103,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d23",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1387936918,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1388279148,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1390809848,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1398836426,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1398862361,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1405818840,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1440578186,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1443286344,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1443958846,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1449717332,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1470941887,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1483875624,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d24",
+   "repository_id": 1485064796,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1362339654,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1412519566,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1413354271,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1448663378,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1458852162,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1463081918,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1469721329,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1473834136,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1480891306,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1483462322,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1484269775,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d25",
+   "repository_id": 1486201850,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1190025576,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1385085983,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1387936918,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1392328938,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1400781736,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1426981177,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1430063350,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1438650483,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1449850197,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1450530840,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d26",
+   "repository_id": 1478125022,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1372429474,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1383158752,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1412519566,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1413354271,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1427048987,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1438491149,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1459053202,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1459379501,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1474886319,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d27",
+   "repository_id": 1479066852,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 626201997,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 628937024,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 671613277,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1015419739,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1180421941,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1387936918,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1405818840,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1443286344,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1478036151,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1478786732,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d28",
+   "repository_id": 1479066852,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 113836550,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 205201673,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 388025411,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 536229199,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1268027733,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1281875716,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1385085983,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1405818840,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1438650483,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1450037641,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d29",
+   "repository_id": 1478125022,
+   "grade": 0,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 688398456,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1369637497,
+   "grade": 1,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1372429474,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1402280004,
+   "grade": 3,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1413354058,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1427048987,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1427569919,
+   "grade": 0,
+   "hard_negative": true,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1459379501,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  },
+  {
+   "query": "d30",
+   "repository_id": 1474886319,
+   "grade": 2,
+   "hard_negative": false,
+   "judge": "agent",
+   "provisional": true
+  }
+ ]
+}
