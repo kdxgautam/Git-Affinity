@@ -1,0 +1,697 @@
+{
+ "queries": 100,
+ "pool_size": {
+  "max": 76,
+  "min": 22,
+  "mean": 51.16
+ },
+ "known_items": {
+  "targets": 22,
+  "retrieved_by_source": {
+   "lexical": 18,
+   "semantic": 22,
+   "exact_name": 8,
+   "fuzzy_name": 20
+  }
+ },
+ "pairs_total": 5116,
+ "source_status": {
+  "lexical": {
+   "ok": 100
+  },
+  "semantic": {
+   "ok": 100
+  },
+  "exact_name": {
+   "ok": 16,
+   "not_name_like": 84
+  },
+  "fuzzy_name": {
+   "ok": 42,
+   "not_name_like": 58
+  }
+ },
+ "dataset_sha256": "508487ce57dbdff74de21521c7d05d6841e763df19c59e236c158da46a9493c2",
+ "pairwise_overlap": {
+  "semantic&lexical": 784,
+  "lexical&exact_name": 10,
+  "lexical&fuzzy_name": 211,
+  "semantic&exact_name": 10,
+  "semantic&fuzzy_name": 221,
+  "exact_name&fuzzy_name": 12
+ },
+ "source_candidates": {
+  "lexical": 2750,
+  "semantic": 2974,
+  "exact_name": 12,
+  "fuzzy_name": 416
+ },
+ "aux_only_candidates": 51,
+ "unique_repositories": 2451,
+ "constraint_negatives": 51,
+ "pool_size_by_category": {
+  "typo": {
+   "mean": 45.1,
+   "pairs": 451,
+   "queries": 10
+  },
+  "metadata": {
+   "mean": 47.3,
+   "pairs": 473,
+   "queries": 10
+  },
+  "ambiguous": {
+   "mean": 60.4,
+   "pairs": 302,
+   "queries": 5
+  },
+  "known_item": {
+   "mean": 43.4,
+   "pairs": 651,
+   "queries": 15
+  },
+  "contribution": {
+   "mean": 54.3,
+   "pairs": 814,
+   "queries": 15
+  },
+  "nl_discovery": {
+   "mean": 54.6,
+   "pairs": 1366,
+   "queries": 25
+  },
+  "tech_discovery": {
+   "mean": 53.0,
+   "pairs": 1059,
+   "queries": 20
+  }
+ },
+ "source_unique_candidates": {
+  "lexical": 1896,
+  "semantic": 2110,
+  "exact_name": 0,
+  "fuzzy_name": 124
+ },
+ "per_query": [
+  {
+   "pool": 76,
+   "query": "am01",
+   "aux_only": 0,
+   "retrieved": 76
+  },
+  {
+   "pool": 69,
+   "query": "am02",
+   "aux_only": 0,
+   "retrieved": 69
+  },
+  {
+   "pool": 49,
+   "query": "am03",
+   "aux_only": 0,
+   "retrieved": 49
+  },
+  {
+   "pool": 59,
+   "query": "am04",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 49,
+   "query": "am05",
+   "aux_only": 0,
+   "retrieved": 49
+  },
+  {
+   "pool": 58,
+   "query": "co01",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 58,
+   "query": "co02",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 55,
+   "query": "co03",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 57,
+   "query": "co04",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 54,
+   "query": "co05",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 56,
+   "query": "co06",
+   "aux_only": 0,
+   "retrieved": 56
+  },
+  {
+   "pool": 44,
+   "query": "co07",
+   "aux_only": 0,
+   "retrieved": 44
+  },
+  {
+   "pool": 58,
+   "query": "co08",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 58,
+   "query": "co09",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 55,
+   "query": "co10",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 55,
+   "query": "co11",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 53,
+   "query": "co12",
+   "aux_only": 0,
+   "retrieved": 53
+  },
+  {
+   "pool": 51,
+   "query": "co13",
+   "aux_only": 0,
+   "retrieved": 51
+  },
+  {
+   "pool": 43,
+   "query": "co14",
+   "aux_only": 0,
+   "retrieved": 43
+  },
+  {
+   "pool": 59,
+   "query": "co15",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 53,
+   "query": "ki01",
+   "aux_only": 0,
+   "retrieved": 53
+  },
+  {
+   "pool": 35,
+   "query": "ki02",
+   "aux_only": 0,
+   "retrieved": 35
+  },
+  {
+   "pool": 63,
+   "query": "ki03",
+   "aux_only": 0,
+   "retrieved": 63
+  },
+  {
+   "pool": 34,
+   "query": "ki04",
+   "aux_only": 0,
+   "retrieved": 34
+  },
+  {
+   "pool": 50,
+   "query": "ki05",
+   "aux_only": 0,
+   "retrieved": 50
+  },
+  {
+   "pool": 33,
+   "query": "ki06",
+   "aux_only": 0,
+   "retrieved": 33
+  },
+  {
+   "pool": 58,
+   "query": "ki07",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 30,
+   "query": "ki08",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 30,
+   "query": "ki09",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 46,
+   "query": "ki10",
+   "aux_only": 0,
+   "retrieved": 46
+  },
+  {
+   "pool": 30,
+   "query": "ki11",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 30,
+   "query": "ki12",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 41,
+   "query": "ki13",
+   "aux_only": 0,
+   "retrieved": 41
+  },
+  {
+   "pool": 70,
+   "query": "ki14",
+   "aux_only": 0,
+   "retrieved": 70
+  },
+  {
+   "pool": 48,
+   "query": "ki15",
+   "aux_only": 0,
+   "retrieved": 48
+  },
+  {
+   "pool": 53,
+   "query": "me01",
+   "aux_only": 10,
+   "retrieved": 43
+  },
+  {
+   "pool": 55,
+   "query": "me02",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 58,
+   "query": "me03",
+   "aux_only": 4,
+   "retrieved": 54
+  },
+  {
+   "pool": 31,
+   "query": "me04",
+   "aux_only": 9,
+   "retrieved": 22
+  },
+  {
+   "pool": 57,
+   "query": "me05",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 53,
+   "query": "me06",
+   "aux_only": 3,
+   "retrieved": 50
+  },
+  {
+   "pool": 53,
+   "query": "me07",
+   "aux_only": 5,
+   "retrieved": 48
+  },
+  {
+   "pool": 42,
+   "query": "me08",
+   "aux_only": 1,
+   "retrieved": 41
+  },
+  {
+   "pool": 49,
+   "query": "me09",
+   "aux_only": 9,
+   "retrieved": 40
+  },
+  {
+   "pool": 22,
+   "query": "me10",
+   "aux_only": 10,
+   "retrieved": 12
+  },
+  {
+   "pool": 54,
+   "query": "nl01",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 49,
+   "query": "nl02",
+   "aux_only": 0,
+   "retrieved": 49
+  },
+  {
+   "pool": 57,
+   "query": "nl03",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 58,
+   "query": "nl04",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 58,
+   "query": "nl05",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 57,
+   "query": "nl06",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 53,
+   "query": "nl07",
+   "aux_only": 0,
+   "retrieved": 53
+  },
+  {
+   "pool": 56,
+   "query": "nl08",
+   "aux_only": 0,
+   "retrieved": 56
+  },
+  {
+   "pool": 59,
+   "query": "nl09",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 50,
+   "query": "nl10",
+   "aux_only": 0,
+   "retrieved": 50
+  },
+  {
+   "pool": 51,
+   "query": "nl11",
+   "aux_only": 0,
+   "retrieved": 51
+  },
+  {
+   "pool": 57,
+   "query": "nl12",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 52,
+   "query": "nl13",
+   "aux_only": 0,
+   "retrieved": 52
+  },
+  {
+   "pool": 54,
+   "query": "nl14",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 59,
+   "query": "nl15",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 57,
+   "query": "nl16",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 54,
+   "query": "nl17",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 54,
+   "query": "nl18",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 56,
+   "query": "nl19",
+   "aux_only": 0,
+   "retrieved": 56
+  },
+  {
+   "pool": 48,
+   "query": "nl20",
+   "aux_only": 0,
+   "retrieved": 48
+  },
+  {
+   "pool": 57,
+   "query": "nl21",
+   "aux_only": 0,
+   "retrieved": 57
+  },
+  {
+   "pool": 58,
+   "query": "nl22",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 56,
+   "query": "nl23",
+   "aux_only": 0,
+   "retrieved": 56
+  },
+  {
+   "pool": 48,
+   "query": "nl24",
+   "aux_only": 0,
+   "retrieved": 48
+  },
+  {
+   "pool": 54,
+   "query": "nl25",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 54,
+   "query": "te01",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 52,
+   "query": "te02",
+   "aux_only": 0,
+   "retrieved": 52
+  },
+  {
+   "pool": 76,
+   "query": "te03",
+   "aux_only": 0,
+   "retrieved": 76
+  },
+  {
+   "pool": 45,
+   "query": "te04",
+   "aux_only": 0,
+   "retrieved": 45
+  },
+  {
+   "pool": 54,
+   "query": "te05",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 59,
+   "query": "te06",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 70,
+   "query": "te07",
+   "aux_only": 0,
+   "retrieved": 70
+  },
+  {
+   "pool": 43,
+   "query": "te08",
+   "aux_only": 0,
+   "retrieved": 43
+  },
+  {
+   "pool": 55,
+   "query": "te09",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 53,
+   "query": "te10",
+   "aux_only": 0,
+   "retrieved": 53
+  },
+  {
+   "pool": 58,
+   "query": "te11",
+   "aux_only": 0,
+   "retrieved": 58
+  },
+  {
+   "pool": 50,
+   "query": "te12",
+   "aux_only": 0,
+   "retrieved": 50
+  },
+  {
+   "pool": 43,
+   "query": "te13",
+   "aux_only": 0,
+   "retrieved": 43
+  },
+  {
+   "pool": 47,
+   "query": "te14",
+   "aux_only": 0,
+   "retrieved": 47
+  },
+  {
+   "pool": 48,
+   "query": "te15",
+   "aux_only": 0,
+   "retrieved": 48
+  },
+  {
+   "pool": 53,
+   "query": "te16",
+   "aux_only": 0,
+   "retrieved": 53
+  },
+  {
+   "pool": 50,
+   "query": "te17",
+   "aux_only": 0,
+   "retrieved": 50
+  },
+  {
+   "pool": 43,
+   "query": "te18",
+   "aux_only": 0,
+   "retrieved": 43
+  },
+  {
+   "pool": 51,
+   "query": "te19",
+   "aux_only": 0,
+   "retrieved": 51
+  },
+  {
+   "pool": 55,
+   "query": "te20",
+   "aux_only": 0,
+   "retrieved": 55
+  },
+  {
+   "pool": 52,
+   "query": "ty01",
+   "aux_only": 0,
+   "retrieved": 52
+  },
+  {
+   "pool": 43,
+   "query": "ty02",
+   "aux_only": 0,
+   "retrieved": 43
+  },
+  {
+   "pool": 54,
+   "query": "ty03",
+   "aux_only": 0,
+   "retrieved": 54
+  },
+  {
+   "pool": 30,
+   "query": "ty04",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 30,
+   "query": "ty05",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 48,
+   "query": "ty06",
+   "aux_only": 0,
+   "retrieved": 48
+  },
+  {
+   "pool": 30,
+   "query": "ty07",
+   "aux_only": 0,
+   "retrieved": 30
+  },
+  {
+   "pool": 47,
+   "query": "ty08",
+   "aux_only": 0,
+   "retrieved": 47
+  },
+  {
+   "pool": 59,
+   "query": "ty09",
+   "aux_only": 0,
+   "retrieved": 59
+  },
+  {
+   "pool": 58,
+   "query": "ty10",
+   "aux_only": 0,
+   "retrieved": 58
+  }
+ ]
+}
