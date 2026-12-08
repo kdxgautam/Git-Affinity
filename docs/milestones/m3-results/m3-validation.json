@@ -1,0 +1,794 @@
+{
+  "manifest": "prod-20261208b",
+  "passed": 32,
+  "failed": [],
+  "cases": [
+    {
+      "case": "four_sources_ok",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 4,
+          "top": [
+            "microsoft/agent-framework",
+            "kosa8ai/agent-framework-kosa8",
+            "totoval/framework"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 20,
+          "top": [
+            "livekit/agents",
+            "livekit/agents-js",
+            "WORLD-OF-METARANG/ai-npc-engine"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 20,
+          "top": [
+            "microsoft/agent-framework",
+            "kortix-ai/agent-computer-use",
+            "microsoft/intelligent-terminal"
+          ]
+        }
+      }
+    },
+    {
+      "case": "exact_full_name",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 1,
+          "top": [
+            "livekit/agents"
+          ]
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 20,
+          "top": [
+            "livekit/agents",
+            "livekit/agents-js",
+            "livekit/agents-playground"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 20,
+          "top": [
+            "livekit/agents",
+            "livekit/agents-js",
+            "livekit/livekit"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 20,
+          "top": [
+            "livekit/agent-skills",
+            "livekit/agents-js",
+            "kortix-ai/agent-computer-use"
+          ]
+        }
+      }
+    },
+    {
+      "case": "exact_bare_name",
+      "ok": true,
+      "hits": 1,
+      "names": [
+        "livekit/agents"
+      ]
+    },
+    {
+      "case": "fuzzy_typo",
+      "ok": true,
+      "top": [
+        "livekit/agents",
+        "livekit/livekit",
+        "livekit/agents-js",
+        "livekit/sip",
+        "livekit/livekit-helm"
+      ]
+    },
+    {
+      "case": "filter_language_go",
+      "ok": true,
+      "violations": {
+        "semantic": [],
+        "lexical": [],
+        "exact_name": [],
+        "fuzzy_name": []
+      },
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 50,
+          "top": [
+            "Devops-2022-Group-R/flag-tool",
+            "hackthacker-sec/recontool",
+            "lyrelog/lyrelog-cli"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 50,
+          "top": [
+            "openctemio/sdk-go",
+            "weftbase/weft",
+            "tiangong-dev/pawl"
+          ]
+        }
+      }
+    },
+    {
+      "case": "filter_stars_ge_1000",
+      "ok": true,
+      "violations": {
+        "semantic": [],
+        "lexical": [],
+        "exact_name": [],
+        "fuzzy_name": []
+      },
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 50,
+          "top": [
+            "httpie/cli",
+            "prooflinedev/yek",
+            "aws/aws-sam-cli"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 50,
+          "top": [
+            "rtk-ai/rtk",
+            "thClaws/thClaws",
+            "awarexone/Agentic-Bug-Hunter"
+          ]
+        }
+      }
+    },
+    {
+      "case": "filter_rust_and_stars_ge_100",
+      "ok": true,
+      "violations": {
+        "semantic": [],
+        "lexical": [],
+        "exact_name": [],
+        "fuzzy_name": []
+      },
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 50,
+          "top": [
+            "prooflinedev/yek",
+            "glincker/sslx",
+            "AppachiTech/suvadu"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 50,
+          "top": [
+            "AppachiTech/suvadu",
+            "rtk-ai/rtk",
+            "unixwin/niubash"
+          ]
+        }
+      }
+    },
+    {
+      "case": "limit_1",
+      "ok": true,
+      "counts": {
+        "semantic": 1,
+        "lexical": 1
+      }
+    },
+    {
+      "case": "limit_100",
+      "ok": true,
+      "counts": {
+        "semantic": 100,
+        "lexical": 100
+      }
+    },
+    {
+      "case": "limit_0_rejected",
+      "ok": true,
+      "error": "limit must be an integer in 1..100"
+    },
+    {
+      "case": "limit_101_rejected",
+      "ok": true,
+      "error": "limit must be an integer in 1..100"
+    },
+    {
+      "case": "empty_query_''_rejected",
+      "ok": true,
+      "error": "query must contain non-whitespace text"
+    },
+    {
+      "case": "empty_query_'   '_rejected",
+      "ok": true,
+      "error": "query must contain non-whitespace text"
+    },
+    {
+      "case": "empty_query_'\\t\\n'_rejected",
+      "ok": true,
+      "error": "query must contain non-whitespace text"
+    },
+    {
+      "case": "nonexistent_zzqx-no-such-org/qqvv-no-such-repo",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 0,
+          "top": []
+        }
+      }
+    },
+    {
+      "case": "nonexistent_qqvvzzxx",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 0,
+          "top": []
+        }
+      }
+    },
+    {
+      "case": "language_query_C++",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "CS151512/HW_laba_9",
+            "cosq-network/qc",
+            "KawiLang/basa-jawa"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "cjmworks/cxx-json-codegen",
+            "livekit/client-sdk-cpp",
+            "aws/aws-encryption-sdk-c"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_C#",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "masesgroup/JCOReflector",
+            "skyra-project/char",
+            "fuse-open/uno"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "dnsimple/dnsimple-csharp",
+            "rixlhq/rixl-csharp",
+            "speakeasy-api/speakeasy-client-sdk-csharp"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_.NET",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 4,
+          "top": [
+            "vectorihub/netctl",
+            "omegazero-org/omz-net-lib",
+            "TensorAtelier/build-a-net"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "masesgroup/JCOReflector",
+            "cognitedata/cognite-sdk-dotnet",
+            "fixwire/fixwire-dotnet"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "masesgroup/JCOReflector",
+            "fixwire/fixwire-dotnet",
+            "cognitedata/cognite-sdk-dotnet"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_Go",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 3,
+          "top": [
+            "noresponsehq/go",
+            "IncepTools/go",
+            "ydentifi/go"
+          ]
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 10,
+          "top": [
+            "noresponsehq/go",
+            "IncepTools/go",
+            "ydentifi/go"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "go-acp/acp",
+            "mixpanel/mixpanel-go",
+            "usejinn/jinn-go"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "mailerlite/mailerlite-go",
+            "EZXLabs/ezcapsolver-go",
+            "descope/go-sdk"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_Rust",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 10,
+          "top": [
+            "rixlhq/rixl-rust",
+            "livekit/rust-sdks",
+            "dahomey-technologies/rustis"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "inflatable-cookie/oxide",
+            "spatie/laravel-backup-rust",
+            "rustasea/rustasea"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "acg-box/vibe-style",
+            "Techwasti-Infotech/rust-pdf-box",
+            "tokeira/dagger-rust-toolchain"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_Node.js",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 10,
+          "top": [
+            "cloudipsp/node-js-sdk",
+            "Olivr/app-node-js",
+            "nodecode-ai/nodecode"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "Olivr/app-node-js",
+            "Global-Software-Consulting/nodejs-boilerplate",
+            "apache/skywalking-nodejs"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "FISCO-BCOS/nodejs-sdk",
+            "apache/skywalking-nodejs",
+            "aws/aws-lambda-nodejs-runtime"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_query_K8s",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "ok",
+          "served_by": "exact_name_btree",
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "ok",
+          "served_by": "fuzzy_name_trgm",
+          "hits": 3,
+          "top": [
+            "kube-rs/k8s-pb",
+            "teragrep/k8s_01",
+            "DelineaXPM/dsv-k8s"
+          ]
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 10,
+          "top": [
+            "kdash-rs/kdash",
+            "kubespace/kubespace",
+            "p10node/p10logs"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 10,
+          "top": [
+            "teragrep/k8s_01",
+            "edenlabllc/rmk",
+            "aws/amazon-vpc-cni-k8s"
+          ]
+        }
+      }
+    },
+    {
+      "case": "language_filter_C++",
+      "ok": true,
+      "eligible_in_language": 267,
+      "languages_returned": [
+        "C++"
+      ]
+    },
+    {
+      "case": "language_filter_C#",
+      "ok": true,
+      "eligible_in_language": 12,
+      "languages_returned": [
+        "C#"
+      ]
+    },
+    {
+      "case": "language_filter_Go",
+      "ok": true,
+      "eligible_in_language": 900,
+      "languages_returned": [
+        "Go"
+      ]
+    },
+    {
+      "case": "language_filter_Rust",
+      "ok": true,
+      "eligible_in_language": 749,
+      "languages_returned": [
+        "Rust"
+      ]
+    },
+    {
+      "case": "language_filter_case_c++",
+      "ok": true,
+      "languages_returned": [
+        "C++"
+      ]
+    },
+    {
+      "case": "unusual_input_\"'; DROP TABLE reposi\"",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 5,
+          "top": [
+            "INNERLUXES/sql-migration-check",
+            "lookatmeplz/YARDS",
+            "INNERLUXES/tenant-scope-check"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 5,
+          "top": [
+            "KitionAI/kition-table",
+            "INNERLUXES/tenant-scope-check",
+            "INNERLUXES/sql-migration-check"
+          ]
+        }
+      }
+    },
+    {
+      "case": "unusual_input_'\u65e5\u672c\u8a9e \u30c6\u30ad\u30b9\u30c8'",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 5,
+          "top": [
+            "paibot-hq/paibot-video",
+            "paibot-hq/sagasu",
+            "paibot-hq/paibot-app"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 5,
+          "top": [
+            "shipbastion/shipbastion-action",
+            "shipbastion/shipbastion-mcp",
+            "ZSeven-W/openpencil"
+          ]
+        }
+      }
+    },
+    {
+      "case": "unusual_input_'%_\\\\'",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 5,
+          "top": [
+            "graphql-markdown/telemetry",
+            "Boxline-dev/sdk-python",
+            "ai-pipestream/grpc-qparse"
+          ]
+        },
+        "lexical": {
+          "status": "no_lexemes",
+          "served_by": "lexical_gin",
+          "hits": 0,
+          "top": []
+        }
+      }
+    },
+    {
+      "case": "unusual_input_'aaaaaaaaaaaaaaaaaaaa'",
+      "ok": true,
+      "sources": {
+        "exact_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "fuzzy_name": {
+          "status": "not_name_like",
+          "served_by": null,
+          "hits": 0,
+          "top": []
+        },
+        "semantic": {
+          "status": "ok",
+          "served_by": "hnsw_iterative_strict",
+          "hits": 5,
+          "top": [
+            "heremaps/here-aaa-java-sdk",
+            "as2network/lib",
+            "over-punch/TextBreath"
+          ]
+        },
+        "lexical": {
+          "status": "ok",
+          "served_by": "lexical_gin",
+          "hits": 0,
+          "top": []
+        }
+      }
+    }
+  ]
+}

@@ -514,6 +514,14 @@ aggregated in the same statements.
    parameters); one statement per executed source; at most one `exact_fallback`
    statement.
 
+Measured revision (M3.md §5, 2026-12-08): the HNSW paths add one `set_config(
+'enable_seqscan','off'), set_config('enable_sort','off')` statement immediately before
+the semantic statement (plus a reset before an exact fallback), and lexical runs last
+after one `set_config` of `enable_seqscan=off, enable_indexscan=off, enable_sort=on`.
+Without these the production planner served HNSW requests with an exact bitmap scan +
+sort and never used the lexical GIN index. Execution order: exact name, fuzzy name,
+semantic, lexical.
+
 Sources that need no SQL (`not_name_like`, `query_not_cached`, `unavailable`) issue
 none. Cache misses (not `cache_only`) go through the M2 path (run row, reservation,
 provider call, settlement, request log, `put_query_vectors`, run update) and are counted
