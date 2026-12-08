@@ -54,6 +54,16 @@ RUN_VALIDITY: Final[dict[str, tuple[str, str]]] = {
         "Intermediate code (347747e): the HNSW path still executed exact search; ANN "
         "recall is not an HNSW measurement.",
     ),
+    "m3-api-v2": (
+        "valid",
+        "Measured the pre-fix revision git-affinity-00001-ct8 (image 53b0460-1): HNSW "
+        "requests were served by exact search; no per-phase server timings.",
+    ),
+    "m3-api-v3": (
+        "valid",
+        "Measured revision git-affinity-00002-ll9 (image d4ac73a): HNSW ef_search=100, "
+        "selective-filter routing, per-phase server timings.",
+    ),
     "m3-api-v1": (
         "invalidated",
         "Aborted after 27 queries: unpaced requests would hit the 30/min rate limit. "
@@ -284,6 +294,13 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
                 m[metric_key("selectivity", flt, key)] = float(v[key])
         _put_dist(m, ("selectivity", flt, "exact_warm_ms"), v.get("exact_warm_ms"))
         _put_dist(m, ("selectivity", flt, "hnsw_warm_ms"), v.get("hnsw_warm_ms"))
+        _put_dist(m, ("selectivity", flt, "default_warm_ms"), v.get("default_warm_ms"))
+        if isinstance(v.get("default_recall_mean"), int | float):
+            m[metric_key("selectivity", flt, "default_recall_mean")] = float(
+                v["default_recall_mean"]
+            )
+        for path, n in (v.get("default_served_by") or {}).items():
+            m[metric_key("selectivity", flt, "default_served_by", path)] = float(n)
 
     rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
     item.artifacts = {
