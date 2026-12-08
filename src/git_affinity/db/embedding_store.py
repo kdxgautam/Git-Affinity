@@ -989,3 +989,36 @@ class PostgresEmbeddingStore:
         )
         async with _db_errors("put_query_vector"), self._engine.begin() as conn:
             await conn.execute(stmt)
+
+    async def get_query_vectors(
+        self, space_key: str, query_sha256s: Sequence[str]
+    ) -> dict[str, list[float]]:
+        """Batched lookup: one round trip for many queries."""
+        if not query_sha256s:
+            return {}
+        stmt = select(QUERIES.c.query_sha256, QUERIES.c.embedding).where(
+            QUERIES.c.space_key == space_key, QUERIES.c.query_sha256.in_(list(query_sha256s))
+        )
+        async with _db_errors("get_query_vectors"), self._engine.connect() as conn:
+            rows = (await conn.execute(stmt)).all()
+        return {str(r[0]): [float(v) for v in r[1]] for r in rows}
+
+    async def put_query_vectors(
+        self, space_key: str, rows: Sequence[tuple[str, str, Sequence[float], int | None]]
+    ) -> None:
+        """Batched insert-once of (query_sha256, text, vector, tokens) in one transaction."""
+        if not rows:
+            return
+        values = [
+            {
+                "space_key": space_key,
+                "query_sha256": h,
+                "query_text": t,
+                "embedding": _check_vector(v),
+                "input_tokens": n,
+            }
+            for h, t, v, n in rows
+        ]
+        stmt = pg_insert(QUERIES).values(values).on_conflict_do_nothing()
+        async with _db_errors("put_query_vectors"), self._engine.begin() as conn:
+            await conn.execute(stmt)

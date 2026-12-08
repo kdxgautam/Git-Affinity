@@ -298,3 +298,48 @@ async def test_rank_queries_isolated_and_repository_level(
     before = len(provider.calls)
     await H.embed_queries(settings, provider, estore, ["postgres pooler"], scope="t")
     assert len(provider.calls) == before
+
+
+async def test_profile_only_run_and_incremental_new_repository(
+    settings: Settings,
+    pg_store: PostgresIngestionStore,
+    estore: PostgresEmbeddingStore,
+    pg_engine: AsyncEngine,
+) -> None:
+    await seed_repositories(pg_store, [1, 2])
+    await register(estore, 1, ["profile one", "chunk one a", "chunk one b"])
+    await register(estore, 2, ["profile two", "chunk two a"])
+    provider = FakeProvider()
+    profile_only = [Representation.PROFILE]
+    pipe = EmbeddingPipeline(settings, provider, estore)
+    plan = await pipe.plan("v1", None, representations=profile_only)
+    assert plan.to_embed == 2
+    run = await pipe.run("v1", None, scope="all", representations=profile_only)
+    assert run.counters.embedded == 2 and sum(provider.calls) == 2
+    async with pg_engine.connect() as conn:
+        reps = (
+            await conn.execute(
+                text("SELECT representation, count(*) FROM embedding_index_entries GROUP BY 1")
+            )
+        ).all()
+    assert dict(reps) == {"profile": 2}  # no chunk vectors generated
+
+    # A repository ingested later is picked up by the next incremental run only.
+    await seed_repositories(pg_store, [3])
+    await register(estore, 3, ["profile three", "chunk three"])
+    later = FakeProvider()
+    again = await EmbeddingPipeline(settings, later, estore).run(
+        "v1", None, scope="all", representations=profile_only
+    )
+    assert again.counters.embedded == 1 and later.calls == [1]
+
+
+async def test_batched_query_vectors(estore: PostgresEmbeddingStore) -> None:
+    space = FakeProvider().space
+    await estore.ensure_space(space)
+    rows = [(f"{i:064x}", f"q{i}", vector_for(f"q{i}"), None) for i in range(3)]
+    await estore.put_query_vectors(space.space_key, rows)
+    await estore.put_query_vectors(space.space_key, rows)  # insert-once
+    got = await estore.get_query_vectors(space.space_key, [r[0] for r in rows] + ["f" * 64])
+    assert set(got) == {r[0] for r in rows}
+    assert await estore.get_query_vectors(space.space_key, []) == {}

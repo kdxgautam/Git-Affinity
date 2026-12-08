@@ -13,4 +13,4 @@ retrieval, evaluation and the experiment are done by P after S1–S3.
 - [x] 8. (P) Neon migration, subset experiment (both providers, v1 + v1-ki), provisional labels, metrics
 - [x] 9. (P) Review, full gates, `docs/milestones/M2.md`, local commit (no push)
 - [ ] 10. Human review of provisional discovery judgments (`eval label`)
-- [ ] 11. Full-catalogue embedding (awaiting approval)
+- [x] 11. Full-catalogue embedding: Gemini profile-only, manifest prod-20261208, 1,297/1,297, $0.5174

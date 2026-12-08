@@ -45,11 +45,13 @@ from git_affinity.schemas.embeddings import (
     EmbedResponse,
     LedgerStatus,
     PreparedInput,
+    Representation,
 )
 
 log = logging.getLogger(__name__)
 
 ESTIMATE_MARGIN = 1.10
+PREPARE_CONCURRENCY = 8  # bounded parallel formatting/token counting (count_tokens calls)
 STALE_RESERVATION_SECONDS = 600
 MAX_FAILURES = 100
 
@@ -123,20 +125,42 @@ class EmbeddingPipeline:
         self, documents: Sequence[StoredDocument]
     ) -> tuple[dict[str, _Pending], dict[str, CacheEntry]]:
         pending: dict[str, _Pending] = {}
-        for stored in documents:
-            prepared = await self._provider.prepare_document(stored.doc.title, stored.doc.text)
+        gate = asyncio.Semaphore(PREPARE_CONCURRENCY)
+
+        async def prep(stored: StoredDocument) -> PreparedInput:
+            async with gate:
+                return await self._provider.prepare_document(stored.doc.title, stored.doc.text)
+
+        prepared_all = await asyncio.gather(*(prep(d) for d in documents))
+        for stored, prepared in zip(documents, prepared_all, strict=True):  # order kept
             slot = pending.setdefault(prepared.input_sha256, _Pending(prepared))
             slot.document_ids.append(stored.id)
         cached = await self._store.get_cached(self._provider.space.space_key, list(pending))
         return pending, cached
 
+    @staticmethod
+    def _filter(
+        documents: list[StoredDocument], representations: Sequence[Representation] | None
+    ) -> list[StoredDocument]:
+        if representations is None:
+            return documents
+        wanted = set(representations)
+        return [d for d in documents if d.doc.representation in wanted]
+
     async def plan(
-        self, builder_version: str, repository_ids: Sequence[int] | None
+        self,
+        builder_version: str,
+        repository_ids: Sequence[int] | None,
+        *,
+        representations: Sequence[Representation] | None = None,
     ) -> EmbeddingPlan:
         space = self._provider.space
         await self._store.ensure_space(space)
-        documents = await self._store.unindexed_documents(
-            space.space_key, builder_version, repository_ids=repository_ids
+        documents = self._filter(
+            await self._store.unindexed_documents(
+                space.space_key, builder_version, repository_ids=repository_ids
+            ),
+            representations,
         )
         pending, cached = await self._prepare(documents)
         misses = [p for h, p in pending.items() if h not in cached]
@@ -163,6 +187,7 @@ class EmbeddingPipeline:
         *,
         scope: str,
         run_limit_usd: float | None = None,
+        representations: Sequence[Representation] | None = None,
     ) -> EmbeddingRunRecord:
         space = self._provider.space
         await self._store.ensure_space(space)
@@ -186,11 +211,14 @@ class EmbeddingPipeline:
                     "price_per_mtok_usd": space.price_per_mtok_usd,
                     "max_input_tokens": space.max_input_tokens,
                     "token_margin": self._settings.embed_token_margin,
+                    "representations": (
+                        sorted(r.value for r in representations) if representations else "all"
+                    ),
                 },
             )
             status = EmbeddingRunStatus.COMPLETED
             try:
-                await self._execute(builder_version, repository_ids, limit)
+                await self._execute(builder_version, repository_ids, limit, representations)
                 if self._stop_reason is not None:
                     status = EmbeddingRunStatus.PARTIAL
                 elif self._failed_batches:
@@ -222,12 +250,19 @@ class EmbeddingPipeline:
             )
 
     async def _execute(
-        self, builder_version: str, repository_ids: Sequence[int] | None, limit: float
+        self,
+        builder_version: str,
+        repository_ids: Sequence[int] | None,
+        limit: float,
+        representations: Sequence[Representation] | None,
     ) -> None:
         assert self._run is not None
         space = self._provider.space
-        documents = await self._store.unindexed_documents(
-            space.space_key, builder_version, repository_ids=repository_ids
+        documents = self._filter(
+            await self._store.unindexed_documents(
+                space.space_key, builder_version, repository_ids=repository_ids
+            ),
+            representations,
         )
         c = self._counters
         c.documents_in_scope = len(documents)

@@ -187,12 +187,14 @@ async def embed_queries(
     space = provider.space
     await store.ensure_space(space)
     prepared = {t: await provider.prepare_query(t) for t in texts}
+    found = await store.get_query_vectors(
+        space.space_key, [p.input_sha256 for p in prepared.values()]
+    )
     vectors: dict[str, list[float]] = {}
     missing = []
     for t, p in prepared.items():
-        cached = await store.get_query_vector(space.space_key, p.input_sha256)
-        if cached is not None:
-            vectors[t] = cached
+        if p.input_sha256 in found:
+            vectors[t] = found[p.input_sha256]
         else:
             missing.append(t)
     if not missing:
@@ -264,10 +266,14 @@ async def embed_queries(
         counters.input_tokens += tokens
         counters.cost_usd += actual
         counters.latencies_ms.append(round(response.latency_ms, 1))
+        await store.put_query_vectors(
+            space.space_key,
+            [
+                (prepared[t].input_sha256, t, vec.values, None)
+                for t, vec in zip(batch, response.vectors, strict=True)
+            ],
+        )
         for t, vec in zip(batch, response.vectors, strict=True):
-            await store.put_query_vector(
-                space.space_key, prepared[t].input_sha256, t, vec.values, None
-            )
             vectors[t] = vec.values
     await store.update_embedding_run(
         run.id, status=EmbeddingRunStatus.COMPLETED, counters=counters, completed=True

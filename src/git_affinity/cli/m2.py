@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -22,8 +23,10 @@ embed_app = typer.Typer(help="Hosted embeddings (M2).", no_args_is_help=True)
 eval_app = typer.Typer(help="Retrieval evaluation (M2).", no_args_is_help=True)
 
 BUILDERS = ("v1", "v1-ki")
+REGISTER_CONCURRENCY = 8
 ProviderOpt = Annotated[Provider, typer.Option("--provider", help="gemini or openai")]
 BuilderOpt = Annotated[str, typer.Option("--builder", help="Document builder: v1 or v1-ki")]
+RepresentationOpt = Annotated[str, typer.Option("--representation", help="profile, chunk or all")]
 ScopeOpt = Annotated[
     str, typer.Option("--scope", help="subset:<name> or all (all requires --confirm-all)")
 ]
@@ -46,7 +49,7 @@ def _run[T](factory: Callable[[], Awaitable[T]]) -> T:
 async def _engine(settings: Settings) -> AsyncIterator[AsyncEngine]:
     from git_affinity.db.engine import create_engine
 
-    engine = create_engine(settings.ingestion_database_url())
+    engine = create_engine(settings.ingestion_database_url(), pool_size=REGISTER_CONCURRENCY + 2)
     try:
         yield engine
     finally:
@@ -66,6 +69,15 @@ async def _scope_ids(engine: AsyncEngine, scope: str, confirm_all: bool) -> list
     if not ids:
         raise GitAffinityError(f"subset {scope!r} is empty or missing; run `embed subset create`")
     return ids
+
+
+def _representations(value: str) -> list[Representation] | None:
+    if value == "all":
+        return None
+    try:
+        return [Representation(value)]
+    except ValueError:
+        raise typer.BadParameter("profile, chunk or all", param_hint="--representation") from None
 
 
 def _check_builder(builder: str) -> None:
@@ -153,19 +165,24 @@ def embed_documents(
             ids = await _scope_ids(engine, scope, confirm_all)
             store = PostgresEmbeddingStore(engine)
             repos = await load_repository_contents(engine, ids)
-            profiles = chunks = 0
-            for repo in repos:
+            gate = asyncio.Semaphore(REGISTER_CONCURRENCY)
+
+            async def one(repo: Any) -> list[Any]:
                 docs = build(
                     repo,
                     chunk_target_chars=settings.embed_chunk_target_chars,
                     max_chunks=settings.embed_max_chunks,
                     profile_max_chars=settings.embed_profile_max_chars,
                 )
-                stored = await store.register_documents(
-                    SubjectKind.CATALOG, repo.github_id, builder, docs
-                )
-                profiles += sum(1 for d in stored if d.doc.representation is Representation.PROFILE)
-                chunks += sum(1 for d in stored if d.doc.representation is Representation.CHUNK)
+                async with gate:  # one transaction per subject, several in flight
+                    return await store.register_documents(
+                        SubjectKind.CATALOG, repo.github_id, builder, docs
+                    )
+
+            results = await asyncio.gather(*(one(r) for r in repos))
+            stored_all = [d for docs in results for d in docs]
+            profiles = sum(1 for d in stored_all if d.doc.representation is Representation.PROFILE)
+            chunks = sum(1 for d in stored_all if d.doc.representation is Representation.CHUNK)
             return len(repos), profiles, chunks
 
     n, p, c = _run(go)
@@ -182,6 +199,7 @@ def _provider(name: Provider, settings: Settings) -> Any:
 def embed_estimate(
     provider: ProviderOpt,
     builder: BuilderOpt = "v1",
+    representation: RepresentationOpt = "all",
     scope: ScopeOpt = "subset:m2-150",
     confirm_all: Annotated[bool, typer.Option("--confirm-all")] = False,
 ) -> None:
@@ -201,7 +219,9 @@ def embed_estimate(
             prov = _provider(provider, settings)
             try:
                 pipe = EmbeddingPipeline(settings, prov, PostgresEmbeddingStore(engine))
-                return prov.space.space_key, await pipe.plan(builder, ids)
+                return prov.space.space_key, await pipe.plan(
+                    builder, ids, representations=_representations(representation)
+                )
             finally:
                 await prov.aclose()
 
@@ -221,6 +241,7 @@ def embed_estimate(
 def embed_run(
     provider: ProviderOpt,
     builder: BuilderOpt = "v1",
+    representation: RepresentationOpt = "all",
     scope: ScopeOpt = "subset:m2-150",
     confirm_all: Annotated[bool, typer.Option("--confirm-all")] = False,
     max_cost_usd: Annotated[
@@ -240,7 +261,13 @@ def embed_run(
             prov = _provider(provider, settings)
             try:
                 pipe = EmbeddingPipeline(settings, prov, PostgresEmbeddingStore(engine))
-                return await pipe.run(builder, ids, scope=scope, run_limit_usd=max_cost_usd)
+                return await pipe.run(
+                    builder,
+                    ids,
+                    scope=scope,
+                    run_limit_usd=max_cost_usd,
+                    representations=_representations(representation),
+                )
             finally:
                 await prov.aclose()
 
@@ -669,6 +696,206 @@ def eval_hnsw_recall(
                         f"queries={len(vecs)} recall@10={r:.4f}"
                     )
         return out
+
+    for line in _run(go):
+        typer.echo(line)
+
+
+# --- production: freeze, verify, smoke -------------------------------------------------------
+
+
+@embed_app.command("freeze")
+def embed_freeze(
+    name: Annotated[str, typer.Option(help="Manifest name, e.g. prod-20261208")],
+) -> None:
+    """Freeze the current eligible repository ids and content hashes as a named scope.
+
+    Repositories ingested later are not in this manifest; a later incremental run with a
+    new manifest (or --scope all) indexes them.
+    """
+    settings = _settings()
+
+    async def go() -> tuple[int, str]:
+        from git_affinity.eval.harness import sha256_json
+
+        async with _engine(settings) as engine, engine.begin() as conn:
+            exists = (
+                await conn.execute(
+                    text("SELECT count(*) FROM embedding_subsets WHERE name = :n"), {"n": name}
+                )
+            ).scalar_one()
+            if exists:
+                raise GitAffinityError(
+                    f"manifest {name!r} already exists; frozen scopes are immutable"
+                )
+            rows = (
+                await conn.execute(
+                    text(
+                        "SELECT github_id, content_hash FROM repositories "
+                        "WHERE eligibility_status = 'eligible' ORDER BY github_id"
+                    )
+                )
+            ).all()
+            await conn.execute(
+                text(
+                    "INSERT INTO embedding_subsets (name, repository_id, stratum) "
+                    "VALUES (:n, :r, CAST(:s AS jsonb))"
+                ),
+                [{"n": name, "r": r[0], "s": json.dumps({"content_hash": r[1]})} for r in rows],
+            )
+        return len(rows), sha256_json([[int(r[0]), r[1]] for r in rows])
+
+    count, digest = _run(go)
+    typer.echo(f"Frozen manifest {name!r}: {count} repositories, sha256={digest}")
+
+
+@embed_app.command("verify")
+def embed_verify(
+    provider: ProviderOpt = Provider.GEMINI,
+    builder: BuilderOpt = "v1",
+    manifest: Annotated[str | None, typer.Option(help="Frozen manifest to check")] = None,
+) -> None:
+    """Coverage, dimensions, normalisation, freshness and isolation of profile vectors."""
+    settings = _settings()
+    space = _provider(provider, settings).space.space_key
+
+    async def go() -> dict[str, Any]:
+        p = {"s": space, "b": builder, "m": manifest}
+        checks = {
+            "eligible_repositories": "SELECT count(*) FROM repositories "
+            "WHERE eligibility_status = 'eligible'",
+            "eligible_with_fresh_active_profile": """
+                SELECT count(DISTINCT r.github_id) FROM repositories r
+                JOIN embedding_index_entries e ON e.repository_id = r.github_id
+                JOIN embedding_documents d ON d.id = e.document_id
+                WHERE r.eligibility_status = 'eligible' AND e.space_key = :s
+                  AND e.builder_version = :b AND e.representation = 'profile' AND e.is_active
+                  AND d.is_current AND d.source_content_hash IS NOT DISTINCT FROM r.content_hash""",
+            "active_profile_entries": """SELECT count(*) FROM embedding_index_entries
+                WHERE space_key = :s AND builder_version = :b AND representation = 'profile'
+                  AND is_active""",
+            "repos_with_multiple_active_profiles": """SELECT count(*) FROM (
+                SELECT repository_id FROM embedding_index_entries WHERE space_key = :s
+                AND builder_version = :b AND representation = 'profile' AND is_active
+                GROUP BY 1 HAVING count(*) > 1) x""",
+            "stale_active_profiles": """SELECT count(*) FROM embedding_index_entries e
+                JOIN embedding_documents d ON d.id = e.document_id
+                JOIN repositories r ON r.github_id = e.repository_id
+                WHERE e.space_key = :s AND e.builder_version = :b AND e.is_active
+                  AND e.representation = 'profile'
+                  AND (NOT d.is_current
+                       OR d.source_content_hash IS DISTINCT FROM r.content_hash)""",
+            "wrong_dimensions": """SELECT count(*) FROM embedding_index_entries
+                WHERE space_key = :s AND vector_dims(embedding) <> 768""",
+            "norm_outside_1e-3": """SELECT count(*) FROM embedding_index_entries
+                WHERE space_key = :s AND representation = 'profile'
+                  AND abs(vector_norm(embedding) - 1) > 1e-3""",
+            "norm_min_max": """SELECT round(min(vector_norm(embedding))::numeric, 6) || ' / ' ||
+                round(max(vector_norm(embedding))::numeric, 6) FROM embedding_index_entries
+                WHERE space_key = :s AND representation = 'profile' AND is_active""",
+            "entries_not_matching_cache_vector": """SELECT count(*) FROM embedding_index_entries e
+                JOIN embedding_cache c ON c.space_key = e.space_key
+                 AND c.input_sha256 = e.input_sha256
+                WHERE e.space_key = :s AND e.embedding <> c.embedding""",
+            "cache_rows_other_space_referenced": """SELECT count(*) FROM embedding_index_entries e
+                LEFT JOIN embedding_cache c ON c.space_key = e.space_key
+                 AND c.input_sha256 = e.input_sha256
+                 WHERE e.space_key = :s AND c.input_sha256 IS NULL""",
+            "spaces": "SELECT string_agg(space_key || '=' || active::text, ', ') "
+            "FROM embedding_spaces",
+            "truncated_profile_inputs": """SELECT count(*) FROM embedding_index_entries e
+                JOIN embedding_cache c ON c.space_key = e.space_key
+                 AND c.input_sha256 = e.input_sha256
+                WHERE e.space_key = :s AND e.representation = 'profile' AND e.is_active
+                  AND e.builder_version = :b AND c.truncated""",
+            "provider_truncated": """SELECT count(*) FROM embedding_cache
+                WHERE space_key = :s AND provider_truncated""",
+        }
+        if manifest:
+            checks["manifest_size"] = "SELECT count(*) FROM embedding_subsets WHERE name = :m"
+            checks["manifest_changed_since_freeze"] = """SELECT count(*) FROM embedding_subsets m
+                JOIN repositories r ON r.github_id = m.repository_id WHERE m.name = :m
+                AND (r.content_hash IS DISTINCT FROM m.stratum->>'content_hash'
+                     OR r.eligibility_status <> 'eligible')"""
+            checks["manifest_missing_profile"] = """SELECT count(*) FROM embedding_subsets m
+                WHERE m.name = :m AND NOT EXISTS (SELECT 1 FROM embedding_index_entries e
+                WHERE e.repository_id = m.repository_id AND e.space_key = :s
+                AND e.builder_version = :b AND e.representation = 'profile' AND e.is_active)"""
+        out: dict[str, Any] = {"space": space, "builder": builder}
+        async with _engine(settings) as engine, engine.connect() as conn:
+            for key, sql in checks.items():
+                out[key] = (await conn.execute(text(sql), p)).scalar()
+        return out
+
+    result = _run(go)
+    for key, value in result.items():
+        typer.echo(f"{key}: {value}")
+
+
+@eval_app.command("search-smoke")
+def eval_search_smoke(
+    query: Annotated[list[str], typer.Option("--query", help="Repeatable")],
+    provider: ProviderOpt = Provider.GEMINI,
+    builder: BuilderOpt = "v1",
+    k: Annotated[int, typer.Option(min=1, max=50)] = 5,
+    hnsw: Annotated[bool, typer.Option("--hnsw/--exact")] = True,
+    ef_search: Annotated[int, typer.Option(min=1, max=1000)] = 40,
+) -> None:
+    """Profile search over the whole eligible catalogue (query vectors cached and budgeted)."""
+    settings = _settings()
+
+    async def go() -> list[str]:
+        from git_affinity.db.embedding_store import PostgresEmbeddingStore
+        from git_affinity.eval.harness import embed_queries
+
+        lines = []
+        async with _engine(settings) as engine:
+            store = PostgresEmbeddingStore(engine)
+            prov = _provider(provider, settings)
+            try:
+                vectors = await embed_queries(settings, prov, store, query, scope="smoke")
+                space = prov.space.space_key
+            finally:
+                await prov.aclose()
+            names = {}
+            for q in query:
+                exact = await store.search(
+                    space, builder, Representation.PROFILE, vectors[q], limit=k, exact=True
+                )
+                hits = exact
+                overlap = None
+                if hnsw:
+                    hits = await store.search(
+                        space,
+                        builder,
+                        Representation.PROFILE,
+                        vectors[q],
+                        limit=k,
+                        exact=False,
+                        ef_search=ef_search,
+                    )
+                    overlap = len(
+                        {h.repository_id for h in hits} & {h.repository_id for h in exact}
+                    ) / max(1, len(exact))
+                ids = [h.repository_id for h in hits]
+                async with engine.connect() as conn:
+                    for rid, fn in (
+                        await conn.execute(
+                            text(
+                                "SELECT github_id, full_name FROM repositories "
+                                "WHERE github_id = ANY(:ids)"
+                            ),
+                            {"ids": ids},
+                        )
+                    ).all():
+                        names[int(rid)] = fn
+                tag = "" if overlap is None else f" (hnsw∩exact@{k}={overlap:.2f})"
+                lines.append(f"\nQ: {q}{tag}")
+                lines += [
+                    f"  {i}. {h.score:.3f} {names.get(h.repository_id, h.repository_id)}"
+                    for i, h in enumerate(hits, 1)
+                ]
+        return lines
 
     for line in _run(go):
         typer.echo(line)

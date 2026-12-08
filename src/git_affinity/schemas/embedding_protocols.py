@@ -226,3 +226,11 @@ class EmbeddingStoreProtocol(Protocol):
         vector: Sequence[float],
         tokens: int | None,
     ) -> None: ...
+
+    async def get_query_vectors(
+        self, space_key: str, query_sha256s: Sequence[str]
+    ) -> dict[str, list[float]]: ...
+
+    async def put_query_vectors(
+        self, space_key: str, rows: Sequence[tuple[str, str, Sequence[float], int | None]]
+    ) -> None: ...
