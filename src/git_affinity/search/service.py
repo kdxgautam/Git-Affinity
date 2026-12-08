@@ -119,8 +119,8 @@ class SimilarToNotImplementedError(GitAffinityError, NotImplementedError):
 class SearchConfig:
     default_limit: int = 20
     max_page_depth: int = 500
-    semantic_mode: SemanticMode = "auto"
-    hnsw_ef_search: int = 40
+    semantic_mode: SemanticMode = "hnsw"
+    hnsw_ef_search: int = 100
     hnsw_max_scan_tuples: int = 20_000
     overfetch_factor: int = 4
     fallback_exact: bool = True

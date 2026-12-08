@@ -82,7 +82,7 @@ async def test_exact_and_hnsw_paths_on_current_pgvector(pg_engine: AsyncEngine) 
     assert ids(hnsw, SourceName.SEMANTIC) == list(range(1, 11))
     page = hnsw.sources[SourceName.SEMANTIC]
     assert page.params["path"] == "hnsw_iterative_strict"
-    assert page.params["effective_ef_search"] == 40
+    assert page.params["effective_ef_search"] == 100  # production default ef_search
     hits = page.hits
     assert [h.rank for h in hits] == list(range(1, 11))
     assert all(a.score >= b.score for a, b in itertools.pairwise(hits))
@@ -240,9 +240,10 @@ async def test_blank_query_is_rejected_before_any_source_runs(
 
 
 @pytest.mark.usefixtures("indexed")
+@pytest.mark.parametrize("mode", ["hnsw", None])  # None: the production default config
 @pytest.mark.parametrize("filters", [None, {"languages": ["Go"]}])
 async def test_hnsw_mode_plan_uses_the_hnsw_index_after_analyze(
-    pg_engine: AsyncEngine, filters: dict[str, Any] | None
+    pg_engine: AsyncEngine, filters: dict[str, Any] | None, mode: str | None
 ) -> None:
     """With table statistics the planner prefers a bitmap scan + sort over the HNSW
     index unless sorting is disabled (found on the production catalogue, M3.md §5)."""
@@ -254,9 +255,72 @@ async def test_hnsw_mode_plan_uses_the_hnsw_index_after_analyze(
         resp = await svc(pg_engine).search(
             Q,
             sources=SEM,
-            semantic_mode="hnsw",
+            semantic_mode=mode,  # type: ignore[arg-type]
             limit=10,
             filters=SearchFilters(**(filters or {})),
         )
     assert resp.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT
     assert any(i.startswith("ix_eie_hnsw_") for i in cap.plans[-1]["indexes"]), cap.plans
+
+
+PLANNER_SETTINGS = (
+    "enable_seqscan",
+    "enable_sort",
+    "enable_indexscan",
+    "hnsw.ef_search",
+    "hnsw.iterative_scan",
+    "plan_cache_mode",
+    "pg_trgm.similarity_threshold",
+)
+
+
+async def _settings_of(conn: Any) -> tuple[int, dict[str, str]]:
+    # Load pgvector and pg_trgm in this backend so their settings exist with defaults.
+    await conn.execute(text("SELECT CAST('[1]' AS vector), similarity('a', 'b')"))
+    pid = (await conn.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+    values = {
+        n: (await conn.execute(text("SELECT current_setting(:n)"), {"n": n})).scalar_one()
+        for n in PLANNER_SETTINGS
+    }
+    return int(pid), values
+
+
+@pytest.mark.usefixtures("indexed")
+@pytest.mark.parametrize("fail", [False, True])
+async def test_planner_settings_never_leak_to_the_next_pooled_use(
+    pg_url: str, fail: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every planner setting is transaction-local (`set_config(..., true)`): after a
+    search, committed or rolled back, the same pooled connection has its defaults."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from git_affinity.db.engine import create_engine
+    from git_affinity.search import service as service_mod
+
+    base = create_engine(pg_url)
+    engine = create_async_engine(base.url, pool_size=1, max_overflow=0)
+    await base.dispose()
+    try:
+        async with engine.connect() as conn:
+            pid0, defaults = await _settings_of(conn)
+        if fail:
+            original = service_mod._execute
+
+            async def boom(conn: Any, stmt: Any) -> Any:
+                rows = await original(conn, stmt)
+                if "repository_search_documents" in stmt.sql:
+                    raise RuntimeError("simulated failure after the lexical statement")
+                return rows
+
+            monkeypatch.setattr(service_mod, "_execute", boom)
+        s = svc(engine)
+        try:
+            await s.search(Q, sources=list(SourceName), semantic_mode="hnsw", limit=5)
+        except RuntimeError:
+            assert fail
+        async with engine.connect() as conn:
+            pid1, after = await _settings_of(conn)
+        assert pid1 == pid0  # same physical connection, reused from the pool
+        assert after == defaults
+    finally:
+        await engine.dispose()

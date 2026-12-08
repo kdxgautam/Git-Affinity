@@ -176,8 +176,10 @@ class Settings(BaseSettings):
     # --- Search (M3) ------------------------------------------------------------------
     search_default_limit: int = Field(default=20, ge=1, le=100)
     search_max_page_depth: int = Field(default=500, ge=1, le=1000)
-    search_semantic_mode: Literal["auto", "exact", "hnsw"] = "auto"
-    search_hnsw_ef_search: int = Field(default=40, ge=1, le=1000)
+    # Production default (M3.md §4, §9): HNSW with ef_search=100 (unfiltered recall@10
+    # 0.993 at the same latency as 40). `exact` stays available via SEARCH_SEMANTIC_MODE.
+    search_semantic_mode: Literal["auto", "exact", "hnsw"] = "hnsw"
+    search_hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
     search_hnsw_max_scan_tuples: int = Field(default=20_000, ge=1000, le=1_000_000)
     search_overfetch_factor: int = Field(default=4, ge=1, le=10)
     search_fallback_exact: bool = True
