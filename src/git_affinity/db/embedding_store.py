@@ -940,6 +940,10 @@ class PostgresEmbeddingStore:
             settings = [
                 ("plan_cache_mode", "force_custom_plan"),
                 ("hnsw.iterative_scan", "strict_order"),
+                # Without these the planner, once it has statistics, answers with an
+                # exact scan + sort instead of the HNSW index (M3.md §5, issue 1).
+                ("enable_seqscan", "off"),
+                ("enable_sort", "off"),
             ]
             if ef_search is not None:
                 settings.append(("hnsw.ef_search", str(ef_search)))

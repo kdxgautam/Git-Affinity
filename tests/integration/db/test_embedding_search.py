@@ -203,7 +203,11 @@ async def test_partial_hnsw_index_is_usable_for_the_search_query(
         "limit": 5,
     }
     async with store.engine.begin() as conn:
+        # Statistics make the planner prefer an exact scan + sort unless both are off;
+        # ANALYZE makes this deterministic (autovacuum otherwise decides).
+        await conn.execute(text("ANALYZE embedding_index_entries"))
         await conn.execute(text("SET LOCAL enable_seqscan = off"))
+        await conn.execute(text("SET LOCAL enable_sort = off"))
         await conn.execute(text("SET LOCAL plan_cache_mode = force_custom_plan"))
         plan = "\n".join((await conn.execute(stmt, params)).scalars())
     assert hnsw_index_name(SPACE, Representation.PROFILE, "v1") in plan
