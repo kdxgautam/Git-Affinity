@@ -1,5 +1,7 @@
 # Production embedding expansion and M3: handoff (paused 2026-12-08 on request)
 
+> **Superseded:** completed on 2026-12-08. Results are in `M2.md` §10.
+
 No process is running and no spend reservation is open. Nothing has been pushed.
 
 ## Workstream A: production embedding expansion (main)
