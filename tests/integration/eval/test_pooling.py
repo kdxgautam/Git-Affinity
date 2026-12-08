@@ -13,6 +13,7 @@ from git_affinity.db.embedding_store import PostgresEmbeddingStore
 from git_affinity.db.store import PostgresIngestionStore
 from git_affinity.eval import pooling as P
 from git_affinity.eval.relevance import RelevanceDataset, freeze
+from git_affinity.search.benchmark import Recorder
 from git_affinity.search.refresh import refresh_lexical
 from git_affinity.search.service import SearchService
 from tests.integration.search.builders import (
@@ -123,7 +124,7 @@ async def test_pool_records_sources_separately_and_resumes(
     # Completed queries were not pooled again after the interruption.
     assert calls == ["nl01", "ki01", "me01", "me01"]
 
-    pools = {p["query"]: p for p in await P.Recorder(pg_engine, "p1").load("pool")}
+    pools = {p["query"]: p for p in await Recorder(pg_engine, "p1").load("pool")}
     nl = pools["nl01"]
     assert nl["sources"]["semantic"]["status"] == "ok"
     assert len(nl["sources"]["semantic"]["hits"]) == 5
@@ -148,7 +149,7 @@ async def test_pool_records_sources_separately_and_resumes(
     assert summary["queries"] == 3 and summary["unique_repositories"] == 8
     assert summary["source_status"]["exact_name"] == {"not_name_like": 2, "ok": 1}
 
-    evidence = {e["repository_id"]: e for e in await P.Recorder(pg_engine, "p1").load("evidence")}
+    evidence = {e["repository_id"]: e for e in await Recorder(pg_engine, "p1").load("evidence")}
     assert set(evidence) == set(range(1, 9))
     ev = evidence[1]
     visible = ev["judge_visible"]
