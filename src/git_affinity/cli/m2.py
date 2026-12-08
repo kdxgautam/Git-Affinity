@@ -948,3 +948,84 @@ def eval_search_smoke(
 
     for line in _run(go):
         typer.echo(line)
+
+
+@embed_app.command("reconcile")
+def embed_reconcile(
+    older_than_minutes: Annotated[int, typer.Option(min=5)] = 30,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write changes (default: dry run)")
+    ] = False,
+) -> None:
+    """Mark abandoned `running` embedding runs as failed and expire stale reservations.
+
+    Safe: a space's runs are only touched after acquiring that space's advisory lock,
+    which proves no live worker holds it.
+    """
+    settings = _settings()
+
+    async def go() -> list[str]:
+        from git_affinity.db.embedding_store import PostgresEmbeddingStore
+        from git_affinity.db.locks import held_advisory_lock
+
+        out: list[str] = []
+        async with _engine(settings) as engine:
+            store = PostgresEmbeddingStore(engine)
+            async with engine.connect() as conn:
+                rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT id, space_key FROM embedding_runs WHERE status = 'running' "
+                            "AND coalesce(heartbeat_at, started_at) "
+                            "< now() - make_interval(mins => :m) "
+                            "ORDER BY started_at"
+                        ),
+                        {"m": older_than_minutes},
+                    )
+                ).all()
+            for space in sorted({r[1] for r in rows}):
+                try:
+                    async with held_advisory_lock(
+                        engine,
+                        f"git_affinity.space:{space}",
+                        busy_error=lambda: GitAffinityError("busy"),
+                    ):
+                        for run_id, run_space in rows:
+                            if run_space != space:
+                                continue
+                            out.append(f"abandoned run {str(run_id)[:8]} space={space}")
+                            if apply:
+                                async with engine.begin() as conn:
+                                    await conn.execute(
+                                        text(
+                                            "UPDATE embedding_runs SET status = 'failed', "
+                                            "completed_at = now(), failure_summary = "
+                                            "failure_summary || CAST(:f AS jsonb) WHERE id = :id "
+                                            "AND status = 'running'"
+                                        ),
+                                        {
+                                            "id": run_id,
+                                            "f": json.dumps(
+                                                [
+                                                    {
+                                                        "where": "reconcile",
+                                                        "error": "AbandonedRun",
+                                                        "message": "no live worker held the lock",
+                                                    }
+                                                ]
+                                            ),
+                                        },
+                                    )
+                except GitAffinityError:
+                    out.append(f"space {space} is locked by a live worker: skipped")
+            if apply:
+                expired = await store.expire_stale_reservations(older_than_minutes * 60)
+                out.append(f"expired stale reservations: {expired}")
+            summary = await store.spend_summary()
+            out.append(f"spend: {json.dumps(summary)}")
+        if not apply:
+            out.append("dry run: pass --apply to write")
+        return out
+
+    for line in _run(go):
+        typer.echo(line)
