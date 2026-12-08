@@ -83,6 +83,7 @@ from git_affinity.search.sources import (
     fuzzy_name_statement,
     lexical_statement,
     prelude_statement,
+    reset_statement,
     semantic_statement,
     settings_statement,
 )
@@ -400,12 +401,20 @@ class SearchService:
                 )
 
         settings: dict[str, str] = {"plan_cache_mode": "force_custom_plan"}
+        # Planner settings that make the HNSW paths actually use the HNSW index. With
+        # statistics the planner otherwise picks a sequential or bitmap scan plus a sort,
+        # i.e. an exact search labelled as HNSW (M3.md §5). They are applied just before
+        # the semantic statement (the name sources run earlier and need sorts and their
+        # btree indexes) and lexical, which runs last, restores them.
+        sem_planner: dict[str, str] = {}
+        if sem is not None and sem.path in (
+            ServedBy.HNSW_ITERATIVE_STRICT,
+            ServedBy.HNSW_OVERFETCH,
+        ):
+            sem_planner = {"enable_seqscan": "off", "enable_sort": "off"}
         if sem is not None and sem.path is ServedBy.HNSW_ITERATIVE_STRICT:
             effective_ef = min(EF_SEARCH_MAX, max(ef, sem.page.depth + sem.page_limit))
             settings |= {
-                # Approximate mode must actually use the HNSW index; on small tables the
-                # planner would otherwise pick an exact sequential scan (transaction-local).
-                "enable_seqscan": "off",
                 "hnsw.iterative_scan": "strict_order",
                 "hnsw.ef_search": str(effective_ef),
                 "hnsw.max_scan_tuples": str(cfg.hnsw_max_scan_tuples),
@@ -414,7 +423,6 @@ class SearchService:
         elif sem is not None and sem.path is ServedBy.HNSW_OVERFETCH:
             over = min(EF_SEARCH_MAX, (sem.page.depth + sem.page_limit) * cfg.overfetch_factor)
             settings["hnsw.ef_search"] = str(max(over, ef))
-            settings["enable_seqscan"] = "off"
             if caps.iterative_scan:
                 settings["hnsw.iterative_scan"] = "off"  # over-fetch semantics on pgvector >= 0.8
             sem.page.params |= {"effective_ef_search": max(over, ef), "overfetch_limit": over}
@@ -454,7 +462,9 @@ class SearchService:
                 started = time.perf_counter()
                 if src is SourceName.SEMANTIC:
                     assert vector is not None and plan.path is not None
-                    await self._run_semantic(conn, plan, vector, fsql, keyset, fallback, cards)
+                    await self._run_semantic(
+                        conn, plan, vector, fsql, keyset, fallback, cards, sem_planner
+                    )
                 else:
                     stmt = self._statement(src, lex, name, fsql, plan, keyset, threshold)
                     if src is SourceName.LEXICAL:
@@ -538,6 +548,7 @@ class SearchService:
         keyset: Keyset | None,
         fallback: bool,
         cards: dict[int, RepositoryCard],
+        planner: dict[str, str],
     ) -> None:
         path = plan.path
         assert path is not None
@@ -557,15 +568,23 @@ class SearchService:
                 keyset=keyset,
             )
 
+        if planner:
+            await _execute(conn, settings_statement(planner))
+            plan.page.statements += 1
         rows = await _execute(conn, build(path is ServedBy.EXACT, max(sql_limit, plan.page_limit)))
-        plan.page.statements = 1
+        plan.page.statements += 1
         plan.page.served_by = path
         rows, dropped = _dedupe(rows)
         rows = rows[: plan.page_limit]
         underfilled = len(rows) < plan.page_limit and path is not ServedBy.EXACT
         if underfilled and fallback:
+            if planner:
+                # The exact plan needs the planner's normal choices (measured: 590 ms
+                # instead of 0.1 ms on the test fixture with sorting disabled).
+                await _execute(conn, reset_statement(sorted(planner)))
+                plan.page.statements += 1
             rows = await _execute(conn, build(True, plan.page_limit))
-            plan.page.statements = 2
+            plan.page.statements += 1
             plan.page.served_by = ServedBy.EXACT_FALLBACK
             rows, dropped2 = _dedupe(rows)
             dropped += dropped2

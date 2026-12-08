@@ -168,7 +168,7 @@ async def test_underfilled_hnsw_page_falls_back_to_exact(pg_engine: AsyncEngine)
     resp = await s.search(Q, sources=SEM, limit=5)
     page = resp.sources[SourceName.SEMANTIC]
     assert page.served_by is ServedBy.EXACT_FALLBACK
-    assert page.statements == 2
+    assert page.statements == 4  # planner settings, HNSW, planner reset, exact fallback
     assert ids(resp, SourceName.SEMANTIC) == [31, 32, 33, 34, 35]
     no_fb = await s.search(Q, sources=SEM, limit=5, fallback_exact=False)
     page = no_fb.sources[SourceName.SEMANTIC]
@@ -237,3 +237,26 @@ async def test_blank_query_is_rejected_before_any_source_runs(
 ) -> None:
     with pytest.raises(ValueError, match="non-whitespace"):
         await service(pg_engine, {}).search(query, sources=list(SourceName))
+
+
+@pytest.mark.usefixtures("indexed")
+@pytest.mark.parametrize("filters", [None, {"languages": ["Go"]}])
+async def test_hnsw_mode_plan_uses_the_hnsw_index_after_analyze(
+    pg_engine: AsyncEngine, filters: dict[str, Any] | None
+) -> None:
+    """With table statistics the planner prefers a bitmap scan + sort over the HNSW
+    index unless sorting is disabled (found on the production catalogue, M3.md §5)."""
+    from git_affinity.search.benchmark import capture_plans
+    from git_affinity.search.filters import SearchFilters
+
+    await execute(pg_engine, "ANALYZE")
+    with capture_plans() as cap:
+        resp = await svc(pg_engine).search(
+            Q,
+            sources=SEM,
+            semantic_mode="hnsw",
+            limit=10,
+            filters=SearchFilters(**(filters or {})),
+        )
+    assert resp.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT
+    assert any(i.startswith("ix_eie_hnsw_") for i in cap.plans[-1]["indexes"]), cap.plans

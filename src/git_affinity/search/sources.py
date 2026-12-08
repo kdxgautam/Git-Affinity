@@ -88,8 +88,13 @@ def _base_params(limit: int) -> dict[str, Any]:
 # scan (~19 ms even for a one-row match) or a full primary-key scan over the GIN index
 # (~1 ms for selective queries, 10-25% faster for broad ones). The lexical statement
 # therefore runs with these transaction-local settings; it runs last in the request so
-# no other source sees them.
-LEXICAL_PLANNER_SETTINGS: Final = {"enable_indexscan": "off", "enable_seqscan": "off"}
+# no other source sees them. `enable_sort` is restored because the HNSW paths turn it
+# off earlier in the same transaction and lexical ranking needs a sort.
+LEXICAL_PLANNER_SETTINGS: Final = {
+    "enable_indexscan": "off",
+    "enable_seqscan": "off",
+    "enable_sort": "on",
+}
 
 
 def settings_statement(settings: dict[str, str]) -> Statement:
@@ -99,6 +104,16 @@ def settings_statement(settings: dict[str, str]) -> Statement:
         cols.append(f"set_config(:sname{i}, :svalue{i}, true) AS s{i}")
         params[f"sname{i}"] = name
         params[f"svalue{i}"] = value
+    return Statement("SELECT " + ", ".join(cols), params)
+
+
+def reset_statement(names: list[str]) -> Statement:
+    """Restore each setting to its session value (`pg_settings.reset_val`), transaction-local."""
+    cols, params = [], {}
+    for i, name in enumerate(names):
+        reset_val = f"(SELECT reset_val FROM pg_settings WHERE name = :rname{i})"  # noqa: S608
+        cols.append(f"set_config(:rname{i}, {reset_val}, true) AS r{i}")
+        params[f"rname{i}"] = name
     return Statement("SELECT " + ", ".join(cols), params)
 
 
