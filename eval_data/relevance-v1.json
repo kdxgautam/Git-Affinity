@@ -1,0 +1,2076 @@
+{
+  "name": "relevance-v1",
+  "version": "1.0.0",
+  "description": "M4.1 relevance evaluation queries for the full production catalogue: 100 queries in 7 categories, stratified group splits (dev/validation/test ~60/20/20). Reused queries keep their provenance (disc-m2-v1, search-benchmark-v1). Hard constraints are deterministic filters; topical relevance is judged separately.",
+  "frozen": true,
+  "split_salt": "relevance-v1-splits",
+  "content_sha256": "508487ce57dbdff74de21521c7d05d6841e763df19c59e236c158da46a9493c2",
+  "queries": [
+    {
+      "id": "nl01",
+      "text": "detect leaked API keys and secrets before committing code",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: scans code or commits for secrets (pre-commit hooks, git history scanners). Relevant: general secret detection or credential scanning. Marginal: broad security scanners that mention secrets in passing.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-secrets",
+      "tags": [
+        "security"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d01"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "nl02",
+      "text": "postgres change data capture streaming to kafka",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: CDC from PostgreSQL (logical replication/WAL) into Kafka or Kafka-compatible streams. Relevant: generic CDC or Postgres-to-stream tools. Marginal: Kafka connectors or Postgres tooling without CDC.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-pg-cdc",
+      "tags": [
+        "data",
+        "lang-agnostic"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d02",
+        "note": "near-duplicate of search-benchmark-v1:t10"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl03",
+      "text": "self-hosted dashboard to manage docker services and servers",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: self-hostable web UI to manage containers/servers. Relevant: container management or server admin panels. Marginal: monitoring-only dashboards.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-docker-dash",
+      "tags": [
+        "devops",
+        "self-hosted"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d03"
+      },
+      "split": "test"
+    },
+    {
+      "id": "nl04",
+      "text": "terminal UI for monitoring a message broker",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: TUI to inspect a broker (Kafka, RabbitMQ, NATS, Redis streams). Relevant: CLI/TUI for broker administration. Marginal: generic TUIs or broker GUIs.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-broker-tui",
+      "tags": [
+        "tui",
+        "devops"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d04"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl05",
+      "text": "ETL tool to sync data between SaaS APIs and a database",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: connectors/ELT that move SaaS API data into databases or warehouses. Relevant: general ETL frameworks. Marginal: single-API clients.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-etl-saas",
+      "tags": [
+        "data"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d06"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl06",
+      "text": "HTTP latency and TLS diagnostics command line tool for SREs",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: CLI measuring HTTP timing phases and TLS handshake/certificates. Relevant: HTTP benchmarking or TLS inspection CLIs. Marginal: general network tools.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-http-diag",
+      "tags": [
+        "cli",
+        "networking"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d12"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl07",
+      "text": "run Airflow DAGs declared in YAML",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: generates or runs Airflow DAGs from YAML/declarative config. Relevant: Airflow deployment/tooling. Marginal: other workflow engines with YAML.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-airflow-yaml",
+      "tags": [
+        "data"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d13"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl08",
+      "text": "monitor GPU usage on a cluster from the terminal",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: terminal tool showing GPU utilisation across nodes/cluster. Relevant: single-node GPU monitors. Marginal: generic cluster monitoring.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-gpu-monitor",
+      "tags": [
+        "tui",
+        "infrastructure"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d15"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl09",
+      "text": "sanitize HAR files and logs to remove tokens and personal data",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: redacts secrets/PII from HAR or log files. Relevant: general log/PII redaction tools. Marginal: secret scanners that only detect.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-har-sanitize",
+      "tags": [
+        "security",
+        "privacy"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d16"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl10",
+      "text": "real-time video and audio streaming infrastructure WebRTC",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: WebRTC media servers/SFUs or real-time AV platforms. Relevant: WebRTC client SDKs. Marginal: non-real-time video tools.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-webrtc",
+      "tags": [
+        "media"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d10",
+        "note": "also search-benchmark-v1:q02"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl11",
+      "text": "scan container images for known vulnerabilities",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: scanners that analyse container images against CVE databases. Relevant: dependency/SBOM vulnerability scanners. Marginal: general security linters.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-image-scan",
+      "tags": [
+        "security",
+        "containers"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl12",
+      "text": "manage dotfiles across several machines",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: dotfile managers/sync tools. Relevant: personal config bootstrap scripts usable on many machines. Marginal: someone's personal dotfiles repo.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-dotfiles",
+      "tags": [
+        "cli"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "nl13",
+      "text": "distributed key value store compatible with the Redis protocol",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: KV databases speaking RESP / Redis-compatible. Relevant: distributed KV stores without Redis protocol. Marginal: Redis clients.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-redis-kv",
+      "tags": [
+        "database"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl14",
+      "text": "fuzz testing tool for C and C++ libraries",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: fuzzers/fuzzing frameworks for native code. Relevant: fuzzing harness collections or sanitiser tooling. Marginal: general testing frameworks.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-fuzzing",
+      "tags": [
+        "security",
+        "testing"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl15",
+      "text": "library for reading and writing parquet files",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: Parquet read/write libraries in any language. Relevant: dataframe or columnar libraries with Parquet IO. Marginal: data tools that only mention Parquet.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-parquet",
+      "tags": [
+        "data"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "nl16",
+      "text": "a tool that turns markdown notes into a static website",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: static site generators or notes-to-site publishers. Relevant: documentation site generators from Markdown. Marginal: Markdown editors/renderers.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-md-site",
+      "tags": [
+        "docs"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "nl17",
+      "text": "backup tool that encrypts files before uploading them to S3",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: client-side encrypted backup to S3-compatible storage. Relevant: backup tools with S3 support or encryption. Marginal: S3 sync clients without backup semantics.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-encrypted-backup",
+      "tags": [
+        "storage",
+        "security"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "nl18",
+      "text": "self-hosted password manager",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: self-hostable password/secret vault for people or teams. Relevant: secret managers for infrastructure. Marginal: password generators.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-password-manager",
+      "tags": [
+        "security",
+        "self-hosted"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "nl19",
+      "text": "provision cloud infrastructure from code",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: infrastructure-as-code frameworks/tools. Relevant: IaC modules/providers. Marginal: deployment scripts for one service.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-iac",
+      "tags": [
+        "devops",
+        "cloud"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl20",
+      "text": "collect traces and metrics with OpenTelemetry",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: OpenTelemetry collectors, distributions, instrumentation SDKs. Relevant: observability backends that ingest OTLP. Marginal: logging-only tools.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-otel",
+      "tags": [
+        "observability"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl21",
+      "text": "cheminformatics library for working with molecule structures",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: libraries parsing/drawing/searching chemical structures. Relevant: chemistry data tools. Marginal: general scientific computing libraries.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-chem",
+      "tags": [
+        "science"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl22",
+      "text": "geospatial data processing for weather forecasts",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: pipelines/tools ingesting or processing weather/geospatial forecast data. Relevant: generic geospatial ETL or map servers. Marginal: weather API clients.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-geo-weather",
+      "tags": [
+        "data",
+        "science"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "nl23",
+      "text": "low latency message streaming server",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: message streaming/queue servers focused on throughput/latency. Relevant: message brokers in general. Marginal: client libraries for brokers.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-streaming-server",
+      "tags": [
+        "infrastructure"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "nl24",
+      "text": "desktop app to browse and query SQL databases",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: desktop SQL clients/IDEs. Relevant: web SQL clients or database GUIs. Marginal: CLI database shells, database drivers.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-sql-desktop",
+      "tags": [
+        "database",
+        "desktop"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "nl25",
+      "text": "I want something that reviews pull requests automatically and leaves comments before a human looks at them",
+      "category": "nl_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository that provides this capability.",
+      "relevance_criteria": "Highly relevant: bots/actions that review PRs and post comments (static analysis or AI). Relevant: PR automation or lint-as-a-service. Marginal: code review checklists.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-nl-pr-review",
+      "tags": [
+        "devtools",
+        "ai"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "te01",
+      "text": "C++ game engine",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: game engines written in C++. Relevant: C++ rendering/physics frameworks for games. Marginal: games written in C++, engines in other languages.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-cpp-engine",
+      "tags": [
+        "cpp"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:t01"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te02",
+      "text": "C++17 header-only library",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: header-only C++ libraries targeting C++17 or later. Relevant: header-only C++ libraries. Marginal: other C++ libraries.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-cpp-header",
+      "tags": [
+        "cpp"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:t02"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te03",
+      "text": "Node.js CLI framework",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: frameworks/libraries for building CLIs in Node.js. Relevant: Node.js CLI utilities with reusable parsing. Marginal: CLIs written in Node.js.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-node-cli",
+      "tags": [
+        "javascript",
+        "cli"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:t06"
+      },
+      "split": "test"
+    },
+    {
+      "id": "te04",
+      "text": "K8s operator",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Kubernetes operators/controllers or operator frameworks. Relevant: CRD-based Kubernetes controllers. Marginal: Helm charts, kubectl plugins.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-k8s-operator",
+      "tags": [
+        "kubernetes",
+        "abbreviation"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:t09"
+      },
+      "split": "test"
+    },
+    {
+      "id": "te05",
+      "text": "golang dependency injection framework",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: DI containers/frameworks for Go. Relevant: Go application frameworks with DI. Marginal: DI frameworks for other languages.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-go-di",
+      "tags": [
+        "go",
+        "synonym"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "te06",
+      "text": "Rust async runtime",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: async executors/runtimes in Rust. Relevant: async IO libraries built on a runtime. Marginal: Rust projects that merely use async.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-rust-async",
+      "tags": [
+        "rust"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "te07",
+      "text": "web framework in Rust",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: HTTP/web frameworks written in Rust. Relevant: Rust HTTP servers/routers. Marginal: web apps built with Rust.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-rust-web",
+      "tags": [
+        "rust"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te08",
+      "text": "Terraform provider for a SaaS API",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Terraform providers for SaaS products. Relevant: Terraform providers or provider frameworks generally. Marginal: Terraform modules.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-tf-provider",
+      "tags": [
+        "terraform",
+        "iac"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "te09",
+      "text": "Spring Boot starter for observability",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Spring Boot starters/auto-config for metrics/tracing/logging. Relevant: Java observability libraries with Spring integration. Marginal: Spring Boot apps.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-spring-obs",
+      "tags": [
+        "java",
+        "observability"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te10",
+      "text": "Python SDK for a REST API",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: official or community Python SDKs wrapping a REST API. Relevant: Python API client generators. Marginal: SDKs in other languages.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-py-sdk",
+      "tags": [
+        "python",
+        "broad"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te11",
+      "text": "TypeScript monorepo build tool",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: monorepo task runners/build systems for TS/JS. Relevant: TS build tools with workspace support. Marginal: monorepos themselves.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-ts-monorepo",
+      "tags": [
+        "typescript"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te12",
+      "text": "Laravel package for roles and permissions",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Laravel/PHP role-permission packages. Relevant: authorization packages in the Laravel ecosystem or ports of them. Marginal: generic auth libraries.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-laravel-perm",
+      "tags": [
+        "php"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "te13",
+      "text": "React Native component library",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: UI component libraries for React Native. Relevant: individual RN components. Marginal: React (web) component libraries.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-rn-components",
+      "tags": [
+        "javascript",
+        "mobile"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "te14",
+      "text": "Kotlin Android library",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: libraries for Android written in Kotlin. Relevant: Android SDKs with Kotlin APIs. Marginal: Android apps.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-kotlin-android",
+      "tags": [
+        "kotlin",
+        "mobile"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te15",
+      "text": "Helm chart for deploying Jenkins",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Helm charts for Jenkins. Relevant: Jenkins-on-Kubernetes deployment tooling. Marginal: generic Helm charts.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-helm-jenkins",
+      "tags": [
+        "kubernetes",
+        "ci-cd"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "te16",
+      "text": "GitHub Actions to publish npm packages",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: actions/workflows that publish to npm. Relevant: release automation actions. Marginal: other CI integrations.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-gha-npm",
+      "tags": [
+        "ci-cd",
+        "javascript"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te17",
+      "text": "WebAssembly runtime",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: Wasm runtimes/VMs. Relevant: Wasm toolchains or embedding SDKs. Marginal: apps compiled to Wasm.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-wasm-runtime",
+      "tags": [
+        "wasm"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te18",
+      "text": "Prometheus exporter",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: exporters exposing metrics in Prometheus format. Relevant: metrics libraries with Prometheus endpoints. Marginal: Grafana dashboards.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-prom-exporter",
+      "tags": [
+        "observability"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te19",
+      "text": "SQLite extension",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: loadable SQLite extensions. Relevant: SQLite-compatible engines or SQLite tooling. Marginal: apps using SQLite.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-sqlite-ext",
+      "tags": [
+        "database",
+        "c"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "te20",
+      "text": "Swift macOS menu bar app",
+      "category": "tech_discovery",
+      "query_type": "exploratory",
+      "intent": "Find a repository built with or for the named technology.",
+      "relevance_criteria": "Highly relevant: macOS menu bar apps written in Swift. Relevant: native macOS utilities in Swift. Marginal: cross-platform desktop apps.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-swift-menubar",
+      "tags": [
+        "swift",
+        "desktop"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ki01",
+      "text": "apache/opendal",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly apache/opendal. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 459025965,
+          "full_name": "apache/opendal"
+        }
+      ],
+      "group": "g-ki-opendal",
+      "tags": [
+        "form:owner-name",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ki02",
+      "text": "aws-cdk",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly aws/aws-cdk. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 105808767,
+          "full_name": "aws/aws-cdk"
+        }
+      ],
+      "group": "g-ki-aws-cdk",
+      "tags": [
+        "form:bare-name",
+        "stars:10k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ki03",
+      "text": "https://github.com/google/osv-scanner",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly google/osv-scanner. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 565629124,
+          "full_name": "google/osv-scanner"
+        }
+      ],
+      "group": "g-ki-osv",
+      "tags": [
+        "form:url",
+        "stars:10k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki04",
+      "text": "spatie crawler",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly spatie/crawler. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 45406338,
+          "full_name": "spatie/crawler"
+        }
+      ],
+      "group": "g-ki-spatie-crawler",
+      "tags": [
+        "form:words",
+        "stars:1k+",
+        "php"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki05",
+      "text": "the Jenkins role strategy plugin",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly jenkinsci/role-strategy-plugin. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 1163713,
+          "full_name": "jenkinsci/role-strategy-plugin"
+        }
+      ],
+      "group": "g-ki-role-strategy",
+      "tags": [
+        "form:description",
+        "stars:100+",
+        "java"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki06",
+      "text": "Ketcher molecule sketcher",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly epam/ketcher. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 102537698,
+          "full_name": "epam/ketcher"
+        }
+      ],
+      "group": "g-ki-ketcher",
+      "tags": [
+        "form:name+description",
+        "stars:100+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ki07",
+      "text": "cognite python sdk",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly cognitedata/cognite-sdk-python. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 114663959,
+          "full_name": "cognitedata/cognite-sdk-python"
+        }
+      ],
+      "group": "g-ki-cognite-sdk",
+      "tags": [
+        "form:words",
+        "stars:10+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ki08",
+      "text": "kvrocks",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly apache/kvrocks. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 202483348,
+          "full_name": "apache/kvrocks"
+        }
+      ],
+      "group": "g-ki-kvrocks",
+      "tags": [
+        "form:bare-name",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ki09",
+      "text": "honggfuzz",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly google/honggfuzz. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 35228769,
+          "full_name": "google/honggfuzz"
+        }
+      ],
+      "group": "g-ki-honggfuzz",
+      "tags": [
+        "form:bare-name",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki10",
+      "text": "stdlib numerical library for javascript",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly stdlib-js/stdlib. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 54614238,
+          "full_name": "stdlib-js/stdlib"
+        }
+      ],
+      "group": "g-ki-stdlib",
+      "tags": [
+        "form:name+description",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki11",
+      "text": "brightway2-io",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly brightway-lca/brightway2-io. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 246272557,
+          "full_name": "brightway-lca/brightway2-io"
+        }
+      ],
+      "group": "g-ki-bw-io",
+      "tags": [
+        "form:bare-name",
+        "stars:10+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki12",
+      "text": "graphql-markdown",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly graphql-markdown/graphql-markdown. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 271746033,
+          "full_name": "graphql-markdown/graphql-markdown"
+        }
+      ],
+      "group": "g-ki-graphql-markdown",
+      "tags": [
+        "form:bare-name",
+        "stars:100+"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:n03"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki13",
+      "text": "tabularis sql workspace",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly TabularisDB/tabularis. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 1142800652,
+          "full_name": "TabularisDB/tabularis"
+        }
+      ],
+      "group": "g-ki-tabularis",
+      "tags": [
+        "form:name+description",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ki14",
+      "text": "zerops cli",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly zeropsio/zcli. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 269549268,
+          "full_name": "zeropsio/zcli"
+        }
+      ],
+      "group": "g-ki-zcli",
+      "tags": [
+        "form:words",
+        "stars:10+"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ki15",
+      "text": "aws/aws-sdk-pandas",
+      "category": "known_item",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly aws/aws-sdk-pandas. Relevant: official forks/mirrors or the same project under another org. Marginal: closely related repositories of the same project (plugins, demos). Everything else is irrelevant.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 172615836,
+          "full_name": "aws/aws-sdk-pandas"
+        }
+      ],
+      "group": "g-ki-aws-pandas",
+      "tags": [
+        "form:owner-name",
+        "stars:1k+"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:n02"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ty01",
+      "text": "opendl apache",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly apache/opendal (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 459025965,
+          "full_name": "apache/opendal"
+        }
+      ],
+      "group": "g-ki-opendal",
+      "tags": [
+        "typo",
+        "dropped-letter"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ty02",
+      "text": "aws cdkk",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly aws/aws-cdk (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 105808767,
+          "full_name": "aws/aws-cdk"
+        }
+      ],
+      "group": "g-ki-aws-cdk",
+      "tags": [
+        "typo",
+        "doubled-letter"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ty03",
+      "text": "osv scaner",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly google/osv-scanner (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 565629124,
+          "full_name": "google/osv-scanner"
+        }
+      ],
+      "group": "g-ki-osv",
+      "tags": [
+        "typo",
+        "dropped-letter"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ty04",
+      "text": "kvrocs",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly apache/kvrocks (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 202483348,
+          "full_name": "apache/kvrocks"
+        }
+      ],
+      "group": "g-ki-kvrocks",
+      "tags": [
+        "typo",
+        "dropped-letter"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ty05",
+      "text": "graphql-markdwon",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly graphql-markdown/graphql-markdown (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 271746033,
+          "full_name": "graphql-markdown/graphql-markdown"
+        }
+      ],
+      "group": "g-ki-graphql-markdown",
+      "tags": [
+        "typo",
+        "transposition"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:y02"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ty06",
+      "text": "livekit/agnets",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly livekit/agents (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 707441527,
+          "full_name": "livekit/agents"
+        }
+      ],
+      "group": "g-ty-livekit-agents",
+      "tags": [
+        "typo",
+        "transposition",
+        "ai"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:y01"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "ty07",
+      "text": "secret-swep",
+      "category": "typo",
+      "query_type": "known_item",
+      "intent": "Find this specific repository.",
+      "relevance_criteria": "Highly relevant: exactly MeshFrontLab/secret-sweep (the intended target despite the misspelling). Relevant: the same project elsewhere. Marginal: related repositories of the same project.",
+      "hard_constraints": {},
+      "known_items": [
+        {
+          "repository_id": 1470941887,
+          "full_name": "MeshFrontLab/secret-sweep"
+        }
+      ],
+      "group": "g-ty-secret-sweep",
+      "tags": [
+        "typo",
+        "dropped-letter",
+        "stars:0"
+      ],
+      "provenance": {
+        "source": "search-benchmark-v1:y03"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ty08",
+      "text": "kubernets operator for postgres",
+      "category": "typo",
+      "query_type": "exploratory",
+      "intent": "Same need as the correctly spelled query; the misspelling must not change relevance.",
+      "relevance_criteria": "Highly relevant: Kubernetes operators managing PostgreSQL. Relevant: Kubernetes operators for other databases. Marginal: Postgres Helm charts.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-k8s-operator",
+      "tags": [
+        "typo",
+        "dropped-letter"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "ty09",
+      "text": "terminal ui for postgress",
+      "category": "typo",
+      "query_type": "exploratory",
+      "intent": "Same need as the correctly spelled query; the misspelling must not change relevance.",
+      "relevance_criteria": "Highly relevant: TUI clients/monitors for PostgreSQL. Relevant: Postgres CLIs. Marginal: GUI Postgres clients.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-ty-pg-tui",
+      "tags": [
+        "typo",
+        "doubled-letter",
+        "tui"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "ty10",
+      "text": "rust web framwork",
+      "category": "typo",
+      "query_type": "exploratory",
+      "intent": "Same need as the correctly spelled query; the misspelling must not change relevance.",
+      "relevance_criteria": "Same as te07: Highly relevant: web frameworks written in Rust; Relevant: Rust HTTP servers/routers; Marginal: Rust web apps.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-te-rust-web",
+      "tags": [
+        "typo",
+        "transposition",
+        "rust"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co01",
+      "text": "Rust database project with a contributing guide where I can help",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-rust-db",
+      "tags": [
+        "contribution",
+        "rust",
+        "database"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d19"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "co02",
+      "text": "beginner friendly JavaScript CLI tool that welcomes contributions",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-js-cli",
+      "tags": [
+        "contribution",
+        "javascript",
+        "cli"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d20"
+      },
+      "split": "test"
+    },
+    {
+      "id": "co03",
+      "text": "open source data pipeline project with local development setup instructions",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-data-pipeline",
+      "tags": [
+        "contribution",
+        "data"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d22"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "co04",
+      "text": "security tool for developers that accepts pull requests and has contribution guidelines",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-security-tool",
+      "tags": [
+        "contribution",
+        "security"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d24"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co05",
+      "text": "Go client library with tests I could contribute to",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-go-client",
+      "tags": [
+        "contribution",
+        "go"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d25"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co06",
+      "text": "getting started developing a self-hosted infrastructure management app",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-selfhosted-infra",
+      "tags": [
+        "contribution",
+        "self-hosted",
+        "infrastructure"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d26"
+      },
+      "split": "test"
+    },
+    {
+      "id": "co07",
+      "text": "contribute to a React UI component library",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-react-ui",
+      "tags": [
+        "contribution",
+        "javascript",
+        "frontend"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d28"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co08",
+      "text": "how to build from source and run the tests for a C++ graphics plugin",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-cpp-graphics",
+      "tags": [
+        "contribution",
+        "cpp"
+      ],
+      "provenance": {
+        "source": "disc-m2-v1:d21"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co09",
+      "text": "good first issues in a Go command-line tool",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-go-cli",
+      "tags": [
+        "contribution",
+        "go",
+        "cli"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co10",
+      "text": "Python data library that needs help with documentation",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-py-docs",
+      "tags": [
+        "contribution",
+        "python",
+        "docs"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "co11",
+      "text": "Kubernetes operator written in Go with integration tests I can extend",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-k8s-operator",
+      "tags": [
+        "contribution",
+        "go",
+        "kubernetes"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "co12",
+      "text": "TypeScript SDK where I could add tests or examples",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-ts-sdk",
+      "tags": [
+        "contribution",
+        "typescript"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co13",
+      "text": "Java library accepting first-time contributors",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-java-lib",
+      "tags": [
+        "contribution",
+        "java"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co14",
+      "text": "help maintain a Terraform provider",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-tf-provider",
+      "tags": [
+        "contribution",
+        "terraform",
+        "go"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "co15",
+      "text": "scientific Python package for life cycle assessment open to contributors",
+      "category": "contribution",
+      "query_type": "exploratory",
+      "intent": "Find a project where the user can contribute; contribution readiness is part of the intent.",
+      "relevance_criteria": "Topic match is required (grade 0 if off-topic). Highly relevant: on-topic and shows contribution readiness (CONTRIBUTING guide, setup/build/test instructions, issue labels for newcomers) in the evidence. Relevant: on-topic, active open project without explicit contributor docs. Marginal: on-topic but archived, a personal/demo repo, or no sign it accepts contributions.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-co-lca",
+      "tags": [
+        "contribution",
+        "python",
+        "science"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me01",
+      "text": "Go command line tools with at least 100 stars",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: general-purpose CLI tools. Relevant: CLI frameworks or tools with a CLI as the main interface. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "Go"
+        ],
+        "stars_min": 100
+      },
+      "known_items": [],
+      "group": "g-me-go-cli-100",
+      "tags": [
+        "filter",
+        "go",
+        "cli"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me02",
+      "text": "database client written in Rust",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: database clients/drivers/GUIs. Relevant: database tooling (migrations, query builders). Marginal: databases themselves. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "Rust"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-rust-db-client",
+      "tags": [
+        "filter",
+        "rust",
+        "database"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "me03",
+      "text": "Python data validation library under a permissive license",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: data/schema validation libraries. Relevant: data quality or parsing libraries with validation. Marginal: form validation in web frameworks. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "Python"
+        ],
+        "licenses": [
+          "MIT",
+          "Apache-2.0",
+          "BSD-3-Clause"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-py-validation",
+      "tags": [
+        "filter",
+        "python",
+        "license"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me04",
+      "text": "kubernetes tooling with more than 1000 stars",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: tools for operating Kubernetes. Relevant: platforms that run on Kubernetes. Marginal: unrelated infra. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "topics_any": [
+          "kubernetes",
+          "k8s"
+        ],
+        "stars_min": 1000
+      },
+      "known_items": [],
+      "group": "g-me-k8s-1000",
+      "tags": [
+        "filter",
+        "kubernetes",
+        "popularity"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me05",
+      "text": "static site generator in JavaScript or TypeScript",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: static site generators. Relevant: documentation site frameworks. Marginal: website templates. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "JavaScript",
+          "TypeScript"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-js-ssg",
+      "tags": [
+        "filter",
+        "javascript",
+        "typescript"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me06",
+      "text": "actively maintained security scanner",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: security scanners (code, dependencies, containers, infrastructure). Relevant: security linters/auditing tools. Marginal: security libraries. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "pushed_from": "2026-09-01"
+      },
+      "known_items": [],
+      "group": "g-me-recent-scanner",
+      "tags": [
+        "filter",
+        "security",
+        "recency"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    },
+    {
+      "id": "me07",
+      "text": "Java logging library",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: logging libraries/frameworks. Relevant: observability libraries with logging. Marginal: log analysis apps. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "Java"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-java-logging",
+      "tags": [
+        "filter",
+        "java"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "me08",
+      "text": "HTTP client library in C++",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: HTTP client libraries. Relevant: networking libraries with HTTP support. Marginal: HTTP servers. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "C++"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-cpp-http",
+      "tags": [
+        "filter",
+        "cpp",
+        "networking"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "me09",
+      "text": "MIT licensed MCP server with at least 10 stars",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: Model Context Protocol servers. Relevant: MCP clients/SDKs or tool integrations. Marginal: generic AI agent tools. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "licenses": [
+          "MIT"
+        ],
+        "stars_min": 10
+      },
+      "known_items": [],
+      "group": "g-me-mcp-mit",
+      "tags": [
+        "filter",
+        "ai",
+        "license",
+        "popularity"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "me10",
+      "text": "C# developer tools",
+      "category": "metadata",
+      "query_type": "exploratory",
+      "intent": "Discovery with explicit filters (as set in the UI).",
+      "relevance_criteria": "Highly relevant: tools/libraries for developers (build, test, analysis, CLIs). Relevant: SDKs. Marginal: end-user applications. Topical relevance is judged on the text; the hard constraints are checked separately and deterministically.",
+      "hard_constraints": {
+        "languages": [
+          "C#"
+        ]
+      },
+      "known_items": [],
+      "group": "g-me-csharp-tools",
+      "tags": [
+        "filter",
+        "csharp",
+        "selective"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "am01",
+      "text": "go",
+      "category": "ambiguous",
+      "query_type": "exploratory",
+      "intent": "Ambiguous short query; any plausible interpretation counts.",
+      "relevance_criteria": "Interpretations: the Go programming language (libraries/tools/learning resources), the board game Go. Grade against the most plausible interpretations listed; the rationale must name the interpretation used. Highly relevant: clearly central to one listed interpretation. Relevant: related to one. Marginal: tangential. Irrelevant: matches only the literal word.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-am-go",
+      "tags": [
+        "ambiguous",
+        "short"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "am02",
+      "text": "agents",
+      "category": "ambiguous",
+      "query_type": "exploratory",
+      "intent": "Ambiguous short query; any plausible interpretation counts.",
+      "relevance_criteria": "Interpretations: AI/LLM agent frameworks, monitoring/telemetry agents, CI build agents. Grade against the most plausible interpretations listed; the rationale must name the interpretation used. Highly relevant: clearly central to one listed interpretation. Relevant: related to one. Marginal: tangential. Irrelevant: matches only the literal word.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-am-agents",
+      "tags": [
+        "ambiguous",
+        "short",
+        "ai"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "test"
+    },
+    {
+      "id": "am03",
+      "text": "pipeline",
+      "category": "ambiguous",
+      "query_type": "exploratory",
+      "intent": "Ambiguous short query; any plausible interpretation counts.",
+      "relevance_criteria": "Interpretations: data pipelines/ETL, CI/CD pipelines, ML pipelines. Grade against the most plausible interpretations listed; the rationale must name the interpretation used. Highly relevant: clearly central to one listed interpretation. Relevant: related to one. Marginal: tangential. Irrelevant: matches only the literal word.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-am-pipeline",
+      "tags": [
+        "ambiguous",
+        "short"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "am04",
+      "text": "lightweight server",
+      "category": "ambiguous",
+      "query_type": "exploratory",
+      "intent": "Ambiguous short query; any plausible interpretation counts.",
+      "relevance_criteria": "Interpretations: small HTTP/web servers, lightweight application servers or game servers, minimal home servers. Grade against the most plausible interpretations listed; the rationale must name the interpretation used. Highly relevant: clearly central to one listed interpretation. Relevant: related to one. Marginal: tangential. Irrelevant: matches only the literal word.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-am-light-server",
+      "tags": [
+        "ambiguous"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "dev"
+    },
+    {
+      "id": "am05",
+      "text": "spark",
+      "category": "ambiguous",
+      "query_type": "exploratory",
+      "intent": "Ambiguous short query; any plausible interpretation counts.",
+      "relevance_criteria": "Interpretations: Apache Spark and its ecosystem, other projects named Spark (frameworks, tools). Grade against the most plausible interpretations listed; the rationale must name the interpretation used. Highly relevant: clearly central to one listed interpretation. Relevant: related to one. Marginal: tangential. Irrelevant: matches only the literal word.",
+      "hard_constraints": {},
+      "known_items": [],
+      "group": "g-am-spark",
+      "tags": [
+        "ambiguous",
+        "short"
+      ],
+      "provenance": {
+        "source": "new"
+      },
+      "split": "validation"
+    }
+  ]
+}
