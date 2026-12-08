@@ -180,6 +180,9 @@ class Settings(BaseSettings):
     # 0.993 at the same latency as 40). `exact` stays available via SEARCH_SEMANTIC_MODE.
     search_semantic_mode: Literal["auto", "exact", "hnsw"] = "hnsw"
     search_hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
+    # HNSW modes use exact search when filters leave fewer eligible repositories than
+    # this (measured crossover, M3.md §5); 0 disables.
+    search_exact_below_candidates: int = Field(default=400, ge=0, le=100_000)
     search_hnsw_max_scan_tuples: int = Field(default=20_000, ge=1000, le=1_000_000)
     search_overfetch_factor: int = Field(default=4, ge=1, le=10)
     search_fallback_exact: bool = True

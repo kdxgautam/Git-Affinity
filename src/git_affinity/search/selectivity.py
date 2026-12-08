@@ -26,7 +26,13 @@ from git_affinity.search.contract import SourceName
 from git_affinity.search.filters import SearchFilters, compile_filters
 from git_affinity.search.sources import SEMANTIC_FRESH
 
-SELECTIVITY_VERSION = "sel-v2"
+SELECTIVITY_VERSION = "sel-v3"
+# exact / pure HNSW (routing off) / the service's production default (with routing).
+MODES: dict[str, dict[str, Any]] = {
+    "exact": {"semantic_mode": "exact"},
+    "hnsw": {"semantic_mode": "hnsw", "exact_below_candidates": 0},
+    "default": {},
+}
 
 
 def selectivity_filters(manifest: str) -> dict[str, SearchFilters]:
@@ -105,6 +111,8 @@ async def run_selectivity(
             "plan_queries": plan_queries,
             "filters": {n: f.canonical() for n, f in filters.items()},
             "ef_search": service.config.hnsw_ef_search,
+            "default_mode": service.config.semantic_mode,
+            "exact_below_candidates": service.config.exact_below_candidates,
             "index": service.index_metadata(caps).request_part(),
         },
         environment(),
@@ -120,16 +128,16 @@ async def run_selectivity(
                 continue
             row: dict[str, Any] = {"filter": fname, "query": q["key"]}
             ids: dict[str, list[int]] = {}
-            for mode in ("exact", "hnsw"):
+            for mode in ("exact", "hnsw", "default"):
                 times = []
                 for _ in range(repeats + 1):
                     start = time.perf_counter()
                     resp = await service.search(
                         q["text"],
                         sources=[SourceName.SEMANTIC],
-                        semantic_mode=mode,
                         limit=k,
                         filters=flt,
+                        **MODES[mode],
                     )
                     times.append(round((time.perf_counter() - start) * 1000, 2))
                 page = resp.sources[SourceName.SEMANTIC]
@@ -141,9 +149,14 @@ async def run_selectivity(
                     "hits": len(page.hits),
                     "served_by": page.served_by.value if page.served_by else None,
                     "statements": page.statements,
+                    "routing": page.params.get("routing"),
+                    "filter_candidates": page.params.get("filter_candidates"),
                 }
             truth = ids["exact"]
             row["recall"] = len(set(truth) & set(ids["hnsw"])) / len(truth) if truth else None
+            row["default_recall"] = (
+                len(set(truth) & set(ids["default"])) / len(truth) if truth else None
+            )
             rows = [(key, "sel", row)]
             if i < plan_queries:
                 plans: dict[str, Any] = {}
@@ -152,9 +165,9 @@ async def run_selectivity(
                         await service.search(
                             q["text"],
                             sources=[SourceName.SEMANTIC],
-                            semantic_mode=mode,
                             limit=k,
                             filters=flt,
+                            **MODES[mode],
                         )
                     plans[mode] = cap.plans
                 rows.append((f"selplan|{fname}|{q['key']}", "selplan", {"filter": fname, **plans}))
@@ -163,6 +176,17 @@ async def run_selectivity(
     summary = await summarise_selectivity(recorder)
     await recorder.finish(summary)
     return summary
+
+
+def _mean(values: list[float]) -> float | None:
+    return round(statistics.fmean(values), 4) if values else None
+
+
+def _count(values: Any) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for v in values:
+        out[v] = out.get(v, 0) + 1
+    return out
 
 
 async def summarise_selectivity(recorder: Recorder) -> dict[str, Any]:
@@ -193,6 +217,15 @@ async def summarise_selectivity(recorder: Recorder) -> dict[str, Any]:
             "queries": len(rows),
             "exact_warm_ms": dist([t for r in rows for t in r["exact"]["warm_ms"]]),
             "hnsw_warm_ms": dist([t for r in rows for t in r["hnsw"]["warm_ms"]]),
+            "default_warm_ms": dist(
+                [t for r in rows if "default" in r for t in r["default"]["warm_ms"]]
+            ),
+            "default_recall_mean": _mean(
+                [r["default_recall"] for r in rows if r.get("default_recall") is not None]
+            ),
+            "default_served_by": _count(
+                str(r["default"]["served_by"]) for r in rows if "default" in r
+            ),
             "exact_source_ms_p50": dist([r["exact"]["source_ms"] for r in rows])["p50"],
             "hnsw_source_ms_p50": dist([r["hnsw"]["source_ms"] for r in rows])["p50"],
             "recall_mean": round(statistics.fmean(recalls), 4) if recalls else None,

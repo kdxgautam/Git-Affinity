@@ -41,7 +41,12 @@ BENCHMARK_VERSION = "bench-v1"
 
 VARIANTS: dict[str, dict[str, Any]] = {
     "semantic_exact": {"sources": [SourceName.SEMANTIC], "semantic_mode": "exact"},
-    "semantic_hnsw": {"sources": [SourceName.SEMANTIC], "semantic_mode": "hnsw"},
+    # Pure HNSW (selective-filter routing off) so ANN recall measures the index.
+    "semantic_hnsw": {
+        "sources": [SourceName.SEMANTIC],
+        "semantic_mode": "hnsw",
+        "exact_below_candidates": 0,
+    },
     "lexical": {"sources": [SourceName.LEXICAL]},
     "exact_name": {"sources": [SourceName.EXACT_NAME]},
     "fuzzy_name": {"sources": [SourceName.FUZZY_NAME]},
@@ -403,6 +408,7 @@ async def run_benchmark(
                     sources=[SourceName.SEMANTIC],
                     semantic_mode="hnsw",
                     ef_search=ef,
+                    exact_below_candidates=0,
                 )
                 t2 = time.perf_counter()
                 e_page = exact.sources[SourceName.SEMANTIC]

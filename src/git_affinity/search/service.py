@@ -121,6 +121,10 @@ class SearchConfig:
     max_page_depth: int = 500
     semantic_mode: SemanticMode = "hnsw"
     hnsw_ef_search: int = 100
+    # Selective-filter routing (M3.md §5): with metadata filters that leave fewer than
+    # this many eligible repositories, the HNSW modes run exact search instead (faster
+    # and exact below ~400 candidates in the sel-v2 study). 0 disables it.
+    exact_below_candidates: int = 400
     hnsw_max_scan_tuples: int = 20_000
     overfetch_factor: int = 4
     fallback_exact: bool = True
@@ -134,6 +138,7 @@ class SearchConfig:
             max_page_depth=s.search_max_page_depth,
             semantic_mode=s.search_semantic_mode,
             hnsw_ef_search=s.search_hnsw_ef_search,
+            exact_below_candidates=s.search_exact_below_candidates,
             hnsw_max_scan_tuples=s.search_hnsw_max_scan_tuples,
             overfetch_factor=s.search_overfetch_factor,
             fallback_exact=s.search_fallback_exact,
@@ -302,6 +307,7 @@ class SearchService:
         cursors: Mapping[SourceName, str] | None = None,
         cache_only: bool = True,
         strict_snapshot: bool = False,
+        exact_below_candidates: int | None = None,
     ) -> SearchResponse:
         cfg = self.config
         limit = cfg.default_limit if limit is None else limit
@@ -434,6 +440,16 @@ class SearchService:
         if fuzzy is not None and fuzzy.page.status is SourceStatus.OK:
             settings["pg_trgm.similarity_threshold"] = str(threshold)
 
+        route_below = (
+            cfg.exact_below_candidates if exact_below_candidates is None else exact_below_candidates
+        )
+        count_candidates = (
+            sem is not None
+            and sem.path in (ServedBy.HNSW_ITERATIVE_STRICT, ServedBy.HNSW_OVERFETCH)
+            and has_filters
+            and route_below > 0
+        )
+
         cards: dict[int, RepositoryCard] = {}
         statements = 0
         index_changed = False
@@ -448,8 +464,20 @@ class SearchService:
                     builder_version=self.builder_version,
                     representation=self.representation,
                     search_table=caps.search_table,
+                    candidates=(fsql, route_below) if count_candidates else None,
                 )
                 row = (await conn.execute(text(prelude.sql), prelude.params)).mappings().one()
+                if count_candidates and sem is not None:
+                    n = int(row["filter_candidates"])
+                    sem.page.params["filter_candidates"] = n
+                    sem.page.params["filter_candidates_capped"] = n >= route_below
+                    if n < route_below:
+                        # Too few candidates for HNSW to pay off: exact, no planner overrides.
+                        sem.path = ServedBy.EXACT
+                        sem_planner = {}
+                        sem.page.params["routing"] = "exact_selective_filter"
+                        sem.page.params.pop("effective_ef_search", None)
+                        sem.page.params.pop("overfetch_limit", None)
                 statements += 1
                 timings["prelude"] = _ms(t0)
                 t0 = time.perf_counter()

@@ -258,6 +258,7 @@ async def test_hnsw_mode_plan_uses_the_hnsw_index_after_analyze(
             semantic_mode=mode,  # type: ignore[arg-type]
             limit=10,
             filters=SearchFilters(**(filters or {})),
+            exact_below_candidates=0,  # the fixture is tiny; test the index path itself
         )
     assert resp.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT
     assert any(i.startswith("ix_eie_hnsw_") for i in cap.plans[-1]["indexes"]), cap.plans
@@ -324,3 +325,39 @@ async def test_planner_settings_never_leak_to_the_next_pooled_use(
         assert after == defaults
     finally:
         await engine.dispose()
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_selective_filters_route_to_exact_using_the_prelude_count(
+    pg_engine: AsyncEngine,
+) -> None:
+    from git_affinity.search.benchmark import capture_plans
+    from git_affinity.search.filters import SearchFilters
+
+    s = svc(pg_engine)
+    go = SearchFilters(languages=["Go"])  # 20 of the 40 fixture repositories
+    exact = await s.search(Q, sources=SEM, semantic_mode="exact", limit=10, filters=go)
+
+    with capture_plans() as cap:
+        routed = await s.search(Q, sources=SEM, limit=10, filters=go, exact_below_candidates=21)
+    page = routed.sources[SourceName.SEMANTIC]
+    assert page.served_by is ServedBy.EXACT
+    assert page.params["routing"] == "exact_selective_filter"
+    assert page.params["filter_candidates"] == 20
+    assert "effective_ef_search" not in page.params
+    assert ids(routed, SourceName.SEMANTIC) == ids(exact, SourceName.SEMANTIC)
+    assert routed.statements == 2  # the count rides in the prelude: no extra round trip
+    assert not any(i.startswith("ix_eie_hnsw_") for i in cap.plans[-1]["indexes"])
+
+    broad = await s.search(Q, sources=SEM, limit=10, filters=go, exact_below_candidates=20)
+    bp = broad.sources[SourceName.SEMANTIC]
+    assert bp.served_by is ServedBy.HNSW_ITERATIVE_STRICT
+    assert bp.params["filter_candidates"] == 20 and bp.params["filter_candidates_capped"]
+
+    unfiltered = await s.search(Q, sources=SEM, limit=10, exact_below_candidates=1000)
+    up = unfiltered.sources[SourceName.SEMANTIC]
+    assert up.served_by is ServedBy.HNSW_ITERATIVE_STRICT
+    assert "filter_candidates" not in up.params  # no filters: nothing counted
+
+    forced = await s.search(Q, sources=SEM, limit=10, filters=go, exact_below_candidates=0)
+    assert forced.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT

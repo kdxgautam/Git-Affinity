@@ -311,9 +311,13 @@ def prelude_statement(
     builder_version: str,
     representation: str,
     search_table: bool,
+    candidates: tuple[tuple[list[str], dict[str, Any]], int] | None = None,
 ) -> Statement:
     """The request's single settings statement (`set_config(..., true)` == SET LOCAL,
-    bind parameters only), which also returns the parts of the `as_of` token."""
+    bind parameters only), which also returns the parts of the `as_of` token.
+
+    `candidates=(filters, cap)` adds the number of eligible repositories passing the
+    filters, counted up to `cap` (bounded work), for selective-filter routing."""
     cols = []
     params: dict[str, Any] = {
         "space_key": space_key,
@@ -337,5 +341,13 @@ def prelude_statement(
         "AND builder_version = :builder_version AND representation = :representation) "
         "AS index_state"
     )
+    if candidates is not None:
+        (preds, fparams), cap = candidates
+        where = " AND ".join(["r.eligibility_status = 'eligible'", *preds])
+        cols.append(
+            "(SELECT count(*) FROM (SELECT 1 FROM repositories r "  # noqa: S608
+            f"WHERE {where} LIMIT :cand_cap) c) AS filter_candidates"
+        )
+        params |= fparams | {"cand_cap": cap}
     sql = "SELECT " + ",\n       ".join(cols)
     return Statement(sql, params)
