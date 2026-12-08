@@ -152,6 +152,103 @@ async def test_transient_db_failure_is_retried_without_new_paid_request(
     assert await ledger(pg_engine) == {"committed": 1}
 
 
+class SlowSettleStore:
+    """Proxy whose `settle_spend` is slow and signals once vectors are persisted, so a
+    cancellation can be delivered deterministically between persist and settle."""
+
+    def __init__(self, inner: PostgresEmbeddingStore) -> None:
+        self._inner = inner
+        self.persisted = asyncio.Event()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def store_vectors_and_index(self, *args: Any, **kwargs: Any) -> int:
+        n = await self._inner.store_vectors_and_index(*args, **kwargs)
+        self.persisted.set()
+        return n
+
+    async def settle_spend(self, *args: Any, **kwargs: Any) -> None:
+        await asyncio.sleep(0.2)
+        await self._inner.settle_spend(*args, **kwargs)
+
+
+@pytest.mark.parametrize("cancel_during", ["settle", "persist_return"])
+async def test_cancellation_after_persist_still_settles_the_reservation(
+    settings: Settings,
+    pg_store: PostgresIngestionStore,
+    estore: PostgresEmbeddingStore,
+    pg_engine: AsyncEngine,
+    cancel_during: str,
+) -> None:
+    """Root cause of the former intermittent failure of
+    test_interrupted_run_keeps_completed_batches_and_resume_skips_them: a cancel that
+    lands after the vectors commit but before `settle_spend` left the reservation of a
+    stored, paid batch `reserved`."""
+    await seed_repositories(pg_store, [1, 2])
+    await register(estore, 1, ["profile one"])
+    await register(estore, 2, ["profile two"])
+    store = SlowSettleStore(estore)
+    task = asyncio.create_task(
+        EmbeddingPipeline(settings, FakeProvider(), cast(Any, store)).run(
+            "v1", None, scope="t", representations=PROFILE
+        )
+    )
+    async with asyncio.timeout(10):
+        await store.persisted.wait()
+    if cancel_during == "settle":
+        await asyncio.sleep(0.05)  # inside the slow settle
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await _active(pg_engine) == 2
+    assert await ledger(pg_engine) == {"committed": 1}
+
+
+class SlowReserveStore:
+    """Proxy whose `reserve_spend` commits the reservation, signals, then stalls, so a
+    cancel lands after the ledger row exists but before its id reaches the pipeline."""
+
+    def __init__(self, inner: PostgresEmbeddingStore) -> None:
+        self._inner = inner
+        self.reserved = asyncio.Event()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def reserve_spend(self, *args: Any, **kwargs: Any) -> int:
+        lid = await self._inner.reserve_spend(*args, **kwargs)
+        self.reserved.set()
+        await asyncio.sleep(0.2)
+        return lid
+
+
+async def test_cancellation_during_reserve_releases_the_reservation(
+    settings: Settings,
+    pg_store: PostgresIngestionStore,
+    estore: PostgresEmbeddingStore,
+    pg_engine: AsyncEngine,
+) -> None:
+    """The second root cause of the same intermittent failure: no provider call was
+    made, so the orphaned reservation must be released, not left `reserved`."""
+    await seed_repositories(pg_store, [1])
+    await register(estore, 1, ["profile one"])
+    store = SlowReserveStore(estore)
+    provider = FakeProvider()
+    task = asyncio.create_task(
+        EmbeddingPipeline(settings, provider, cast(Any, store)).run(
+            "v1", None, scope="t", representations=PROFILE
+        )
+    )
+    async with asyncio.timeout(10):
+        await store.reserved.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert provider.calls == []
+    assert await ledger(pg_engine) == {"released": 1}
+
+
 class _CountingInner:
     def __init__(self) -> None:
         self.calls = 0

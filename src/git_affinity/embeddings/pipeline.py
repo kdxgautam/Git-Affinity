@@ -14,12 +14,16 @@ Guarantees:
   resume; the first call's reservation stays `reserved` and is expired to `unknown`
   (counted as spent at its estimate), so spend is never under-counted.
 - Attempts that fail with `billable_unknown` errors, and cancelled attempts, settle as
-  `unknown`; rate-limited/permanent rejections settle as `released`.
+  `unknown`; rate-limited/permanent rejections, and attempts cancelled before the
+  provider call, settle as `released`.
+- Cancellation (SIGTERM, Ctrl-C) never leaves a reservation `reserved`: reserving,
+  persisting and settling finish before the cancellation propagates.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import random
 import subprocess
@@ -103,6 +107,18 @@ async def with_db_retries[T](fn: Callable[[], Awaitable[T]], *, what: str) -> T:
             )
             await asyncio.sleep(delay)
     raise AssertionError("unreachable")
+
+
+async def finish_before_cancelling[T](aw: Awaitable[T]) -> T:
+    """Run `aw` to completion even if the caller is cancelled, then re-raise the
+    cancellation. For short bookkeeping that must not be cut in half (a hard kill can
+    still interrupt it; that case is covered by reservation expiry)."""
+    task = asyncio.ensure_future(aw)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await task
+        raise
 
 
 def cost_usd(tokens: int, price_per_mtok: float) -> float:
@@ -385,13 +401,25 @@ class EmbeddingPipeline:
                 raise AmbiguousOutcomeError(
                     f"stopped after {ambiguous} ambiguous provider outcome(s) for this batch"
                 )
-            ledger_id = await self._store.reserve_spend(
-                run_id,
-                space.space_key,
-                estimate,
-                run_limit_usd=limit,
-                total_limit_usd=self._settings.embed_max_cost_usd_total,
+            reserve = asyncio.ensure_future(
+                self._store.reserve_spend(
+                    run_id,
+                    space.space_key,
+                    estimate,
+                    run_limit_usd=limit,
+                    total_limit_usd=self._settings.embed_max_cost_usd_total,
+                )
             )
+            try:
+                ledger_id = await asyncio.shield(reserve)
+            except asyncio.CancelledError:
+                # Cancelled while reserving: the row may already be committed. Nothing
+                # was sent to the provider, so release it instead of leaving it
+                # `reserved` (it would later be expired and counted as spent).
+                with contextlib.suppress(Exception):
+                    orphan = await reserve
+                    await self._store.settle_spend(orphan, LedgerStatus.RELEASED)
+                raise
             ledger_ids.append(ledger_id)
             self._counters.requests += 1
             try:
@@ -409,7 +437,9 @@ class EmbeddingPipeline:
                 raise
             except BaseException:
                 # Cancellation or unexpected error after sending: may have been billed.
-                await asyncio.shield(self._store.settle_spend(ledger_id, LedgerStatus.UNKNOWN))
+                await finish_before_cancelling(
+                    self._store.settle_spend(ledger_id, LedgerStatus.UNKNOWN)
+                )
                 self._counters.unknown_cost_usd += estimate
                 raise
             return response, ledger_id
@@ -460,21 +490,28 @@ class EmbeddingPipeline:
         index = [(doc_id, p.prepared.input_sha256) for p in batch for doc_id in p.document_ids]
         if self._guard is not None:
             self._guard.ensure()
-        # Paid vectors are persisted FIRST (idempotent, retried). If the process dies
-        # before this commits, the reservation stays `reserved` and is later counted
-        # as `unknown` spend; nothing is settled for vectors that were not stored.
-        activated = await with_db_retries(
-            lambda: self._store.store_vectors_and_index(
-                run_id, space.space_key, cache_entries=entries, index=index
-            ),
-            what="store_vectors_and_index",
-        )
-        await with_db_retries(
-            lambda: self._store.settle_spend(
-                ledger_id, LedgerStatus.COMMITTED, actual_usd=actual, tokens=total_tokens
-            ),
-            what="settle_spend",
-        )
+
+        # Paid vectors are persisted FIRST (idempotent, retried), then the reservation
+        # is settled. The pair runs to completion even if the run is cancelled (SIGTERM,
+        # Ctrl-C): a cancel between the two used to leave a stored, paid batch
+        # `reserved`. If the process is killed before the vectors commit, the
+        # reservation stays `reserved` and is later counted as `unknown` spend.
+        async def persist_and_settle() -> int:
+            n = await with_db_retries(
+                lambda: self._store.store_vectors_and_index(
+                    run_id, space.space_key, cache_entries=entries, index=index
+                ),
+                what="store_vectors_and_index",
+            )
+            await with_db_retries(
+                lambda: self._store.settle_spend(
+                    ledger_id, LedgerStatus.COMMITTED, actual_usd=actual, tokens=total_tokens
+                ),
+                what="settle_spend",
+            )
+            return n
+
+        activated = await finish_before_cancelling(persist_and_settle())
         await self._log(
             len(inputs),
             total_tokens,
