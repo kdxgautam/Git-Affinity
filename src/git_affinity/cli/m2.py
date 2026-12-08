@@ -81,6 +81,13 @@ def _representations(value: str) -> list[Representation] | None:
         raise typer.BadParameter("profile, chunk or all", param_hint="--representation") from None
 
 
+async def fresh_subjects(engine: AsyncEngine, builder: str) -> set[int]:
+    """Catalogue subjects whose current profile document is up to date for `builder`."""
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(_FRESH_SUBJECTS_SQL), {"b": builder})).all()
+    return {int(r[0]) for r in rows}
+
+
 def _check_builder(builder: str) -> None:
     if builder not in BUILDERS:
         raise typer.BadParameter(f"must be one of {BUILDERS}", param_hint="--builder")
@@ -150,8 +157,16 @@ def embed_documents(
     builder: BuilderOpt = "v1",
     scope: ScopeOpt = "subset:m2-150",
     confirm_all: Annotated[bool, typer.Option("--confirm-all")] = False,
+    rebuild: Annotated[
+        bool, typer.Option("--rebuild", help="Re-register even subjects already current")
+    ] = False,
 ) -> None:
-    """Build and register documents (no API calls). Supersedes stale documents."""
+    """Build and register documents (no API calls). Supersedes stale documents.
+
+    Restart-safe: subjects whose current profile document already carries the current
+    source key (all builder inputs unchanged) are skipped, so an interrupted
+    registration resumes where it stopped.
+    """
     _check_builder(builder)
     settings = _settings()
 
@@ -165,7 +180,11 @@ def embed_documents(
         async with _engine(settings) as engine:
             ids = await _scope_ids(engine, scope, confirm_all)
             store = PostgresEmbeddingStore(engine)
-            repos = await load_repository_contents(engine, ids)
+            fresh = await fresh_subjects(engine, builder) if not rebuild else set()
+            repos = [
+                r for r in await load_repository_contents(engine, ids) if r.github_id not in fresh
+            ]
+            typer.echo(f"skipping {len(fresh & set(ids or fresh))} subjects already current")
             gate = asyncio.Semaphore(REGISTER_CONCURRENCY)
 
             async def one(repo: Any) -> list[Any]:
@@ -767,6 +786,12 @@ def embed_freeze(
 
 
 _SOURCE_KEY_R = source_key_sql("r")  # fixed expression, no user input
+_FRESH_SUBJECTS_SQL = (
+    "SELECT d.repository_id FROM embedding_documents d "  # noqa: S608
+    "JOIN repositories r ON r.github_id = d.repository_id "
+    "WHERE d.builder_version = :b AND d.representation = 'profile' AND d.is_current "
+    "AND d.subject_kind = 'catalog' AND d.source_content_hash = " + source_key_sql("r")
+)
 _FRESH_PROFILES_SQL = (
     "SELECT count(DISTINCT r.github_id) FROM repositories r "  # noqa: S608
     "JOIN embedding_index_entries e ON e.repository_id = r.github_id "

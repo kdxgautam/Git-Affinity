@@ -11,7 +11,11 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from git_affinity.db.embedding_models import EMBEDDING_TABLES, HNSW_INDEX_PREFIX
+from git_affinity.db.embedding_models import (
+    EMBEDDING_TABLES,
+    HNSW_INDEX_PREFIX,
+    TOKEN_COUNT_TABLES,
+)
 from git_affinity.db.embedding_store import PostgresEmbeddingStore
 from git_affinity.db.store import PostgresIngestionStore
 from git_affinity.documents.source_key import source_key
@@ -57,7 +61,8 @@ async def embedding_store_for(engine: AsyncEngine) -> AsyncIterator[PostgresEmbe
     """Clean M2 tables before the test; drop runtime HNSW indexes afterwards so the
     schema-vs-models comparison in test_migrations.py stays exact."""
     async with engine.begin() as conn:
-        await conn.execute(text(f"TRUNCATE {', '.join(EMBEDDING_TABLES)} RESTART IDENTITY CASCADE"))
+        tables = ", ".join((*EMBEDDING_TABLES, *TOKEN_COUNT_TABLES))
+        await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     try:
         yield PostgresEmbeddingStore(engine)
     finally:

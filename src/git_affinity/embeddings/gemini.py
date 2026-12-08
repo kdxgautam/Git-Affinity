@@ -30,7 +30,11 @@ from git_affinity.embeddings.base import (
     validate_vectors,
 )
 from git_affinity.embeddings.formatting import FORMAT_VERSION, gemini_document, gemini_query
-from git_affinity.embeddings.tokens import GeminiTokenCounter
+from git_affinity.embeddings.tokens import (
+    DurableTokenCounter,
+    GeminiTokenCounter,
+    TokenCountStore,
+)
 from git_affinity.errors import (
     ConfigurationError,
     ContextLengthError,
@@ -134,6 +138,7 @@ class GeminiProvider:
             price_per_mtok_usd=settings.embed_gemini_price_per_mtok,
         )
         self._counter: GeminiTokenCounter | None = None
+        self._durable: DurableTokenCounter | None = None
 
     # -- metadata ---------------------------------------------------------------------
     @property
@@ -164,7 +169,9 @@ class GeminiProvider:
         return self._client
 
     @property
-    def token_counter(self) -> GeminiTokenCounter:
+    def token_counter(self) -> GeminiTokenCounter | DurableTokenCounter:
+        if self._durable is not None:
+            return self._durable
         if self._counter is None:
             self._counter = GeminiTokenCounter(
                 self._get_client(),
@@ -173,6 +180,14 @@ class GeminiProvider:
                 error_mapper=map_gemini_error,
             )
         return self._counter
+
+    def use_token_count_store(self, store: TokenCountStore) -> DurableTokenCounter:
+        """Persist expensive token counts (restart-safe preparation)."""
+        inner = self.token_counter
+        assert isinstance(inner, GeminiTokenCounter)
+        key = f"gemini:{self._model}:count_tokens:limit{self._limit}"
+        self._durable = DurableTokenCounter(inner, store, key)
+        return self._durable
 
     # -- protocol ---------------------------------------------------------------------
     async def prepare_document(self, title: str, text: str) -> PreparedInput:

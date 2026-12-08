@@ -491,6 +491,23 @@ class EvalResult(Base):
     __table_args__ = (CheckConstraint("rank >= 1", name="rank_positive"),)
 
 
+class EmbeddingTokenCount(Base):
+    """Durable token counts per (counter, exact text) so restarts skip re-counting (0005)."""
+
+    __tablename__ = "embedding_token_counts"
+
+    counter_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    text_sha256: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
+    tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    exact: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, server_default=_now())
+
+    __table_args__ = (CheckConstraint("tokens >= 0", name="tokens"),)
+
+
+# Added after 0002 (kept separate so 0002's frozen table list stays exact).
+TOKEN_COUNT_TABLES: tuple[str, ...] = ("embedding_token_counts",)
+
 EMBEDDING_TABLES: tuple[str, ...] = (
     "embedding_spaces",
     "external_repositories",

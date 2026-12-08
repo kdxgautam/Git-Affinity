@@ -66,6 +66,7 @@ from git_affinity.db.embedding_models import (
     EmbeddingRequest,
     EmbeddingRun,
     EmbeddingSpace,
+    EmbeddingTokenCount,
     QueryCache,
     SpendLedger,
 )
@@ -91,6 +92,7 @@ from git_affinity.schemas.embeddings import (
 logger = logging.getLogger(__name__)
 
 SPACES = cast(Table, EmbeddingSpace.__table__)
+TOKENS = cast(Table, EmbeddingTokenCount.__table__)
 DOCS = cast(Table, EmbeddingDocument.__table__)
 CACHE = cast(Table, EmbeddingCache.__table__)
 ENTRIES = cast(Table, EmbeddingIndexEntry.__table__)
@@ -717,6 +719,13 @@ class PostgresEmbeddingStore:
         )
         async with _db_errors("settle_spend"), self._engine.begin() as conn:
             row = (await conn.execute(stmt)).first()
+            if row is None:
+                # Idempotent retry: a commit whose acknowledgement was lost.
+                current = (
+                    await conn.execute(select(LEDGER.c.status).where(LEDGER.c.id == ledger_id))
+                ).scalar()
+                if current == status.value:
+                    return
         if row is None:
             raise ValueError(f"ledger entry {ledger_id} does not exist or is already settled")
 
@@ -1016,3 +1025,44 @@ class PostgresEmbeddingStore:
         stmt = pg_insert(QUERIES).values(values).on_conflict_do_nothing()
         async with _db_errors("put_query_vectors"), self._engine.begin() as conn:
             await conn.execute(stmt)
+
+    # Token-count cache (0005) -------------------------------------------------------------
+
+    async def get_token_counts(
+        self, counter_key: str, text_sha256s: Sequence[str]
+    ) -> dict[str, tuple[int, bool]]:
+        if not text_sha256s:
+            return {}
+        stmt = select(TOKENS.c.text_sha256, TOKENS.c.tokens, TOKENS.c.exact).where(
+            TOKENS.c.counter_key == counter_key, TOKENS.c.text_sha256.in_(list(text_sha256s))
+        )
+        async with _db_errors("get_token_counts"), self._engine.connect() as conn:
+            rows = (await conn.execute(stmt)).all()
+        return {str(r[0]): (int(r[1]), bool(r[2])) for r in rows}
+
+    async def put_token_counts(
+        self, counter_key: str, rows: Sequence[tuple[str, int, bool]]
+    ) -> None:
+        if not rows:
+            return
+        values = [
+            {"counter_key": counter_key, "text_sha256": h, "tokens": n, "exact": e}
+            for h, n, e in rows
+        ]
+        stmt = pg_insert(TOKENS).values(values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[TOKENS.c.counter_key, TOKENS.c.text_sha256],
+            set_={"tokens": stmt.excluded.tokens, "exact": stmt.excluded.exact},
+            where=~TOKENS.c.exact,  # an exact count replaces an estimate, never the reverse
+        )
+        async with _db_errors("put_token_counts"), self._engine.begin() as conn:
+            await conn.execute(stmt)
+
+    async def load_token_counts(self, counter_key: str) -> dict[str, tuple[int, bool]]:
+        """All cached counts for a counter (one round trip; bounded by catalogue size)."""
+        stmt = select(TOKENS.c.text_sha256, TOKENS.c.tokens, TOKENS.c.exact).where(
+            TOKENS.c.counter_key == counter_key
+        )
+        async with _db_errors("load_token_counts"), self._engine.connect() as conn:
+            rows = (await conn.execute(stmt)).all()
+        return {str(r[0]): (int(r[1]), bool(r[2])) for r in rows}

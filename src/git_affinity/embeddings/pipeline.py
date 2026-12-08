@@ -23,14 +23,20 @@ import asyncio
 import logging
 import random
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 from uuid import UUID
 
 from git_affinity.config import Settings
 from git_affinity.db.locks import LockGuard
 from git_affinity.embeddings.retry import call_with_retries
-from git_affinity.errors import EmbeddingProviderError, SpendLimitExceededError
+from git_affinity.errors import (
+    AmbiguousOutcomeError,
+    EmbeddingProviderError,
+    PersistenceError,
+    SpendLimitExceededError,
+)
 from git_affinity.logging_config import redact
 from git_affinity.schemas.embedding_protocols import (
     CacheEntry,
@@ -69,6 +75,34 @@ def git_commit() -> str | None:
     except OSError:
         return None
     return out.stdout.strip() or None
+
+
+DB_RETRIES = 4  # bounded retries for idempotent database writes/reads
+
+
+async def with_db_retries[T](fn: Callable[[], Awaitable[T]], *, what: str) -> T:
+    """Retry an IDEMPOTENT store call on transient database/network errors with
+    exponential backoff (0.5, 1, 2, 4 s + jitter). Not used for `reserve_spend`."""
+    for attempt in range(DB_RETRIES + 1):
+        try:
+            return await fn()
+        except (PersistenceError, OSError, TimeoutError) as exc:
+            if attempt >= DB_RETRIES:
+                raise
+            delay = 0.5 * 2**attempt * random.uniform(0.8, 1.2)
+            log.warning(
+                "database call failed; retrying",
+                extra={
+                    "ctx": {
+                        "call": what,
+                        "attempt": attempt + 1,
+                        "error": type(exc).__name__,
+                        "delay_s": round(delay, 2),
+                    }
+                },
+            )
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def cost_usd(tokens: int, price_per_mtok: float) -> float:
@@ -127,18 +161,36 @@ class EmbeddingPipeline:
         self, documents: Sequence[StoredDocument]
     ) -> tuple[dict[str, _Pending], dict[str, CacheEntry]]:
         pending: dict[str, _Pending] = {}
+        durable = await self._durable_counter()
         gate = asyncio.Semaphore(PREPARE_CONCURRENCY)
 
         async def prep(stored: StoredDocument) -> PreparedInput:
             async with gate:
                 return await self._provider.prepare_document(stored.doc.title, stored.doc.text)
 
-        prepared_all = await asyncio.gather(*(prep(d) for d in documents))
+        try:
+            prepared_all = await asyncio.gather(*(prep(d) for d in documents))
+        finally:
+            if durable is not None:
+                await asyncio.shield(durable.flush())  # keep counting progress
+                log.info(
+                    "token counts",
+                    extra={"ctx": {"cached": durable.hits, "counted": durable.misses}},
+                )
         for stored, prepared in zip(documents, prepared_all, strict=True):  # order kept
             slot = pending.setdefault(prepared.input_sha256, _Pending(prepared))
             slot.document_ids.append(stored.id)
         cached = await self._store.get_cached(self._provider.space.space_key, list(pending))
         return pending, cached
+
+    async def _durable_counter(self) -> Any:
+        use = getattr(self._provider, "use_token_count_store", None)
+        load = getattr(self._store, "load_token_counts", None)
+        if use is None or load is None:
+            return None
+        durable = use(self._store)
+        durable._memo.update(await load(durable.counter_key))
+        return durable
 
     @staticmethod
     def _filter(
@@ -323,8 +375,16 @@ class EmbeddingPipeline:
         estimate = cost_usd(sum(i.estimated_tokens for i in inputs), space.price_per_mtok_usd)
         estimate *= ESTIMATE_MARGIN
         ledger_ids: list[int] = []
+        ambiguous = 0
 
         async def attempt() -> tuple[EmbedResponse, int]:
+            nonlocal ambiguous
+            if ambiguous > self._settings.embed_max_ambiguous_retries:
+                # The provider may already have processed (and billed) this batch:
+                # stop instead of paying again. The batch stays unindexed for a later run.
+                raise AmbiguousOutcomeError(
+                    f"stopped after {ambiguous} ambiguous provider outcome(s) for this batch"
+                )
             ledger_id = await self._store.reserve_spend(
                 run_id,
                 space.space_key,
@@ -342,6 +402,7 @@ class EmbeddingPipeline:
                 self._counters.failed_requests += 1
                 if exc.billable_unknown:
                     self._counters.unknown_cost_usd += estimate
+                    ambiguous += 1
                 await self._log(
                     len(inputs), None, None, None, status.value, type(exc).__name__, None, ledger_id
                 )
@@ -379,21 +440,6 @@ class EmbeddingPipeline:
 
         total_tokens, estimated = self._tokens(inputs, response)
         actual = cost_usd(total_tokens, space.price_per_mtok_usd)
-        await self._store.settle_spend(
-            ledger_id, LedgerStatus.COMMITTED, actual_usd=actual, tokens=total_tokens
-        )
-        await self._log(
-            len(inputs),
-            total_tokens,
-            actual,
-            response.latency_ms,
-            "committed",
-            None,
-            response.model_version,
-            ledger_id,
-            attempts=result.attempts,
-            tokens_estimated=estimated,
-        )
         per_input = self._per_input_tokens(inputs, response, total_tokens)
         entries = []
         for pending, vector, tokens in zip(batch, response.vectors, per_input, strict=True):
@@ -414,8 +460,32 @@ class EmbeddingPipeline:
         index = [(doc_id, p.prepared.input_sha256) for p in batch for doc_id in p.document_ids]
         if self._guard is not None:
             self._guard.ensure()
-        activated = await self._store.store_vectors_and_index(
-            self._run.id, space.space_key, cache_entries=entries, index=index
+        # Paid vectors are persisted FIRST (idempotent, retried). If the process dies
+        # before this commits, the reservation stays `reserved` and is later counted
+        # as `unknown` spend; nothing is settled for vectors that were not stored.
+        activated = await with_db_retries(
+            lambda: self._store.store_vectors_and_index(
+                run_id, space.space_key, cache_entries=entries, index=index
+            ),
+            what="store_vectors_and_index",
+        )
+        await with_db_retries(
+            lambda: self._store.settle_spend(
+                ledger_id, LedgerStatus.COMMITTED, actual_usd=actual, tokens=total_tokens
+            ),
+            what="settle_spend",
+        )
+        await self._log(
+            len(inputs),
+            total_tokens,
+            actual,
+            response.latency_ms,
+            "committed",
+            None,
+            response.model_version,
+            ledger_id,
+            attempts=result.attempts,
+            tokens_estimated=estimated,
         )
         c.embedded += len(batch)
         c.index_entries_activated += activated
@@ -423,7 +493,10 @@ class EmbeddingPipeline:
         c.tokens_estimated += total_tokens if estimated else 0
         c.cost_usd += actual
         c.latencies_ms.append(round(response.latency_ms, 1))
-        await self._store.update_embedding_run(self._run.id, counters=c)
+        await with_db_retries(
+            lambda: self._store.update_embedding_run(run_id, counters=c),
+            what="update_embedding_run",
+        )
 
     @staticmethod
     def _tokens(inputs: Sequence[PreparedInput], response: EmbedResponse) -> tuple[int, bool]:

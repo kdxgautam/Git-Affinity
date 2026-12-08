@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, Protocol
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Protocol
 import tiktoken
 
 from git_affinity.errors import EmbeddingProviderError
+from git_affinity.schemas.embeddings import sha256_text
 
 log = logging.getLogger(__name__)
 
@@ -203,3 +204,76 @@ async def truncate_to_limit(text: str, counter: TokenCounter, limit: int) -> Tru
     if tokens > limit:  # pragma: no cover - impossible for byte-level tokenizers
         raise ValueError(f"could not truncate input to {limit} tokens (got {tokens})")
     return TruncationResult(fallback, original, tokens, True)
+
+
+class TokenCountStore(Protocol):
+    async def get_token_counts(
+        self, counter_key: str, text_sha256s: Sequence[str]
+    ) -> dict[str, tuple[int, bool]]: ...
+
+    async def put_token_counts(
+        self, counter_key: str, rows: Sequence[tuple[str, int, bool]]
+    ) -> None: ...
+
+
+class DurableTokenCounter:
+    """Memoises an expensive counter in memory and in the database.
+
+    Only texts the inner counter would count expensively (`needs_exact`) are cached.
+    Counts are flushed every `flush_every` new entries and on `flush()`, so an
+    interrupted preparation keeps its progress; on restart `preload()` loads them in
+    one round trip. Cached counts also keep truncation (and therefore input hashes)
+    identical across runs, so cached vectors are reused.
+    """
+
+    def __init__(
+        self,
+        inner: GeminiTokenCounter,
+        store: TokenCountStore,
+        counter_key: str,
+        *,
+        flush_every: int = 100,
+    ) -> None:
+        self._inner = inner
+        self._store = store
+        self.counter_key = counter_key
+        self._memo: dict[str, tuple[int, bool]] = {}
+        self._pending: dict[str, tuple[int, bool]] = {}
+        self._flush_every = flush_every
+        self.hits = 0
+        self.misses = 0
+
+    def needs_exact(self, text: str) -> bool:
+        return self._inner.needs_exact(text)
+
+    async def preload(self, text_sha256s: Sequence[str]) -> int:
+        found = await self._store.get_token_counts(self.counter_key, text_sha256s)
+        self._memo.update(found)
+        return len(found)
+
+    async def count_with_exactness(self, text: str) -> tuple[int, bool]:
+        if not self._inner.needs_exact(text):
+            return await self._inner.count_with_exactness(text)
+        key = sha256_text(text)
+        cached = self._memo.get(key)
+        if cached is not None:
+            self.hits += 1
+            return cached
+        self.misses += 1
+        value = await self._inner.count_with_exactness(text)
+        self._memo[key] = value
+        self._pending[key] = value
+        if len(self._pending) >= self._flush_every:
+            await self.flush()
+        return value
+
+    async def count(self, text: str) -> int:
+        tokens, _ = await self.count_with_exactness(text)
+        return tokens
+
+    async def flush(self) -> None:
+        if not self._pending:
+            return
+        rows = [(k, n, e) for k, (n, e) in self._pending.items()]
+        self._pending = {}
+        await self._store.put_token_counts(self.counter_key, rows)

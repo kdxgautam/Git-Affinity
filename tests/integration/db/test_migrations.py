@@ -11,7 +11,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from git_affinity.db.embedding_models import EMBEDDING_TABLES
+from git_affinity.db.embedding_models import EMBEDDING_TABLES, TOKEN_COUNT_TABLES
 from git_affinity.db.engine import create_engine
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
 from git_affinity.db.models import ALL_TABLES, Base
@@ -38,8 +38,14 @@ M1_TABLES = {
 # M2 (0002_embeddings) is covered in detail by test_embedding_schema.py; M3
 # (0004_search_index) by tests/integration/search/test_migration_0004.py.
 M3_TABLES = {"search_refresh_runs", "repository_search_documents"}
-EXPECTED_TABLES = {"alembic_version", *M1_TABLES, *EMBEDDING_TABLES, *M3_TABLES}
-HEAD = "0004_search_index"
+EXPECTED_TABLES = {
+    "alembic_version",
+    *M1_TABLES,
+    *EMBEDDING_TABLES,
+    *M3_TABLES,
+    *TOKEN_COUNT_TABLES,
+}
+HEAD = "0005_token_count_cache"
 
 
 def _load_initial_migration() -> ModuleType:

@@ -164,6 +164,8 @@ class Settings(BaseSettings):
     # Safety margin below the provider limit for tokenizer disagreement.
     embed_token_margin: int = Field(default=192, ge=0)
     embed_max_retries: int = Field(default=5, ge=0, le=10)
+    # Retries allowed after an ambiguous (possibly billed) failure of the same batch.
+    embed_max_ambiguous_retries: int = Field(default=1, ge=0, le=3)
     embed_request_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     embed_backoff_base_seconds: float = Field(default=1.0, gt=0)
     embed_backoff_max_seconds: float = Field(default=60.0, gt=0)

@@ -155,6 +155,11 @@ class EmbeddingRateLimitedError(EmbeddingTransientError):
         self.retry_after_seconds = retry_after_seconds
 
 
+class AmbiguousOutcomeError(EmbeddingPermanentError):
+    """A batch had ambiguous (possibly billed) failures; not retried again to avoid
+    uncontrolled duplicate paid requests."""
+
+
 class SpendLimitExceededError(GitAffinityError):
     """A reservation would exceed EMBED_MAX_COST_USD_PER_RUN or _TOTAL. Stop gracefully."""
 
