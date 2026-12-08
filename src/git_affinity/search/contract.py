@@ -138,3 +138,6 @@ class SearchResponse(BaseModel):
     index_changed: bool = False
     query_embedding: QueryEmbeddingInfo = Field(default_factory=QueryEmbeddingInfo)
     statements: int = 0  # search transaction statements (excludes query embedding)
+    # Wall-clock phases in ms: query_vector (cache lookup + any embedding), connect (pool
+    # checkout incl. pre-ping, and BEGIN), prelude, sources (sum), commit, total.
+    timings_ms: dict[str, float] = Field(default_factory=dict)

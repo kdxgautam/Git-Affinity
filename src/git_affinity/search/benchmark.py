@@ -629,6 +629,8 @@ async def run_api_benchmark(
                             "server_ms": body.get("latency_ms"),
                             "results": len(body.get("results", [])),
                             "embedded": body.get("query_embedded"),
+                            "served_by": body.get("served_by"),
+                            "server_timings": body.get("server_timings_ms"),
                             "throttled_retries": throttled,
                         }
                     )

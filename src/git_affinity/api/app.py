@@ -79,7 +79,9 @@ class _Limits:
 
 
 limits = _Limits()
-state: dict[str, Any] = {}
+state: dict[str, Any] = {"in_flight": 0, "requests": 0}
+PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT", "")
+REVISION = os.environ.get("K_REVISION", "local")
 
 
 @asynccontextmanager
@@ -102,6 +104,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         engine, config=SearchConfig.from_settings(settings), query_vectors=vectors
     )
     state["stats"] = (0.0, None)
+    state["started"] = time.monotonic()
     try:
         yield
     finally:
@@ -177,7 +180,21 @@ async def search(
 ) -> JSONResponse:
     if not limits.allow(_client(request)):
         raise HTTPException(status_code=429, detail="Too many searches; try again in a minute.")
+    state["in_flight"] += 1
+    state["requests"] += 1
+    try:
+        return await _search(request, q, mode, limit, language)
+    finally:
+        state["in_flight"] -= 1
+
+
+async def _search(
+    request: Request, q: str, mode: str, limit: int, language: str | None
+) -> JSONResponse:
     query = " ".join(q.split())
+    in_flight = state["in_flight"]
+    request_no = state["requests"]
+    attempts: list[dict[str, Any]] = []
     service = state["service"]
     primary = SourceName.SEMANTIC if mode == "semantic" else SourceName.LEXICAL
     filters = SearchFilters(languages=[language] if language else None)
@@ -186,6 +203,7 @@ async def search(
         resp = await service.search(
             query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
         )
+        attempts.append(resp.timings_ms)
         page = resp.sources[primary]
         embedded = False
         if page.status is SourceStatus.QUERY_NOT_CACHED and ALLOW_EMBED and limits.take_embed():
@@ -196,6 +214,7 @@ async def search(
                 filters=filters,
                 cache_only=False,
             )
+            attempts.append(resp.timings_ms)
             page = resp.sources[primary]
             embedded = True
     except SpendLimitExceededError:
@@ -213,6 +232,11 @@ async def search(
         hit = exact_page.hits[0]
         exact = _card(resp.repositories[hit.repository_id], None)
     results = [_card(resp.repositories[h.repository_id], h.score) for h in page.hits]
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    served_by = page.served_by.value if page.served_by else None
+    _log_request(
+        request, primary.value, served_by, latency_ms, attempts, resp, in_flight, request_no
+    )
     return JSONResponse(
         {
             "query": query,
@@ -221,10 +245,46 @@ async def search(
             "exact_match": exact,
             "results": results,
             "query_embedded": embedded,
-            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "served_by": served_by,
+            "latency_ms": latency_ms,
+            "server_timings_ms": attempts,
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _log_request(
+    request: Request,
+    mode: str,
+    served_by: str | None,
+    latency_ms: int,
+    attempts: list[dict[str, float]],
+    resp: Any,
+    in_flight: int,
+    request_no: int,
+) -> None:
+    """One structured line per search, correlated with the Cloud Run request log and
+    trace. The query text is not logged (only its length)."""
+    ctx: dict[str, Any] = {
+        "event": "search_timing",
+        "revision": REVISION,
+        "mode": mode,
+        "served_by": served_by,
+        "latency_ms": latency_ms,
+        "attempts": attempts,
+        "sources_ms": {k.value: v.timing_ms for k, v in resp.sources.items()},
+        "statements": resp.statements,
+        "query_vector": resp.query_embedding.model_dump(),
+        "query_chars": len(resp.query),
+        "in_flight": in_flight,
+        "request_no": request_no,
+        "instance_uptime_s": round(time.monotonic() - state.get("started", time.monotonic())),
+        "pool_checked_out": state["engine"].pool.checkedout(),
+    }
+    trace = request.headers.get("x-cloud-trace-context", "").split("/")[0]
+    if trace and PROJECT:
+        ctx["logging.googleapis.com/trace"] = f"projects/{PROJECT}/traces/{trace}"
+    log.info("search", extra={"ctx": ctx})
 
 
 @app.exception_handler(Exception)

@@ -387,9 +387,13 @@ class SearchService:
         # Query vector (one statement; misses embedded only when allowed).
         info = QueryEmbeddingInfo()
         vector: list[float] | None = None
+        timings: dict[str, float] = {}
+        t_start = time.perf_counter()
         sem = plans.get(SourceName.SEMANTIC)
         if sem is not None and sem.page.status is SourceStatus.OK:
+            t0 = time.perf_counter()
             vector, info = await self._query_vector(query, cache_only=cache_only)
+            timings["query_vector"] = _ms(t0)
             if vector is None:
                 sem.page.status = SourceStatus.QUERY_NOT_CACHED
             else:
@@ -433,49 +437,61 @@ class SearchService:
         cards: dict[int, RepositoryCard] = {}
         statements = 0
         index_changed = False
-        async with self._engine.connect() as conn, conn.begin():
-            prelude = prelude_statement(
-                settings,
-                space_key=self.space_key,
-                builder_version=self.builder_version,
-                representation=self.representation,
-                search_table=caps.search_table,
-            )
-            row = (await conn.execute(text(prelude.sql), prelude.params)).mappings().one()
-            statements += 1
-            as_of = hashlib.sha256(
-                f"{row['last_refresh'] or ''}|{row['index_state'] or ''}".encode()
-            ).hexdigest()[:32]
-            index = index.model_copy(update={"as_of": as_of})
-            for plan in plans.values():
-                if plan.cursor is not None and plan.cursor.as_of != as_of:
-                    if strict_snapshot:
-                        raise SnapshotChangedError(
-                            "the index changed since the first page (strict_snapshot)"
-                        )
-                    index_changed = True
-            for src in SOURCE_ORDER:
-                if src not in plans or plans[src].page.status is not SourceStatus.OK:
-                    continue
-                plan = plans[src]
-                keyset = Keyset(plan.cursor.key, plan.cursor.repository_id) if plan.cursor else None
-                started = time.perf_counter()
-                if src is SourceName.SEMANTIC:
-                    assert vector is not None and plan.path is not None
-                    await self._run_semantic(
-                        conn, plan, vector, fsql, keyset, fallback, cards, sem_planner
+        t0 = time.perf_counter()
+        async with self._engine.connect() as conn:
+            async with conn.begin():
+                timings["connect"] = _ms(t0)
+                t0 = time.perf_counter()
+                prelude = prelude_statement(
+                    settings,
+                    space_key=self.space_key,
+                    builder_version=self.builder_version,
+                    representation=self.representation,
+                    search_table=caps.search_table,
+                )
+                row = (await conn.execute(text(prelude.sql), prelude.params)).mappings().one()
+                statements += 1
+                timings["prelude"] = _ms(t0)
+                t0 = time.perf_counter()
+                as_of = hashlib.sha256(
+                    f"{row['last_refresh'] or ''}|{row['index_state'] or ''}".encode()
+                ).hexdigest()[:32]
+                index = index.model_copy(update={"as_of": as_of})
+                for plan in plans.values():
+                    if plan.cursor is not None and plan.cursor.as_of != as_of:
+                        if strict_snapshot:
+                            raise SnapshotChangedError(
+                                "the index changed since the first page (strict_snapshot)"
+                            )
+                        index_changed = True
+                for src in SOURCE_ORDER:
+                    if src not in plans or plans[src].page.status is not SourceStatus.OK:
+                        continue
+                    plan = plans[src]
+                    keyset = (
+                        Keyset(plan.cursor.key, plan.cursor.repository_id) if plan.cursor else None
                     )
-                else:
-                    stmt = self._statement(src, lex, name, fsql, plan, keyset, threshold)
-                    if src is SourceName.LEXICAL:
-                        await _execute(conn, settings_statement(LEXICAL_PLANNER_SETTINGS))
+                    started = time.perf_counter()
+                    if src is SourceName.SEMANTIC:
+                        assert vector is not None and plan.path is not None
+                        await self._run_semantic(
+                            conn, plan, vector, fsql, keyset, fallback, cards, sem_planner
+                        )
+                    else:
+                        stmt = self._statement(src, lex, name, fsql, plan, keyset, threshold)
+                        if src is SourceName.LEXICAL:
+                            await _execute(conn, settings_statement(LEXICAL_PLANNER_SETTINGS))
+                            plan.page.statements += 1
+                        rows = await _execute(conn, stmt)
                         plan.page.statements += 1
-                    rows = await _execute(conn, stmt)
-                    plan.page.statements += 1
-                    self._fill(plan, rows, cards)
-                plan.page.timing_ms = round((time.perf_counter() - started) * 1000, 3)
-                statements += plan.page.statements
-                self._finish(plan, as_of)
+                        self._fill(plan, rows, cards)
+                    plan.page.timing_ms = round((time.perf_counter() - started) * 1000, 3)
+                    statements += plan.page.statements
+                    self._finish(plan, as_of)
+                timings["sources"] = _ms(t0)
+                t0 = time.perf_counter()
+            timings["commit"] = _ms(t0)
+        timings["total"] = _ms(t_start)
 
         pages = {src: plan.page for src, plan in plans.items()}
         ordered = None
@@ -492,6 +508,7 @@ class SearchService:
             index_changed=index_changed,
             query_embedding=info,
             statements=statements,
+            timings_ms=timings,
         )
 
     # -- helpers ---------------------------------------------------------------------------
@@ -675,6 +692,10 @@ async def _execute(conn: AsyncConnection, stmt: Statement) -> list[Mapping[str, 
         clause = clause.bindparams(bindparam("qv", type_=Vector(EMBEDDING_DIMENSIONS)))
     result = await conn.execute(clause, stmt.params)
     return [dict(row) for row in result.mappings().all()]
+
+
+def _ms(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000, 2)
 
 
 def _dedupe(rows: list[Mapping[str, Any]]) -> tuple[list[Mapping[str, Any]], int]:
