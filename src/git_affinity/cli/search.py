@@ -252,14 +252,22 @@ def _query_set_meta(path: Path) -> tuple[str, str]:
 def _embed_latency_probe(
     settings: Settings, engine: AsyncEngine, provider: Any, max_cost_usd: float
 ) -> Any:
-    """Ledger-accounted single-query provider calls, timed (embedding latency only)."""
+    """Ledger-accounted single-query provider calls, timed (embedding latency only).
+
+    Returns ``(probe, finish)``; ``finish(ok)`` closes the probe's embedding run with its
+    counters so it is not left ``running``."""
     from git_affinity.db.embedding_store import PostgresEmbeddingStore
     from git_affinity.embeddings.pipeline import ESTIMATE_MARGIN, cost_usd
     from git_affinity.errors import EmbeddingProviderError
-    from git_affinity.schemas.embeddings import LedgerStatus
+    from git_affinity.schemas.embeddings import (
+        EmbeddingRunCounters,
+        EmbeddingRunStatus,
+        LedgerStatus,
+    )
 
     store = PostgresEmbeddingStore(engine)
     state: dict[str, Any] = {}
+    counters = EmbeddingRunCounters()
 
     async def probe(query: str) -> dict[str, Any]:
         space = provider.space
@@ -277,16 +285,24 @@ def _embed_latency_probe(
             total_limit_usd=settings.embed_max_cost_usd_total,
         )
         start = time.perf_counter()
+        counters.requests += 1
         try:
             resp = await provider.embed([prepared])
         except EmbeddingProviderError as exc:
             status = LedgerStatus.UNKNOWN if exc.billable_unknown else LedgerStatus.RELEASED
             await store.settle_spend(lid, status)
+            counters.failed_requests += 1
+            if exc.billable_unknown:
+                counters.unknown_cost_usd += estimate
             return {"error": type(exc).__name__, "latency_ms": None, "cost_usd": 0.0}
         latency = (time.perf_counter() - start) * 1000
         tokens = resp.total_tokens or prepared.estimated_tokens
         actual = cost_usd(tokens, space.price_per_mtok_usd)
         await store.settle_spend(lid, LedgerStatus.COMMITTED, actual_usd=actual, tokens=tokens)
+        counters.embedded += 1
+        counters.input_tokens += tokens
+        counters.cost_usd += actual
+        counters.latencies_ms.append(round(latency, 1))
         return {
             "latency_ms": round(latency, 1),
             "tokens": tokens,
@@ -294,7 +310,16 @@ def _embed_latency_probe(
             "provider_reported_ms": round(resp.latency_ms, 1),
         }
 
-    return probe
+    async def finish(ok: bool) -> None:
+        if "run" in state:
+            await store.update_embedding_run(
+                state["run"].id,
+                status=EmbeddingRunStatus.COMPLETED if ok else EmbeddingRunStatus.FAILED,
+                counters=counters,
+                completed=True,
+            )
+
+    return probe, finish
 
 
 @search_app.command("benchmark")
@@ -333,10 +358,15 @@ def search_benchmark(
                     explain_queries=explain_queries,
                     measure_embedding=measure_embedding,
                 )
-                probe = _embed_latency_probe(capped, engine, provider, max_cost_usd)
-                summary = await run_benchmark(
-                    plan, engine, svc, embed_latency=probe, log=typer.echo
-                )
+                probe, finish = _embed_latency_probe(capped, engine, provider, max_cost_usd)
+                ok = False
+                try:
+                    summary = await run_benchmark(
+                        plan, engine, svc, embed_latency=probe, log=typer.echo
+                    )
+                    ok = True
+                finally:
+                    await finish(ok)
                 summary["coverage"] = await coverage(engine, m)
                 return summary
             finally:

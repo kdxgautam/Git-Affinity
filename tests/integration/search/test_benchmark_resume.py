@@ -126,3 +126,33 @@ async def test_benchmark_resumes_and_records_everything(
     other.repeats = 2
     with pytest.raises(ValueError, match="different configuration"):
         await B.run_benchmark(other, pg_engine, svc, embed_latency=probe, log=lambda *_: None)
+
+
+@pytest.mark.parametrize("ok", [True, False])
+async def test_embedding_latency_probe_closes_its_run(
+    pg_engine: AsyncEngine, estore: PostgresEmbeddingStore, ok: bool
+) -> None:
+    from git_affinity.cli.search import _embed_latency_probe
+    from git_affinity.config import Settings
+    from tests.integration.test_embedding_pipeline_postgres import FakeProvider
+
+    provider = FakeProvider(price=0.15)
+    await estore.ensure_space(provider.space)
+    settings = Settings(embed_max_cost_usd_total=1.0)
+    probe, finish = _embed_latency_probe(settings, pg_engine, provider, 0.01)
+    out = await probe("voice agents")
+    assert out["latency_ms"] is not None and out["cost_usd"] > 0
+    await probe("rust database")
+    await finish(ok)
+    async with pg_engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT status, completed_at, counters FROM embedding_runs "
+                    "WHERE scope = 'benchmark-embed-latency'"
+                )
+            )
+        ).one()
+    assert row.status == ("completed" if ok else "failed")
+    assert row.completed_at is not None
+    assert row.counters["embedded"] == 2 and len(row.counters["latencies_ms"]) == 2
