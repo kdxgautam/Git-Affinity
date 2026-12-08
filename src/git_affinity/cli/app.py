@@ -85,9 +85,16 @@ def _run_async[T](factory: Callable[[], Awaitable[T]]) -> T:
         task = asyncio.current_task()
         loop = asyncio.get_running_loop()
         assert task is not None
+
+        def stop(sig: signal.Signals) -> None:
+            # Intentional stop: logged distinctly from lock/connection loss
+            # ("advisory lock lost"). Runs are never resumed automatically.
+            log.warning("intentional cancellation requested", extra={"ctx": {"signal": sig.name}})
+            task.cancel(msg=f"intentional stop ({sig.name})")
+
         for sig in (signal.SIGINT, signal.SIGTERM):
             with contextlib.suppress(NotImplementedError, RuntimeError):
-                loop.add_signal_handler(sig, task.cancel)
+                loop.add_signal_handler(sig, stop, sig)
         try:
             return await factory()
         except asyncio.CancelledError:
