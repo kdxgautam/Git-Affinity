@@ -176,7 +176,7 @@
         },
         "semantic": {
           "status": "ok",
-          "served_by": "hnsw_iterative_strict",
+          "served_by": "exact",
           "hits": 50,
           "top": [
             "httpie/cli",
@@ -220,12 +220,12 @@
         },
         "semantic": {
           "status": "ok",
-          "served_by": "hnsw_iterative_strict",
+          "served_by": "exact",
           "hits": 50,
           "top": [
+            "columnar-tech/databow",
             "prooflinedev/yek",
-            "glincker/sslx",
-            "AppachiTech/suvadu"
+            "glincker/sslx"
           ]
         },
         "lexical": {
@@ -376,9 +376,9 @@
           "served_by": "hnsw_iterative_strict",
           "hits": 10,
           "top": [
-            "masesgroup/JCOReflector",
-            "skyra-project/char",
-            "fuse-open/uno"
+            "dnsimple/dnsimple-csharp",
+            "rixlhq/rixl-csharp",
+            "Axway-Syncplicity/Syncplicity-CSharp-CLI-Sample"
           ]
         },
         "lexical": {
@@ -668,8 +668,8 @@
           "hits": 5,
           "top": [
             "INNERLUXES/sql-migration-check",
-            "lookatmeplz/YARDS",
-            "INNERLUXES/tenant-scope-check"
+            "templates-back4app/idor-lab",
+            "lookatmeplz/YARDS"
           ]
         },
         "lexical": {
@@ -778,8 +778,8 @@
           "hits": 5,
           "top": [
             "heremaps/here-aaa-java-sdk",
-            "as2network/lib",
-            "over-punch/TextBreath"
+            "CoderBotOrg/androidTest",
+            "as2network/lib"
           ]
         },
         "lexical": {

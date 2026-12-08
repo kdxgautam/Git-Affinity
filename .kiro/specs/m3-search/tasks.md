@@ -69,6 +69,11 @@ measurements harness shipped as `search benchmark` (resumable, migration `0006`,
 in-region Cloud Run Job) and `search api-benchmark`; ANN recall is part of
 `search benchmark`. N2 ran over the full 4,846-repository catalogue, not 1,297.
 
+Final corrections (2026-12-08): HNSW `ef_search=100` default with measured
+selective-filter routing, planner-setting leak and index-use tests, M2 recall
+correction, MLflow tracking, resume-test root-cause fix, deployment of revision
+`git-affinity-00002-ll9`. See M3.md §11.
+
 ## Not in M3
 
 Hybrid fusion, reranking, `similar_to` implementation, recommendations, FastAPI,

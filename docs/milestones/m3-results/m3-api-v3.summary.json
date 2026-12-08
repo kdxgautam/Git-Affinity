@@ -1,0 +1,86 @@
+{
+  "name": "m3-api-v3",
+  "config": {
+    "url": "https://git-affinity-765180907510.asia-southeast1.run.app",
+    "kind": "public_api",
+    "queries": 30,
+    "repeats_warm": 2,
+    "min_interval_s": 2.2,
+    "query_set_sha256": "0289dd5eb8d26c81c52d15fd391c498ccd803875b4ede1564d600f5e3df557c9",
+    "benchmark_version": "bench-v1"
+  },
+  "environment": {
+    "python": "3.12.12",
+    "region": null,
+    "hostname": "fedora",
+    "platform": "Linux-7.2.15-200.fc44.x86_64-x86_64-with-glibc2.43",
+    "git_commit": null,
+    "started_at": "2026-12-08T20:11:55.991545+00:00",
+    "cloud_run_job": null,
+    "cloud_run_execution": null,
+    "cloud_run_task_attempt": null
+  },
+  "summary": {
+    "run": "m3-api-v3",
+    "url": "https://git-affinity-765180907510.asia-southeast1.run.app",
+    "keyword": {
+      "empty_rate": 0.0667,
+      "status_codes": {
+        "200": 90
+      },
+      "cold_client_ms": {
+        "n": 30,
+        "p50": 389.1,
+        "p95": 605.5,
+        "p99": 606.9,
+        "mean": 382.27
+      },
+      "warm_client_ms": {
+        "n": 60,
+        "p50": 442.1,
+        "p95": 711.6,
+        "p99": 806.8,
+        "mean": 442.9
+      },
+      "throttled_retries": 0,
+      "warm_server_reported_ms": {
+        "n": 60,
+        "p50": 103,
+        "p95": 140,
+        "p99": 153,
+        "mean": 106.45
+      }
+    },
+    "semantic": {
+      "empty_rate": 0.0,
+      "status_codes": {
+        "200": 90
+      },
+      "cold_client_ms": {
+        "n": 30,
+        "p50": 401.7,
+        "p95": 600.6,
+        "p99": 977.3,
+        "mean": 404.54
+      },
+      "warm_client_ms": {
+        "n": 60,
+        "p50": 365.1,
+        "p95": 542.1,
+        "p99": 586.9,
+        "mean": 368.24
+      },
+      "throttled_retries": 0,
+      "warm_server_reported_ms": {
+        "n": 60,
+        "p50": 82,
+        "p95": 96,
+        "p99": 99,
+        "mean": 83.77
+      }
+    }
+  },
+  "created_at": "2026-12-08 20:11:59.798616+00:00",
+  "updated_at": "2026-12-08 20:18:48.600058+00:00",
+  "completed_at": "2026-12-08 20:18:48.600058+00:00"
+}
