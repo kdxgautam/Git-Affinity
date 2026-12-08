@@ -156,3 +156,29 @@ async def test_embedding_latency_probe_closes_its_run(
     assert row.status == ("completed" if ok else "failed")
     assert row.completed_at is not None
     assert row.counters["embedded"] == 2 and len(row.counters["latencies_ms"]) == 2
+
+
+@pytest.mark.usefixtures("catalogue")
+async def test_selectivity_study_counts_candidates_and_resumes(pg_engine: AsyncEngine) -> None:
+    from git_affinity.search.selectivity import run_selectivity, selectivity_filters
+
+    vectors = {q["text"]: axis_vector({0: 1.0}) for q in QUERIES}
+    svc = service(pg_engine, vectors)
+    kw: dict[str, Any] = {
+        "manifest": "prod-bench",
+        "queries": QUERIES,
+        "query_set_sha256": "x" * 64,
+        "repeats": 1,
+        "plan_queries": 1,
+        "log": lambda *_: None,
+    }
+    summary = await run_selectivity(pg_engine, svc, "s1", **kw)
+    f = summary["filters"]
+    assert set(f) == set(selectivity_filters("m"))
+    assert f["unfiltered"]["candidates"] == 8 and f["lang_go"]["candidates"] == 4
+    assert f["lang_swift"]["candidates"] == 0 and f["lang_swift"]["recall_mean"] is None
+    assert f["unfiltered"]["recall_mean"] == 1.0
+    assert f["unfiltered"]["hnsw_index_used_in_plans"] == "1/1"
+    before = await _count(pg_engine)
+    again = await run_selectivity(pg_engine, svc, "s1", **kw)  # resume: nothing re-measured
+    assert await _count(pg_engine) == before and again == summary

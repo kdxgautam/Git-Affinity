@@ -458,3 +458,92 @@ def search_smoke(
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     typer.echo("\n".join(lines))
+
+
+@search_app.command("selectivity")
+def search_selectivity(
+    run_name: Annotated[str, typer.Option(help="Same name resumes an interrupted run")],
+    queries_file: Annotated[Path, typer.Option("--queries", exists=True)] = Path(
+        "eval_data/search-benchmark-v1.json"
+    ),
+    manifest: Annotated[str | None, typer.Option()] = None,
+    repeats: Annotated[int, typer.Option(min=1, max=20)] = 3,
+) -> None:
+    """Semantic HNSW vs exact per metadata filter, with filtered candidate counts
+    (cache-only: queries must already be embedded)."""
+    from git_affinity.search.selectivity import run_selectivity
+
+    settings = _settings()
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            m = manifest or await _newest_manifest(engine)
+            _, digest = _query_set_meta(queries_file)
+            svc, provider = _service(settings, engine, with_provider=True)
+            try:
+                return await run_selectivity(
+                    engine,
+                    svc,
+                    run_name,
+                    manifest=m,
+                    queries=load_benchmark(queries_file),
+                    query_set_sha256=digest,
+                    repeats=repeats,
+                    log=typer.echo,
+                )
+            finally:
+                await provider.aclose()
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@search_app.command("verify-plans")
+def search_verify_plans(
+    manifest: Annotated[str | None, typer.Option()] = None,
+    query: Annotated[str, typer.Option()] = "voice AI agent framework",
+) -> None:
+    """Run the production configuration's search through EXPLAIN ANALYZE and fail unless
+    semantic uses the HNSW index and lexical uses the GIN index (cache-only query)."""
+    from git_affinity.search.benchmark import capture_plans
+    from git_affinity.search.filters import SearchFilters
+
+    settings = _settings()
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            m = manifest or await _newest_manifest(engine)
+            svc, _ = _service(settings, engine, with_provider=True)
+            out: dict[str, Any] = {
+                "semantic_mode": svc.config.semantic_mode,
+                "ef_search": svc.config.hnsw_ef_search,
+                "checks": {},
+            }
+            for label, flt in (
+                ("unfiltered", SearchFilters()),
+                ("manifest", SearchFilters(in_manifest=m)),
+            ):
+                with capture_plans() as cap:
+                    resp = await svc.search(
+                        query, sources=[SourceName.SEMANTIC, SourceName.LEXICAL], filters=flt
+                    )
+                sem, lex = cap.plans[-2], cap.plans[-1]
+                out["checks"][label] = {
+                    "semantic_served_by": resp.sources[SourceName.SEMANTIC].served_by,
+                    "semantic_status": resp.sources[SourceName.SEMANTIC].status,
+                    "semantic_hnsw_index": any(
+                        i.startswith("ix_eie_hnsw_") for i in sem["indexes"]
+                    ),
+                    "semantic_exec_ms": sem["execution_ms"],
+                    "lexical_gin_index": "ix_repository_search_documents_document"
+                    in lex["indexes"],
+                    "lexical_exec_ms": lex["execution_ms"],
+                }
+            return out
+
+    result = _run(go)
+    typer.echo(json.dumps(result, indent=2, default=str))
+    ok = all(c["semantic_hnsw_index"] and c["lexical_gin_index"] for c in result["checks"].values())
+    if result["semantic_mode"] == "exact":
+        ok = all(c["lexical_gin_index"] for c in result["checks"].values())
+    if not ok:
+        raise typer.Exit(1)
