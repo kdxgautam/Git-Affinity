@@ -171,6 +171,18 @@ class Settings(BaseSettings):
     embed_max_chunks: int = Field(default=8, ge=1, le=64)
     embed_profile_max_chars: int = Field(default=24_000, ge=1000)
 
+    # --- Search (M3) ------------------------------------------------------------------
+    search_default_limit: int = Field(default=20, ge=1, le=100)
+    search_max_page_depth: int = Field(default=500, ge=1, le=1000)
+    search_semantic_mode: Literal["auto", "exact", "hnsw"] = "auto"
+    search_hnsw_ef_search: int = Field(default=40, ge=1, le=1000)
+    search_hnsw_max_scan_tuples: int = Field(default=20_000, ge=1000, le=1_000_000)
+    search_overfetch_factor: int = Field(default=4, ge=1, le=10)
+    search_fallback_exact: bool = True
+    search_lexical_mode: Literal["any", "all"] = "any"
+    search_fuzzy_threshold: float = Field(default=0.3, ge=0.1, le=1.0)
+    search_refresh_batch_size: int = Field(default=200, ge=1, le=1000)
+
     # --- Misc ------------------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["text", "json"] = "text"

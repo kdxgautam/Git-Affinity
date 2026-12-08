@@ -27,10 +27,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from git_affinity.db.engine import create_engine
 from git_affinity.db.migrate import upgrade_to_head
 from git_affinity.db.models import ALL_TABLES
+from git_affinity.db.search_models import SEARCH_TABLES
 from git_affinity.db.store import PostgresIngestionStore
 from tests.integration.safety import display_url, resolve_test_database_url, unsafe_reason
 
-_TRUNCATE_SQL = f"TRUNCATE {', '.join(ALL_TABLES)} RESTART IDENTITY CASCADE"
+# M3 search tables are listed explicitly: `search_refresh_runs` is not reached by the
+# CASCADE from `repositories`.
+_TRUNCATE_SQL = f"TRUNCATE {', '.join((*ALL_TABLES, *SEARCH_TABLES))} RESTART IDENTITY CASCADE"
 
 
 async def _probe_and_reset_schema(url: str) -> None:

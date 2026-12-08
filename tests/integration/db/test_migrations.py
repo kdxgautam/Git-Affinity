@@ -15,6 +15,7 @@ from git_affinity.db.embedding_models import EMBEDDING_TABLES
 from git_affinity.db.engine import create_engine
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
 from git_affinity.db.models import ALL_TABLES, Base
+from git_affinity.db.search_models import SEARCH_TABLES
 from git_affinity.schemas.domain import (
     EligibilityStatus,
     IngestionSource,
@@ -34,9 +35,11 @@ M1_TABLES = {
     "sync_state",
     "repository_discoveries",  # M1.1 (0003)
 }
-# M2 (0002_embeddings) is covered in detail by test_embedding_schema.py.
-EXPECTED_TABLES = {"alembic_version", *M1_TABLES, *EMBEDDING_TABLES}
-HEAD = "0003_discovery_provenance"
+# M2 (0002_embeddings) is covered in detail by test_embedding_schema.py; M3
+# (0004_search_index) by tests/integration/search/test_migration_0004.py.
+M3_TABLES = {"search_refresh_runs", "repository_search_documents"}
+EXPECTED_TABLES = {"alembic_version", *M1_TABLES, *EMBEDDING_TABLES, *M3_TABLES}
+HEAD = "0004_search_index"
 
 
 def _load_initial_migration() -> ModuleType:
@@ -58,6 +61,7 @@ async def _public_tables(engine: AsyncEngine) -> set[str]:
 
 async def test_migration_creates_exactly_the_expected_tables(pg_engine: AsyncEngine) -> None:
     assert set(ALL_TABLES) == M1_TABLES
+    assert set(SEARCH_TABLES) == M3_TABLES
     assert await _public_tables(pg_engine) == EXPECTED_TABLES
     assert await current_revision(pg_engine) == HEAD
     assert head_revision() == HEAD

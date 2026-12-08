@@ -2,6 +2,7 @@
 
 Alembic revision ``0001_initial`` is hand-written to match these models exactly; any
 change here needs a new migration. No vector types, tables or indexes exist in M1.
+The name indexes on `repositories` are added by ``0004_search_index`` (M3).
 """
 
 from __future__ import annotations
@@ -207,6 +208,20 @@ class Repository(Base):
         # Not unique: a full name can be reused after a rename/transfer/deletion.
         Index("ix_repositories_full_name_lower", func.lower(text("full_name"))),
         Index("ix_repositories_eligibility_status", "eligibility_status"),
+        # M3 (0004_search_index): name sources read `repositories` directly.
+        Index("ix_repositories_name_lower", func.lower(text("name"))),
+        Index(
+            "ix_repositories_name_trgm",
+            func.lower(text("name")).label("lower_name"),
+            postgresql_using="gin",
+            postgresql_ops={"lower_name": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_repositories_full_name_trgm",
+            func.lower(text("full_name")).label("lower_full_name"),
+            postgresql_using="gin",
+            postgresql_ops={"lower_full_name": "gin_trgm_ops"},
+        ),
     )
 
 
