@@ -15,4 +15,5 @@ migrations
 eval_data
 !eval_data/search-benchmark-v1.json
 !eval_data/relevance-v1.json
+!eval_data/relevance-rubric-v1.md
 *.log

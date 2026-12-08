@@ -16,7 +16,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src/ src/
 # The versioned search benchmark query set, so the benchmark job can run from this image.
-COPY eval_data/search-benchmark-v1.json eval_data/relevance-v1.json eval_data/
+COPY eval_data/search-benchmark-v1.json eval_data/relevance-v1.json eval_data/relevance-rubric-v1.md eval_data/
 RUN uv sync --frozen --no-dev
 COPY --from=web /web/dist /app/frontend/dist
 # tiktoken downloads its encoding on first use; bake it into the image.
