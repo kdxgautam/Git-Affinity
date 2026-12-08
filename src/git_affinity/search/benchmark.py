@@ -18,6 +18,7 @@ ANN recall measures approximation accuracy only, never relevance.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import os
 import platform
@@ -259,6 +260,7 @@ class BenchmarkPlan:
     query_set_sha256: str
     repeats: int = 3
     ann_ks: tuple[int, ...] = (10, 50)
+    ann_ef_search: tuple[int, ...] = (40, 100, 200)
     explain_queries: int = 3
     measure_embedding: bool = True
 
@@ -273,6 +275,8 @@ class BenchmarkPlan:
             "variants": sorted(VARIANTS),
             "filters": sorted(filter_sets(self.manifest)),
             "ann_ks": list(self.ann_ks),
+            "ann_ef_search": list(self.ann_ef_search),
+            "cold": "first repetition on a new connection (pool disposed)",
             "explain_queries": self.explain_queries,
             "limit": 10,
             "index": index_meta,
@@ -340,7 +344,9 @@ async def run_benchmark(
                 if key in recorder.done:
                     continue
                 reps = []
-                for _ in range(plan.repeats + 1):
+                for i in range(plan.repeats + 1):
+                    if i == 0:
+                        await engine.dispose()  # cold: the search opens a new connection
                     start = time.perf_counter()
                     resp = await service.search(q["text"], limit=10, filters=flt, **kw)
                     total = (time.perf_counter() - start) * 1000
@@ -376,11 +382,12 @@ async def run_benchmark(
 
     # 4. ANN approximation recall (HNSW vs exact) on identical populations and filters.
     for fname, flt in filters.items():
-        for k in plan.ann_ks:
+        for k, ef in itertools.product(plan.ann_ks, plan.ann_ef_search):
             for q in plan.queries:
-                key = f"ann|{fname}|{k}|{q['key']}"
+                key = f"ann|{fname}|{k}|ef{ef}|{q['key']}"
                 if key in recorder.done:
                     continue
+                t0 = time.perf_counter()
                 exact = await service.search(
                     q["text"],
                     limit=k,
@@ -388,13 +395,16 @@ async def run_benchmark(
                     sources=[SourceName.SEMANTIC],
                     semantic_mode="exact",
                 )
+                t1 = time.perf_counter()
                 approx = await service.search(
                     q["text"],
                     limit=k,
                     filters=flt,
                     sources=[SourceName.SEMANTIC],
                     semantic_mode="hnsw",
+                    ef_search=ef,
                 )
+                t2 = time.perf_counter()
                 e_page = exact.sources[SourceName.SEMANTIC]
                 a_page = approx.sources[SourceName.SEMANTIC]
                 truth = [h.repository_id for h in e_page.hits]
@@ -402,6 +412,10 @@ async def run_benchmark(
                 payload = {
                     "filter": fname,
                     "k": k,
+                    "ef_search": ef,
+                    "effective_ef": a_page.params.get("effective_ef_search"),
+                    "exact_ms": round((t1 - t0) * 1000, 2),
+                    "hnsw_ms": round((t2 - t1) * 1000, 2),
                     "query": q["key"],
                     "exact_n": len(truth),
                     "hnsw_n": len(got),
@@ -418,6 +432,7 @@ async def run_benchmark(
     names = [q for q in plan.queries if q.get("kind") in ("name", "typo")][:n]
     for variant, kw in VARIANTS.items():
         sample = names if variant in ("exact_name", "fuzzy_name") else plan.queries[:n] + names
+        sample = list({q["key"]: q for q in sample}.values())
         for fname, flt in filters.items():
             for q in sample:
                 key = f"plan|{variant}|{fname}|{q['key']}"
@@ -488,6 +503,8 @@ async def summarise(recorder: Recorder) -> dict[str, Any]:
             "queries": g["n"],
             "cold_total_ms": dist(g["cold"]),
             "warm_total_ms": dist(g["warm"]),
+            # R14.2: cells with fewer than 100 samples are low-confidence.
+            "low_confidence": {"cold": len(g["cold"]) < 100, "warm": len(g["warm"]) < 100},
             "warm_source_statement_ms": dist(g["source_warm"]),
             "statements_per_search_max": max(g["statements"]) if g["statements"] else None,
             "mean_hits_at_10": round(statistics.fmean(g["hits"]), 2) if g["hits"] else None,
@@ -500,7 +517,7 @@ async def summarise(recorder: Recorder) -> dict[str, Any]:
     ann = await recorder.load("ann")
     agroups: dict[str, list[dict[str, Any]]] = {}
     for a in ann:
-        agroups.setdefault(f"{a['filter']}@{a['k']}", []).append(a)
+        agroups.setdefault(f"{a['filter']}@{a['k']}|ef{a.get('ef_search')}", []).append(a)
     out["ann_recall_vs_exact"] = {}
     for name, rows in sorted(agroups.items()):
         recalls = [r["recall"] for r in rows if r["recall"] is not None]
@@ -511,6 +528,10 @@ async def summarise(recorder: Recorder) -> dict[str, Any]:
             "queries": len(recalls),
             "mean": round(statistics.fmean(recalls), 4) if recalls else None,
             "min": round(min(recalls), 4) if recalls else None,
+            "queries_below_1": sum(1 for r in recalls if r < 1.0),
+            "effective_ef": sorted({r.get("effective_ef") or 0 for r in rows}),
+            "exact_ms": dist([r["exact_ms"] for r in rows if "exact_ms" in r]),
+            "hnsw_ms": dist([r["hnsw_ms"] for r in rows if "hnsw_ms" in r]),
             "underfilled_vs_exact": sum(1 for r in rows if r["hnsw_n"] < r["exact_n"]),
             "paths": paths,
         }

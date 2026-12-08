@@ -102,9 +102,20 @@ async def test_benchmark_resumes_and_records_everything(
     )
     assert calls == ["repo one", "acme/repo-2"]  # embedding probes not repeated on resume
     total = await _count(pg_engine)
-    # baseline + 2 embed + 5 variants x 3 filters x 2 queries + 3 filters x 2 k x 2 + 15 plans
-    assert total == 1 + 2 + 30 + 12 + 15
-    assert summary["ann_recall_vs_exact"]["unfiltered@10"]["mean"] == 1.0
+    # baseline + 2 embed + 5 variants x 3 filters x 2 queries
+    # + 3 filters x 2 k x 3 ef_search x 2 queries + 5 variants x 3 filters x 1 plan query
+    assert total == 1 + 2 + 30 + 36 + 15
+    ann = summary["ann_recall_vs_exact"]
+    assert set(ann) == {
+        f"{f}@{k}|ef{e}" for f in B.filter_sets("m") for k in (10, 50) for e in (40, 100, 200)
+    }
+    assert ann["unfiltered@10|ef40"]["mean"] == 1.0
+    assert ann["unfiltered@10|ef40"]["queries_below_1"] == 0
+    assert ann["unfiltered@50|ef40"]["effective_ef"] == [50]  # ef is raised to the page depth
+    assert summary["latency"]["lexical|unfiltered"]["low_confidence"] == {
+        "cold": True,
+        "warm": True,
+    }
     lat = summary["latency"]["exact_name|unfiltered"]
     assert lat["queries"] == 2 and lat["empty_rate"] == 0.5  # "repo one" is not a name
     sem = summary["plans"]["semantic_hnsw|unfiltered"]
