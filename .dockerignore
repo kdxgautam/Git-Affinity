@@ -1,0 +1,16 @@
+.env
+.env.*
+.git
+.venv
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+reports
+frontend/node_modules
+frontend/dist
+tests
+docs
+migrations
+eval_data
+*.log

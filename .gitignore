@@ -30,3 +30,7 @@ reports/
 *.json.key
 *-sa-key.json
 gcloud-*.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

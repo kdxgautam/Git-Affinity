@@ -24,6 +24,7 @@ next refresh.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -219,6 +220,26 @@ async def refresh_lexical(
     return RefreshResult(run_id, status, counters)
 
 
+def _build_all(rows: Sequence[Any]) -> list[LexicalFields]:
+    return [
+        build_fields(
+            LexicalInput(
+                repository_id=int(r["github_id"]),
+                name=r["name"],
+                full_name=r["full_name"],
+                organization_login=r["organization_login"],
+                description=r["description"],
+                topics=tuple(r["topics"] or ()),
+                readme_text=r["readme_text"],
+                primary_language=r["primary_language"],
+                license_spdx_id=r["license_spdx_id"],
+                content_hash=r["content_hash"],
+            )
+        )
+        for r in rows
+    ]
+
+
 async def _refresh_batch(
     engine: AsyncEngine,
     guard: LockGuard,
@@ -231,23 +252,9 @@ async def _refresh_batch(
         rows = (await conn.execute(text(_READ_SQL), {"ids": list(batch)})).mappings().all()
         if after_read is not None:
             await after_read(guard, batch)
-        fields: list[LexicalFields] = [
-            build_fields(
-                LexicalInput(
-                    repository_id=int(r["github_id"]),
-                    name=r["name"],
-                    full_name=r["full_name"],
-                    organization_login=r["organization_login"],
-                    description=r["description"],
-                    topics=tuple(r["topics"] or ()),
-                    readme_text=r["readme_text"],
-                    primary_language=r["primary_language"],
-                    license_spdx_id=r["license_spdx_id"],
-                    content_hash=r["content_hash"],
-                )
-            )
-            for r in rows
-        ]
+        # CPU-heavy (README sanitising, token map): run off the event loop so the
+        # advisory-lock heartbeat keeps running.
+        fields: list[LexicalFields] = await asyncio.to_thread(_build_all, rows)
         counters.skipped_ineligible += len(batch) - len(fields)
         written = 0
         if fields:

@@ -9,6 +9,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.14",
     "asyncpg>=0.30",
+    "fastapi>=0.115",
     "google-genai>=1.0",
     "httpx>=0.28",
     "openai>=1.60",
@@ -18,6 +19,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.36",
     "tiktoken>=0.8",
     "typer>=0.15",
+    "uvicorn>=0.32",
 ]
 
 [project.scripts]

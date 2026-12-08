@@ -1,0 +1,249 @@
+"""Minimal public API + static frontend for GitAffinity (deployment slice).
+
+Endpoints:
+- GET /api/search?q=&mode=semantic|keyword&limit=&language=
+- GET /api/stats
+- GET /api/health
+- everything else: the compiled React app (`frontend/dist`, or $GA_STATIC_DIR).
+
+Safeguards against uncontrolled API usage:
+- query length and limit validation; only read-only search is exposed;
+- per-client token-bucket rate limit (in-process; Cloud Run max-instances bounds total);
+- per-instance daily cap on new query embeddings, plus the persistent global spend
+  ledger (EMBED_MAX_COST_USD_TOTAL) enforced atomically in the database;
+- query embeddings are cached in the database, so repeated queries cost nothing;
+- PUBLIC_SEMANTIC_EMBEDDING=false disables new embeddings entirely (cache-only).
+
+No credentials are ever sent to the browser; error responses never include internals.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from collections import defaultdict, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+
+from git_affinity.config import get_settings
+from git_affinity.errors import GitAffinityError, SpendLimitExceededError
+from git_affinity.logging_config import configure_logging, redact
+from git_affinity.search.contract import SourceName, SourceStatus
+from git_affinity.search.filters import SearchFilters
+
+log = logging.getLogger("git_affinity.api")
+
+MAX_QUERY_CHARS = 200
+MAX_LIMIT = 30
+RATE_PER_MINUTE = int(os.environ.get("PUBLIC_RATE_PER_MINUTE", "30"))
+DAILY_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EMBED_CAP", "2000"))
+ALLOW_EMBED = os.environ.get("PUBLIC_SEMANTIC_EMBEDDING", "true").lower() == "true"
+STATIC_DIR = Path(os.environ.get("GA_STATIC_DIR", "frontend/dist"))
+
+
+class _Limits:
+    def __init__(self) -> None:
+        self.hits: dict[str, deque[float]] = defaultdict(deque)
+        self.embed_day = ""
+        self.embeds = 0
+
+    def allow(self, client: str) -> bool:
+        now = time.monotonic()
+        bucket = self.hits[client]
+        while bucket and now - bucket[0] > 60:
+            bucket.popleft()
+        if len(bucket) >= RATE_PER_MINUTE:
+            return False
+        bucket.append(now)
+        if len(self.hits) > 10_000:  # bound memory
+            self.hits.clear()
+        return True
+
+    def take_embed(self) -> bool:
+        today = datetime.now(UTC).date().isoformat()
+        if today != self.embed_day:
+            self.embed_day, self.embeds = today, 0
+        if self.embeds >= DAILY_EMBED_CAP:
+            return False
+        self.embeds += 1
+        return True
+
+
+limits = _Limits()
+state: dict[str, Any] = {}
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    from git_affinity.db.embedding_store import PostgresEmbeddingStore
+    from git_affinity.db.engine import create_engine
+    from git_affinity.embeddings.factory import build_provider
+    from git_affinity.search.service import ProviderQueryVectors, SearchConfig, SearchService
+
+    settings = get_settings()
+    configure_logging(settings.log_level, "json")
+    url = settings.database_url or settings.database_direct_url
+    if url is None:
+        raise RuntimeError("DATABASE_URL is not configured")
+    engine = create_engine(url.get_secret_value(), pool_size=5)
+    provider = build_provider("gemini", settings)
+    vectors = ProviderQueryVectors(settings, provider, PostgresEmbeddingStore(engine))
+    state["engine"] = engine
+    state["service"] = SearchService(
+        engine, config=SearchConfig.from_settings(settings), query_vectors=vectors
+    )
+    state["stats"] = (0.0, None)
+    try:
+        yield
+    finally:
+        await provider.aclose()
+        await engine.dispose()
+
+
+app = FastAPI(title="GitAffinity", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+def _client(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+
+
+def _card(card: Any, score: float | None) -> dict[str, Any]:
+    return {
+        "id": card.repository_id,
+        "full_name": card.full_name,
+        "url": card.html_url,
+        "description": card.description,
+        "language": card.primary_language,
+        "license": card.license_spdx_id,
+        "stars": card.stargazers_count,
+        "forks": card.forks_count,
+        "open_issues": card.open_issues_count,
+        "topics": card.topics[:8],
+        "pushed_at": card.github_pushed_at.isoformat() if card.github_pushed_at else None,
+        "score": None if score is None else round(score, 4),
+    }
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/stats")
+async def stats() -> dict[str, Any]:
+    cached_at, value = state.get("stats", (0.0, None))
+    if value is not None and time.monotonic() - cached_at < 300:
+        return value  # type: ignore[no-any-return]
+    async with state["engine"].connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM repositories WHERE eligibility_status = "
+                    "'eligible'), (SELECT count(DISTINCT organization_id) FROM repositories "
+                    "WHERE eligibility_status = 'eligible'), (SELECT count(*) FROM "
+                    "embedding_index_entries WHERE space_key = 'gemini-embedding-2:768:f1' "
+                    "AND builder_version = 'v1' AND representation = 'profile' AND is_active), "
+                    "(SELECT count(*) FROM repository_search_documents)"
+                )
+            )
+        ).one()
+    value = {
+        "repositories": int(row[0]),
+        "organizations": int(row[1]),
+        "semantic_indexed": int(row[2]),
+        "keyword_indexed": int(row[3]),
+    }
+    state["stats"] = (time.monotonic(), value)
+    return value
+
+
+@app.get("/api/search")
+async def search(
+    request: Request,
+    q: Annotated[str, Query(min_length=2, max_length=MAX_QUERY_CHARS)],
+    mode: Literal["semantic", "keyword"] = "semantic",
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 12,
+    language: Annotated[str | None, Query(max_length=40)] = None,
+) -> JSONResponse:
+    if not limits.allow(_client(request)):
+        raise HTTPException(status_code=429, detail="Too many searches; try again in a minute.")
+    query = " ".join(q.split())
+    service = state["service"]
+    primary = SourceName.SEMANTIC if mode == "semantic" else SourceName.LEXICAL
+    filters = SearchFilters(languages=[language] if language else None)
+    started = time.perf_counter()
+    try:
+        resp = await service.search(
+            query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
+        )
+        page = resp.sources[primary]
+        embedded = False
+        if page.status is SourceStatus.QUERY_NOT_CACHED and ALLOW_EMBED and limits.take_embed():
+            resp = await service.search(
+                query,
+                sources=[primary, SourceName.EXACT_NAME],
+                limit=limit,
+                filters=filters,
+                cache_only=False,
+            )
+            page = resp.sources[primary]
+            embedded = True
+    except SpendLimitExceededError:
+        resp = await service.search(
+            query, sources=[SourceName.LEXICAL], limit=limit, filters=filters
+        )
+        primary, page, embedded = SourceName.LEXICAL, resp.sources[SourceName.LEXICAL], False
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        raise HTTPException(status_code=400, detail="Search could not be completed.") from None
+
+    exact_page = resp.sources.get(SourceName.EXACT_NAME)
+    exact = None
+    if exact_page is not None and exact_page.hits:
+        hit = exact_page.hits[0]
+        exact = _card(resp.repositories[hit.repository_id], None)
+    results = [_card(resp.repositories[h.repository_id], h.score) for h in page.hits]
+    return JSONResponse(
+        {
+            "query": query,
+            "mode": primary.value,
+            "status": page.status.value,
+            "exact_match": exact,
+            "results": results,
+            "query_embedded": embedded,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.exception_handler(Exception)
+async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+    log.error("unhandled error", extra={"ctx": {"error": type(exc).__name__}})
+    return JSONResponse({"detail": "Internal error."}, status_code=500)
+
+
+if (STATIC_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str) -> FileResponse:
+    candidate = (STATIC_DIR / path).resolve()
+    root = STATIC_DIR.resolve()
+    if path and candidate.is_file() and root in candidate.parents:
+        return FileResponse(candidate)
+    index = STATIC_DIR / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=404, detail="Frontend not built.")
+    return FileResponse(index)
