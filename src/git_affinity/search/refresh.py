@@ -92,7 +92,7 @@ LIMIT :limit
 
 _READ_SQL: Final = """
 SELECT r.github_id, r.name, r.full_name, r.organization_login, r.description,
-       r.readme_text, r.primary_language, r.content_hash,
+       r.readme_text, r.primary_language, r.license_spdx_id, r.content_hash,
        coalesce((SELECT array_agg(t.topic ORDER BY t.topic) FROM repository_topics t
                  WHERE t.repository_id = r.github_id), CAST('{}' AS text[])) AS topics
 FROM repositories r
@@ -242,6 +242,7 @@ async def _refresh_batch(
                     topics=tuple(r["topics"] or ()),
                     readme_text=r["readme_text"],
                     primary_language=r["primary_language"],
+                    license_spdx_id=r["license_spdx_id"],
                     content_hash=r["content_hash"],
                 )
             )

@@ -396,6 +396,9 @@ class SearchService:
         if sem is not None and sem.path is ServedBy.HNSW_ITERATIVE_STRICT:
             effective_ef = min(EF_SEARCH_MAX, max(ef, sem.page.depth + sem.page_limit))
             settings |= {
+                # Approximate mode must actually use the HNSW index; on small tables the
+                # planner would otherwise pick an exact sequential scan (transaction-local).
+                "enable_seqscan": "off",
                 "hnsw.iterative_scan": "strict_order",
                 "hnsw.ef_search": str(effective_ef),
                 "hnsw.max_scan_tuples": str(cfg.hnsw_max_scan_tuples),
@@ -404,6 +407,9 @@ class SearchService:
         elif sem is not None and sem.path is ServedBy.HNSW_OVERFETCH:
             over = min(EF_SEARCH_MAX, (sem.page.depth + sem.page_limit) * cfg.overfetch_factor)
             settings["hnsw.ef_search"] = str(max(over, ef))
+            settings["enable_seqscan"] = "off"
+            if caps.iterative_scan:
+                settings["hnsw.iterative_scan"] = "off"  # over-fetch semantics on pgvector >= 0.8
             sem.page.params |= {"effective_ef_search": max(over, ef), "overfetch_limit": over}
         fuzzy = plans.get(SourceName.FUZZY_NAME)
         if fuzzy is not None and fuzzy.page.status is SourceStatus.OK:

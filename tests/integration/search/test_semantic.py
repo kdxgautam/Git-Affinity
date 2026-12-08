@@ -1,0 +1,230 @@
+"""Semantic source on local PostgreSQL + pgvector: exact / HNSW paths, iterative-scan
+detection and fallback, freshness on both paths, query-vector cache (no provider)."""
+
+from __future__ import annotations
+
+import itertools
+import json
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import bindparam, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from git_affinity.db.embedding_store import PostgresEmbeddingStore
+from git_affinity.db.store import PostgresIngestionStore
+from git_affinity.search.capabilities import Capabilities
+from git_affinity.search.contract import ServedBy, SourceName, SourceStatus
+from git_affinity.search.filters import compile_filters
+from git_affinity.search.service import SearchService
+from git_affinity.search.sources import semantic_statement
+from tests.integration.db.embedding_builders import seed_external
+from tests.integration.search.builders import (
+    SPACE,
+    FakeQueryVectors,
+    Repo,
+    axis_vector,
+    execute,
+    ids,
+    index_profile,
+    seed,
+)
+
+pytestmark = pytest.mark.integration
+
+SEM = [SourceName.SEMANTIC]
+N = 40
+Q = "voice agents"
+QV = axis_vector({0: 1.0})
+
+
+def repo_vector(i: int) -> list[float]:
+    # distance to QV grows strictly with i: repository i is the i-th nearest
+    return axis_vector({0: 1.0, i: 0.02 * i})
+
+
+def catalogue() -> list[Repo]:
+    return [
+        Repo(i, f"repo-{i}", language="Python" if i % 2 else "Go", description=f"d{i}")
+        for i in range(1, N + 1)
+    ]
+
+
+@pytest.fixture
+async def indexed(pg_store: PostgresIngestionStore, estore: PostgresEmbeddingStore) -> list[Repo]:
+    repos = catalogue()
+    await seed(pg_store, repos)
+    run = await estore.create_embedding_run(SPACE, "v1", "subset", {})
+    for r in repos:
+        await index_profile(estore, run.id, r, repo_vector(r.id))
+    return repos
+
+
+def svc(engine: AsyncEngine, **kw: Any) -> SearchService:
+    return SearchService(engine, query_vectors=FakeQueryVectors({Q: QV}), **kw)
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_exact_and_hnsw_paths_on_current_pgvector(pg_engine: AsyncEngine) -> None:
+    s = svc(pg_engine)
+    caps = await s.capabilities()
+    assert caps.iterative_scan and caps.hnsw_index
+    exact = await s.search(Q, sources=SEM, semantic_mode="exact", limit=10)
+    hnsw = await s.search(Q, sources=SEM, semantic_mode="hnsw", limit=10)
+    auto = await s.search(Q, sources=SEM, limit=10)
+    assert exact.sources[SourceName.SEMANTIC].served_by is ServedBy.EXACT
+    assert hnsw.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT
+    assert auto.sources[SourceName.SEMANTIC].served_by is ServedBy.HNSW_ITERATIVE_STRICT
+    assert ids(exact, SourceName.SEMANTIC) == list(range(1, 11))
+    assert ids(hnsw, SourceName.SEMANTIC) == list(range(1, 11))
+    page = hnsw.sources[SourceName.SEMANTIC]
+    assert page.params["path"] == "hnsw_iterative_strict"
+    assert page.params["effective_ef_search"] == 40
+    hits = page.hits
+    assert [h.rank for h in hits] == list(range(1, 11))
+    assert all(a.score >= b.score for a, b in itertools.pairwise(hits))
+    assert hits[0].distance == pytest.approx(1.0 - hits[0].score)
+
+
+async def _plan(engine: AsyncEngine, *, exact: bool, filters: Any = None) -> str:
+    stmt = semantic_statement(
+        QV,
+        compile_filters(filters, "r"),
+        space_key=SPACE,
+        builder_version="v1",
+        representation="profile",
+        limit=10,
+        exact=exact,
+        keyset=None,
+    )
+    clause = text("EXPLAIN (FORMAT JSON) " + stmt.sql).bindparams(
+        bindparam("qv", type_=Vector(768))
+    )
+    async with engine.begin() as conn:
+        await conn.execute(text("SELECT set_config('plan_cache_mode', 'force_custom_plan', true)"))
+        await conn.execute(text("SELECT set_config('enable_seqscan', 'off', true)"))
+        plan = (await conn.execute(clause, stmt.params)).scalar_one()
+    return json.dumps(plan)
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_exact_order_expression_never_uses_hnsw(pg_engine: AsyncEngine) -> None:
+    # Even with sequential scans discouraged, the `+ 0` order expression cannot be
+    # served by the HNSW index; the plain distance order is.
+    hnsw_name = svc(pg_engine).hnsw_index
+    assert hnsw_name in await _plan(pg_engine, exact=False)
+    assert hnsw_name not in await _plan(pg_engine, exact=True)
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_filters_apply_before_the_limit_on_every_path(pg_engine: AsyncEngine) -> None:
+    from git_affinity.search.filters import SearchFilters
+
+    s = svc(pg_engine)
+    f = SearchFilters(languages=["go"])  # even ids only
+    for mode in ("exact", "hnsw"):
+        resp = await s.search(Q, sources=SEM, semantic_mode=mode, filters=f, limit=10)
+        assert ids(resp, SourceName.SEMANTIC) == list(range(2, 21, 2)), mode
+        assert resp.sources[SourceName.SEMANTIC].status is SourceStatus.OK
+
+
+def old_caps(caps: Capabilities) -> Capabilities:
+    return replace(caps, vector_version="0.7.4")
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_old_pgvector_path_selection_and_overfetch(pg_engine: AsyncEngine) -> None:
+    from git_affinity.search.filters import SearchFilters
+
+    real = await svc(pg_engine).capabilities()
+    s = svc(pg_engine, capabilities=old_caps(real))
+    plain = await s.search(Q, sources=SEM, limit=5)
+    page = plain.sources[SourceName.SEMANTIC]
+    assert page.served_by is ServedBy.HNSW_OVERFETCH
+    assert page.params["overfetch_limit"] == 20
+    assert ids(plain, SourceName.SEMANTIC) == [1, 2, 3, 4, 5]
+    filtered = await s.search(Q, sources=SEM, limit=5, filters=SearchFilters(languages=["go"]))
+    assert filtered.sources[SourceName.SEMANTIC].served_by is ServedBy.EXACT
+    no_index = svc(pg_engine, capabilities=replace(real, hnsw_index=False))
+    resp = await no_index.search(Q, sources=SEM, semantic_mode="hnsw", limit=5)
+    assert resp.sources[SourceName.SEMANTIC].served_by is ServedBy.EXACT
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_underfilled_hnsw_page_falls_back_to_exact(pg_engine: AsyncEngine) -> None:
+    # Old-pgvector overfetch (iterative scan off): the 30 nearest repositories are
+    # ineligible, so the HNSW candidates (ef_search = 4 x 5 = 20) are all filtered out
+    # after the index scan and the page underfills.
+    await execute(
+        pg_engine,
+        "UPDATE repositories SET eligibility_status = 'rejected', "
+        "rejection_reasons = ARRAY['fork'] WHERE github_id <= 30",
+    )
+    real = await svc(pg_engine).capabilities()
+    s = svc(pg_engine, capabilities=old_caps(real))
+    resp = await s.search(Q, sources=SEM, limit=5)
+    page = resp.sources[SourceName.SEMANTIC]
+    assert page.served_by is ServedBy.EXACT_FALLBACK
+    assert page.statements == 2
+    assert ids(resp, SourceName.SEMANTIC) == [31, 32, 33, 34, 35]
+    no_fb = await s.search(Q, sources=SEM, limit=5, fallback_exact=False)
+    page = no_fb.sources[SourceName.SEMANTIC]
+    assert page.status is SourceStatus.UNDERFILLED and page.underfilled
+    assert page.served_by is ServedBy.HNSW_OVERFETCH
+    assert len(page.hits) < 5
+
+
+@pytest.mark.usefixtures("indexed")
+@pytest.mark.parametrize("mode", ["exact", "hnsw"])
+async def test_stale_and_ineligible_profiles_are_never_returned(
+    pg_engine: AsyncEngine, estore: PostgresEmbeddingStore, mode: str
+) -> None:
+    # 1: content changed; 2: renamed (source key covers full_name); 3: license changed;
+    # 4: ineligible; 5: entry deactivated; 6: document no longer current (re-registered
+    # with different text, not yet embedded). An external subject is never returned.
+    await execute(
+        pg_engine, "UPDATE repositories SET content_hash = repeat('f', 64) WHERE github_id = 1"
+    )
+    await execute(
+        pg_engine,
+        "UPDATE repositories SET full_name = 'acme/renamed', name = 'renamed' WHERE github_id = 2",
+    )
+    await execute(
+        pg_engine, "UPDATE repositories SET license_spdx_id = 'GPL-3.0' WHERE github_id = 3"
+    )
+    await execute(
+        pg_engine,
+        "UPDATE repositories SET eligibility_status = 'rejected', "
+        "rejection_reasons = ARRAY['fork'] WHERE github_id = 4",
+    )
+    await execute(
+        pg_engine,
+        "UPDATE embedding_index_entries SET is_active = false, deactivated_at = now() "
+        "WHERE repository_id = 5",
+    )
+    await execute(
+        pg_engine, "UPDATE embedding_documents SET is_current = false WHERE repository_id = 6"
+    )
+    await seed_external(pg_engine, 9000)
+    resp = await svc(pg_engine).search(Q, sources=SEM, semantic_mode=mode, limit=10)  # type: ignore[arg-type]
+    assert ids(resp, SourceName.SEMANTIC) == list(range(7, 17))
+
+
+@pytest.mark.usefixtures("indexed")
+async def test_query_vector_cache_only_and_budgeted_miss(pg_engine: AsyncEngine) -> None:
+    fake = FakeQueryVectors({})
+    s = SearchService(pg_engine, query_vectors=fake)
+    resp = await s.search("unseen query", sources=SEM)
+    page = resp.sources[SourceName.SEMANTIC]
+    assert page.status is SourceStatus.QUERY_NOT_CACHED and page.statements == 0
+    assert resp.query_embedding.cache_hit is False and fake.embeds == []
+    fake.embeddable["unseen query"] = QV
+    resp = await s.search("unseen query", sources=SEM, cache_only=False)
+    assert fake.embeds == ["unseen query"]
+    assert resp.query_embedding.embedded
+    assert ids(resp, SourceName.SEMANTIC)[:3] == [1, 2, 3]
+    none = SearchService(pg_engine)  # no vector source configured
+    resp = await none.search(Q, sources=SEM)
+    assert resp.sources[SourceName.SEMANTIC].status is SourceStatus.QUERY_NOT_CACHED

@@ -6,15 +6,16 @@ Field texts (token-mapped, document side), weighted in SQL:
     C  description
     D  README sections kept by the M2 classifier (document order), primary language
 
-Freshness key (`lexical_source_key`): SHA-256 over the lexical key version, the lexical
-document version, the token map version, and every repository input the document is
-built from that `content_hash` does not already cover: `content_hash` (description,
-topics, README), `full_name` (owner + name), `organization_login`, `primary_language`.
-The SQL expression `lexical_source_key_sql(alias)` computes the identical value from a
-`repositories` row (integration test checks Python == SQL). Any input change, or a
-version bump, makes the stored document not fresh, and it is never served until
-rebuilt. (License is not indexed lexically, so it is not part of the key; license
-filters read `repositories` directly.)
+Freshness key (`lexical_source_key`, approved revision 4): SHA-256 over the lexical key
+version, the lexical document version, the token map version and rule hash, and the M2
+source key (`documents.source_key.source_key`: content_hash + full_name +
+organization_login + primary_language + license). `content_hash` covers description,
+topics and README; the other four are the indexed metadata fields (license is included
+so the lexical and semantic populations go stale on exactly the same repository edits).
+The SQL expression `lexical_source_key_sql(alias)` wraps `source_key_sql(alias)` and
+computes the identical value from a `repositories` row (integration test checks
+Python == SQL). Any input change, or a version or rule bump, makes the stored document
+not fresh, and it is never served until rebuilt.
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from dataclasses import dataclass
 from typing import Final
 
 from git_affinity.documents.builder import kept_sections
-from git_affinity.search.tokenmap import TOKENMAP_VERSION, apply_tokenmap
+from git_affinity.documents.source_key import source_key, source_key_sql
+from git_affinity.search.tokenmap import TOKENMAP_SHA256, TOKENMAP_VERSION, apply_tokenmap
 
 LEXICAL_VERSION: Final = "lx1"
 LEXICAL_KEY_VERSION: Final = "lk1"
@@ -40,32 +42,29 @@ def lexical_source_key(
     full_name: str,
     organization_login: str,
     primary_language: str | None,
+    license_spdx_id: str | None,
     *,
     lexical_version: str = LEXICAL_VERSION,
     tokenmap_version: str = TOKENMAP_VERSION,
+    tokenmap_sha256: str = TOKENMAP_SHA256,
 ) -> str:
     parts = (
         LEXICAL_KEY_VERSION,
         lexical_version,
         tokenmap_version,
-        content_hash or "",
-        full_name,
-        organization_login,
-        primary_language or "",
+        tokenmap_sha256,
+        source_key(content_hash, full_name, organization_login, primary_language, license_spdx_id),
     )
     return hashlib.sha256(_SEP.join(parts).encode("utf-8")).hexdigest()
 
 
 def lexical_source_key_sql(alias: str) -> str:
     """SQL expression equal to `lexical_source_key(...)` (current versions) for `alias`."""
-    if not alias.isidentifier():
-        raise ValueError("alias must be an identifier")
-    a = alias
+    inner = source_key_sql(alias)  # validates the alias
     return (
         "encode(sha256(convert_to(concat_ws(chr(31), "
         f"'{LEXICAL_KEY_VERSION}', '{LEXICAL_VERSION}', '{TOKENMAP_VERSION}', "
-        f"coalesce({a}.content_hash::text, ''), {a}.full_name, {a}.organization_login, "
-        f"coalesce({a}.primary_language, '')), 'UTF8')), 'hex')"
+        f"'{TOKENMAP_SHA256}', {inner}), 'UTF8')), 'hex')"
     )
 
 
@@ -79,6 +78,7 @@ class LexicalInput:
     topics: tuple[str, ...]
     readme_text: str | None
     primary_language: str | None
+    license_spdx_id: str | None
     content_hash: str | None
 
 
@@ -118,7 +118,11 @@ def build_fields(inp: LexicalInput) -> LexicalFields:
         d=texts[3],
         input_sha256=digest,
         source_key=lexical_source_key(
-            inp.content_hash, inp.full_name, inp.organization_login, inp.primary_language
+            inp.content_hash,
+            inp.full_name,
+            inp.organization_login,
+            inp.primary_language,
+            inp.license_spdx_id,
         ),
         content_hash=inp.content_hash,
     )
