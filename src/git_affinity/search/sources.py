@@ -83,6 +83,25 @@ def _base_params(limit: int) -> dict[str, Any]:
 # --- lexical --------------------------------------------------------------------------
 
 
+# Measured on the production catalogue (M3.md §5): the planner prices `document @@ q` on
+# the large, TOASTed tsvectors at one operator cost per row and so prefers a sequential
+# scan (~19 ms even for a one-row match) or a full primary-key scan over the GIN index
+# (~1 ms for selective queries, 10-25% faster for broad ones). The lexical statement
+# therefore runs with these transaction-local settings; it runs last in the request so
+# no other source sees them.
+LEXICAL_PLANNER_SETTINGS: Final = {"enable_indexscan": "off", "enable_seqscan": "off"}
+
+
+def settings_statement(settings: dict[str, str]) -> Statement:
+    """`set_config(..., true)` (== SET LOCAL) for each setting, bind parameters only."""
+    cols, params = [], {}
+    for i, (name, value) in enumerate(sorted(settings.items())):
+        cols.append(f"set_config(:sname{i}, :svalue{i}, true) AS s{i}")
+        params[f"sname{i}"] = name
+        params[f"svalue{i}"] = value
+    return Statement("SELECT " + ", ".join(cols), params)
+
+
 def lexical_statement(
     q: LexicalQuery,
     filters: tuple[list[str], dict[str, Any]],

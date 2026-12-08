@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from git_affinity.search.contract import SourceName, SourceStatus
-from tests.integration.search.builders import Repo, ids, service
+from git_affinity.search.sources import Statement
+from tests.integration.search.builders import Repo, execute, ids, service
 from tests.integration.search.conftest import Seeder
 
 pytestmark = pytest.mark.integration
@@ -173,3 +176,41 @@ async def test_stop_words_only_is_no_lexemes(
         resp = await svc.search(q, sources=LEX)
         assert resp.sources[SourceName.LEXICAL].status is SourceStatus.NO_LEXEMES, q
         assert resp.sources[SourceName.LEXICAL].hits == []
+
+
+async def test_lexical_uses_the_gin_index_and_runs_after_other_sources(
+    pg_engine: AsyncEngine, seed_and_refresh: Seeder
+) -> None:
+    from git_affinity.search import service as service_mod
+    from git_affinity.search.benchmark import capture_plans
+
+    await seed_and_refresh(
+        [Repo(i, f"repo-{i}", description=f"tool number {i}", readme=None) for i in range(1, 30)]
+        + [Repo(99, "turso-orm", description="An ORM for Turso", readme=None)]
+    )
+    await execute(pg_engine, "ANALYZE")
+    executed: list[str] = []
+
+    with capture_plans() as cap:
+        original = service_mod._execute
+
+        async def spy(conn: AsyncConnection, stmt: Statement) -> list[Any]:
+            executed.append(stmt.sql)
+            return await original(conn, stmt)
+
+        service_mod._execute = spy
+        try:
+            resp = await service(pg_engine).search(
+                "turso orm", sources=[SourceName.LEXICAL, SourceName.FUZZY_NAME]
+            )
+        finally:
+            service_mod._execute = original
+    assert ids(resp, SourceName.LEXICAL) == [99]
+    assert resp.sources[SourceName.LEXICAL].statements == 2
+    # The planner settings are the statement immediately before the lexical statement,
+    # and nothing runs after it.
+    assert "set_config" in executed[-2]
+    assert "repository_search_documents" in executed[-1]
+    lexical_plan = cap.plans[-1]
+    assert "ix_repository_search_documents_document" in lexical_plan["indexes"]
+    assert "repository_search_documents" not in lexical_plan["seq_scans"]

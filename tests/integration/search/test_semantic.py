@@ -30,6 +30,7 @@ from tests.integration.search.builders import (
     ids,
     index_profile,
     seed,
+    service,
 )
 
 pytestmark = pytest.mark.integration
@@ -228,3 +229,11 @@ async def test_query_vector_cache_only_and_budgeted_miss(pg_engine: AsyncEngine)
     none = SearchService(pg_engine)  # no vector source configured
     resp = await none.search(Q, sources=SEM)
     assert resp.sources[SourceName.SEMANTIC].status is SourceStatus.QUERY_NOT_CACHED
+
+
+@pytest.mark.parametrize("query", ["", "   ", "\t\n"])
+async def test_blank_query_is_rejected_before_any_source_runs(
+    pg_engine: AsyncEngine, query: str
+) -> None:
+    with pytest.raises(ValueError, match="non-whitespace"):
+        await service(pg_engine, {}).search(query, sources=list(SourceName))

@@ -412,10 +412,14 @@ async def run_benchmark(
                 await recorder.record([(key, "ann", payload)])
     log("ann done")
 
-    # 5. Representative execution plans.
+    # 5. Representative execution plans: the first N queries plus the first N name or
+    # typo queries (selective lexical matches; the only ones the name sources run on).
+    n = plan.explain_queries
+    names = [q for q in plan.queries if q.get("kind") in ("name", "typo")][:n]
     for variant, kw in VARIANTS.items():
+        sample = names if variant in ("exact_name", "fuzzy_name") else plan.queries[:n] + names
         for fname, flt in filters.items():
-            for q in plan.queries[: plan.explain_queries]:
+            for q in sample:
                 key = f"plan|{variant}|{fname}|{q['key']}"
                 if key in recorder.done:
                     continue
@@ -543,8 +547,13 @@ async def run_api_benchmark(
     *,
     repeats: int,
     query_set_sha256: str,
+    min_interval_s: float = 2.2,
     log: Any = print,
 ) -> dict[str, Any]:
+    """Requests are paced at ``min_interval_s`` to stay under the public per-client rate
+    limit; a 429 is counted and retried, and latency comes from the successful attempt."""
+    import asyncio
+
     import httpx
 
     recorder = Recorder(engine, run_name)
@@ -556,9 +565,30 @@ async def run_api_benchmark(
             "query_set_sha256": query_set_sha256,
             "queries": len(queries),
             "repeats_warm": repeats,
+            "min_interval_s": min_interval_s,
         },
         environment(),
     )
+    last = 0.0
+
+    async def paced_get(
+        client: httpx.AsyncClient, params: dict[str, Any]
+    ) -> tuple[Any, float, int]:
+        nonlocal last
+        throttled = 0
+        while True:
+            wait = last + min_interval_s - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            last = time.monotonic()
+            start = time.perf_counter()
+            resp = await client.get("/api/search", params=params)
+            total = (time.perf_counter() - start) * 1000
+            if resp.status_code != 429 or throttled >= 5:
+                return resp, total, throttled
+            throttled += 1
+            await asyncio.sleep(float(resp.headers.get("retry-after", "30")))
+
     async with httpx.AsyncClient(base_url=url, timeout=30) as client:
         for mode in ("semantic", "keyword"):
             for q in queries:
@@ -567,11 +597,9 @@ async def run_api_benchmark(
                     continue
                 reps = []
                 for _ in range(repeats + 1):
-                    start = time.perf_counter()
-                    resp = await client.get(
-                        "/api/search", params={"q": q["text"], "mode": mode, "limit": 10}
+                    resp, total, throttled = await paced_get(
+                        client, {"q": q["text"], "mode": mode, "limit": 10}
                     )
-                    total = (time.perf_counter() - start) * 1000
                     body = resp.json() if resp.status_code == 200 else {}
                     reps.append(
                         {
@@ -580,6 +608,7 @@ async def run_api_benchmark(
                             "server_ms": body.get("latency_ms"),
                             "results": len(body.get("results", [])),
                             "embedded": body.get("query_embedded"),
+                            "throttled_retries": throttled,
                         }
                     )
                 await recorder.record(
@@ -590,9 +619,16 @@ async def run_api_benchmark(
     summary: dict[str, Any] = {"run": run_name, "url": url}
     for mode in ("semantic", "keyword"):
         ms = [r for r in rows if r["mode"] == mode]
-        cold = [m["reps"][0]["client_ms"] for m in ms]
-        warm = [r["client_ms"] for m in ms for r in m["reps"][1:]]
-        server = [r["server_ms"] for m in ms for r in m["reps"][1:] if r["server_ms"] is not None]
+        ok = [m for m in ms if m["reps"][0]["status_code"] == 200]
+        cold = [m["reps"][0]["client_ms"] for m in ok]
+        warm = [r["client_ms"] for m in ms for r in m["reps"][1:] if r["status_code"] == 200]
+        server = [
+            r["server_ms"]
+            for m in ms
+            for r in m["reps"][1:]
+            if r["status_code"] == 200 and r["server_ms"] is not None
+        ]
+        throttled_total = sum(r.get("throttled_retries", 0) for m in ms for r in m["reps"])
         codes: dict[str, int] = {}
         for m in ms:
             for r in m["reps"]:
@@ -602,8 +638,9 @@ async def run_api_benchmark(
             "warm_client_ms": dist(warm),
             "warm_server_reported_ms": dist(server),
             "status_codes": codes,
-            "empty_rate": round(sum(1 for m in ms if m["reps"][0]["results"] == 0) / len(ms), 4)
-            if ms
+            "throttled_retries": throttled_total,
+            "empty_rate": round(sum(1 for m in ok if m["reps"][0]["results"] == 0) / len(ok), 4)
+            if ok
             else None,
         }
     await recorder.finish(summary)

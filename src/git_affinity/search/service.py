@@ -76,6 +76,7 @@ from git_affinity.search.documents import LEXICAL_KEY_VERSION, LEXICAL_RANK, LEX
 from git_affinity.search.filters import SearchFilters, compile_filters
 from git_affinity.search.query import LexicalMode, parse_lexical, parse_name
 from git_affinity.search.sources import (
+    LEXICAL_PLANNER_SETTINGS,
     Keyset,
     Statement,
     exact_name_statement,
@@ -83,6 +84,7 @@ from git_affinity.search.sources import (
     lexical_statement,
     prelude_statement,
     semantic_statement,
+    settings_statement,
 )
 from git_affinity.search.tokenmap import TOKENMAP_SHA256, TOKENMAP_VERSION
 
@@ -94,12 +96,13 @@ PRODUCTION_REPRESENTATION: Final = Representation.PROFILE
 MAX_LIMIT: Final = 100
 EF_SEARCH_MAX: Final = 1000
 # Execution order inside the transaction (independent sources; order only fixes the
-# statement sequence).
+# statement sequence). Lexical is last because its planner settings
+# (LEXICAL_PLANNER_SETTINGS) stay in effect until the transaction ends.
 SOURCE_ORDER: Final = (
     SourceName.EXACT_NAME,
     SourceName.FUZZY_NAME,
-    SourceName.LEXICAL,
     SourceName.SEMANTIC,
+    SourceName.LEXICAL,
 )
 
 
@@ -317,6 +320,10 @@ class SearchService:
         requested = frozenset(SourceName(s) for s in sources)
         if not requested:
             raise ValueError("at least one source is required")
+        if not query.strip():
+            # Every source would return nothing; semantic would otherwise fail inside the
+            # embedding layer. Reject it here like any other invalid argument.
+            raise ValueError("query must contain non-whitespace text")
         if order_by is not None and order_by not in requested:
             raise ValueError("order_by must be one of the requested sources")
         cursors = dict(cursors or {})
@@ -450,8 +457,11 @@ class SearchService:
                     await self._run_semantic(conn, plan, vector, fsql, keyset, fallback, cards)
                 else:
                     stmt = self._statement(src, lex, name, fsql, plan, keyset, threshold)
+                    if src is SourceName.LEXICAL:
+                        await _execute(conn, settings_statement(LEXICAL_PLANNER_SETTINGS))
+                        plan.page.statements += 1
                     rows = await _execute(conn, stmt)
-                    plan.page.statements = 1
+                    plan.page.statements += 1
                     self._fill(plan, rows, cards)
                 plan.page.timing_ms = round((time.perf_counter() - started) * 1000, 3)
                 statements += plan.page.statements
