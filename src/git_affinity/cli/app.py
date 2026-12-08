@@ -54,6 +54,10 @@ def _register_m2() -> None:
     app.add_typer(embed_app, name="embed")
     app.add_typer(eval_app, name="eval")
 
+    from git_affinity.cli.search import search_app
+
+    app.add_typer(search_app, name="search")
+
 
 log = logging.getLogger("git_affinity.cli")
 

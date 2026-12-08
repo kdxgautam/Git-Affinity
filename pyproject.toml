@@ -51,6 +51,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S108", "S608"]
 "migrations/**" = ["E501"]
+# Coverage SQL is composed only from module-level freshness constants (no input).
+"src/git_affinity/cli/search.py" = ["S608"]
 
 [tool.mypy]
 python_version = "3.12"
