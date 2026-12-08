@@ -26,7 +26,7 @@ from git_affinity.search.contract import SourceName
 from git_affinity.search.filters import SearchFilters, compile_filters
 from git_affinity.search.sources import SEMANTIC_FRESH
 
-SELECTIVITY_VERSION = "sel-v1"
+SELECTIVITY_VERSION = "sel-v2"
 
 
 def selectivity_filters(manifest: str) -> dict[str, SearchFilters]:
@@ -46,6 +46,16 @@ def selectivity_filters(manifest: str) -> dict[str, SearchFilters]:
         "lang_kotlin": SearchFilters(**m, languages=["Kotlin"]),
         "go_stars_ge_1000": SearchFilters(**m, languages=["Go"], stars_min=1000),
         "lang_swift": SearchFilters(**m, languages=["Swift"]),
+        # sel-v2: points between 382 and 4,846 candidates to locate the crossover.
+        "stars_ge_100": SearchFilters(**m, stars_min=100),
+        "lang_js": SearchFilters(**m, languages=["JavaScript"]),
+        "lang_rust": SearchFilters(**m, languages=["Rust"]),
+        "lang_ts": SearchFilters(**m, languages=["TypeScript"]),
+        "lang_python": SearchFilters(**m, languages=["Python"]),
+        "lang_go_python": SearchFilters(**m, languages=["Go", "Python"]),
+        "lang_go_py_ts": SearchFilters(**m, languages=["Go", "Python", "TypeScript"]),
+        "lang_go_py_ts_rust": SearchFilters(**m, languages=["Go", "Python", "TypeScript", "Rust"]),
+        "stars_ge_10": SearchFilters(**m, stars_min=10),
     }
 
 
