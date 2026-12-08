@@ -34,3 +34,7 @@ gcloud-*.json
 # Frontend
 frontend/node_modules/
 frontend/dist/
+
+# MLflow tracking store and artifacts (local, persistent)
+.mlflow/
+mlruns/

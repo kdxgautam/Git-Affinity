@@ -25,12 +25,18 @@ dependencies = [
 [project.scripts]
 git-affinity = "git_affinity.cli.app:main"
 
+[project.optional-dependencies]
+eval = [
+    "mlflow-skinny==3.18.0",
+]
+
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "mlflow-skinny==3.18.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",

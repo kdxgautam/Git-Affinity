@@ -58,6 +58,10 @@ def _register_m2() -> None:
 
     app.add_typer(search_app, name="search")
 
+    from git_affinity.cli.tracking import tracking_app
+
+    app.add_typer(tracking_app, name="tracking")
+
 
 log = logging.getLogger("git_affinity.cli")
 

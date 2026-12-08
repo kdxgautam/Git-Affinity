@@ -1,0 +1,428 @@
+"""Pure conversion of stored GitAffinity results into MLflow-ready export items.
+
+The durable source of truth stays in PostgreSQL (`search_benchmark_runs` /
+`search_benchmark_measurements`, `eval_runs` / `eval_results`). An export item is a
+deterministic projection of one stored run: params, metrics, tags and artifact bytes,
+plus a content hash, so re-exporting is idempotent and never re-runs any query.
+
+Metric families are kept apart by name prefix:
+- `relevance/...`  graded-judgment metrics (nDCG, P@5, ...), only from eval runs;
+- `ann/...`        HNSW-vs-exact approximation recall (not relevance);
+- `invalid_ann/...` ANN figures from runs whose HNSW path was really exact search;
+- `latency/...`, `plan/...`, `db/...`, `embedding/...`, `api/...`, `selectivity/...`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Final
+
+EXPERIMENTS: Final = {
+    "embedding": "git-affinity/embedding-evaluation",
+    "retrieval": "git-affinity/retrieval-benchmarks",
+    "hybrid": "git-affinity/hybrid-ranking",
+    "recommendations": "git-affinity/recommendations",
+}
+EXPERIMENT_DESCRIPTIONS: Final = {
+    "embedding": "Embedding model/strategy evaluation (M2): relevance metrics on judged "
+    "query sets. Discovery labels are provisional (agent-written, agent-graded).",
+    "retrieval": "Retrieval engine benchmarks (M3+): latency, round trips, plans, ANN "
+    "approximation recall (HNSW vs exact; not relevance), selectivity, public API.",
+    "hybrid": "Hybrid fusion / ranking experiments (M4, not started).",
+    "recommendations": "Recommendation experiments (not started).",
+}
+EXPORT_VERSION: Final = "ga-export-v1"
+
+# Validity of stored M3 runs, decided from the M3 investigation (M3.md §4-§5).
+RUN_VALIDITY: Final[dict[str, tuple[str, str]]] = {
+    "m3-bench-v1": (
+        "invalidated",
+        "Pre-fix code (af58121): the HNSW path executed an exact bitmap scan + sort, so "
+        "ANN recall compares exact with exact; lexical never used its GIN index.",
+    ),
+    "m3-bench-v2": (
+        "invalidated",
+        "Intermediate code (c611ff3): the HNSW path still executed exact search; ANN "
+        "recall is not an HNSW measurement.",
+    ),
+    "m3-bench-v3": (
+        "invalidated",
+        "Intermediate code (347747e): the HNSW path still executed exact search; ANN "
+        "recall is not an HNSW measurement.",
+    ),
+    "m3-api-v1": (
+        "invalidated",
+        "Aborted after 27 queries: unpaced requests would hit the 30/min rate limit. "
+        "Replaced by m3-api-v2.",
+    ),
+}
+ANN_INVALID: Final = frozenset({"m3-bench-v1", "m3-bench-v2", "m3-bench-v3"})
+
+_KEY_BAD = re.compile(r"[^A-Za-z0-9_\-. /]")
+
+
+def metric_key(*parts: object) -> str:
+    return _KEY_BAD.sub("_", "/".join(str(p) for p in parts))
+
+
+@dataclass
+class ExportItem:
+    source_key: str
+    experiment: str  # key into EXPERIMENTS
+    run_name: str
+    params: dict[str, str] = field(default_factory=dict)
+    metrics: dict[str, float] = field(default_factory=dict)
+    tags: dict[str, str] = field(default_factory=dict)
+    artifacts: dict[str, bytes] = field(default_factory=dict)
+    start_time_ms: int | None = None
+    end_time_ms: int | None = None
+    complete: bool = True
+
+    def artifact_manifest(self) -> dict[str, dict[str, Any]]:
+        return {
+            path: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+            for path, data in sorted(self.artifacts.items())
+        }
+
+    def content_sha256(self) -> str:
+        payload = {
+            "v": EXPORT_VERSION,
+            "params": self.params,
+            "metrics": self.metrics,
+            "tags": self.tags,
+            "artifacts": self.artifact_manifest(),
+            "complete": self.complete,
+        }
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _json(obj: Any) -> bytes:
+    return json.dumps(obj, indent=2, sort_keys=True, default=str).encode()
+
+
+def _jsonl(rows: list[dict[str, Any]]) -> bytes:
+    return "".join(json.dumps(r, sort_keys=True, default=str) + "\n" for r in rows).encode()
+
+
+def _ms(ts: datetime | None) -> int | None:
+    return None if ts is None else int(ts.timestamp() * 1000)
+
+
+def _param(value: Any) -> str:
+    s = value if isinstance(value, str) else json.dumps(value, sort_keys=True, default=str)
+    return s if len(s) <= 6000 else s[:5990] + "…"
+
+
+def _put_dist(metrics: dict[str, float], prefix: tuple[object, ...], d: Any) -> None:
+    if not isinstance(d, dict):
+        return
+    for q in ("p50", "p95", "p99", "mean"):
+        v = d.get(q)
+        if isinstance(v, int | float):
+            metrics[metric_key(*prefix, q)] = float(v)
+    if isinstance(d.get("n"), int):
+        metrics[metric_key(*prefix, "n")] = float(d["n"])
+
+
+# --- search benchmark runs (M3) -----------------------------------------------------------
+
+
+def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> ExportItem:
+    """One `search_benchmark_runs` row (any kind) plus its measurements."""
+    name = str(run["name"])
+    config = dict(run.get("config") or {})
+    env = dict(run.get("environment") or {})
+    summary = dict(run.get("summary") or {})
+    kind = str(config.get("kind", "search_benchmark"))
+    complete = run.get("completed_at") is not None
+    validity, note = RUN_VALIDITY.get(
+        name, ("valid", "") if complete else ("incomplete", "No summary yet; resumable.")
+    )
+    item = ExportItem(
+        source_key=f"neon:search_benchmark_runs:{name}",
+        experiment="retrieval",
+        run_name=name,
+        start_time_ms=_ms(run.get("created_at")),
+        end_time_ms=_ms(run.get("completed_at")),
+        complete=complete,
+    )
+    p = item.params
+    p["kind"] = kind
+    for k in (
+        "manifest",
+        "query_set",
+        "query_set_sha256",
+        "benchmark_version",
+        "selectivity_version",
+        "queries",
+        "repeats_warm",
+        "repeats",
+        "limit",
+        "k",
+        "ann_ks",
+        "ann_ef_search",
+        "ef_search",
+        "explain_queries",
+        "plan_queries",
+        "cold",
+        "filters",
+        "variants",
+        "url",
+        "min_interval_s",
+    ):
+        if k in config:
+            p[k] = _param(config[k])
+    for k, v in sorted((config.get("index") or {}).items()):
+        p[f"index.{k}"] = _param(v)
+    for k in (
+        "git_commit",
+        "region",
+        "python",
+        "platform",
+        "hostname",
+        "cloud_run_job",
+        "cloud_run_execution",
+        "started_at",
+    ):
+        if env.get(k) is not None:
+            p[f"env.{k}"] = _param(env[k])
+    p["git_commit"] = _param(env.get("git_commit") or "unknown")
+    p["dataset_version"] = _param(config.get("query_set_sha256") or "unknown")
+    p["catalogue_manifest"] = _param(config.get("manifest") or "n/a")
+    efs = sorted(
+        {
+            r.get("effective_ef")
+            for m in measurements
+            if m.get("kind") == "latency" and m["payload"].get("variant") == "semantic_hnsw"
+            for r in m["payload"].get("reps", [])
+            if r.get("effective_ef") is not None
+        }
+    )
+    if efs:
+        p["latency_semantic_hnsw_effective_ef_search"] = _param(efs)
+    if kind == "search_benchmark":
+        p["retrieval_modes"] = "semantic_exact=exact, semantic_hnsw=hnsw (per variant)"
+    elif kind == "selectivity":
+        p["retrieval_modes"] = "exact and hnsw per filter"
+    elif kind == "public_api":
+        p["retrieval_modes"] = "service default (deployed revision)"
+
+    t = item.tags
+    t |= {
+        "ga.source": "neon:search_benchmark_runs",
+        "ga.milestone": "M3",
+        "ga.kind": kind,
+        "ga.validity": validity,
+        "ga.ann_valid": "false" if name in ANN_INVALID else "true",
+        "ga.relevance_labels": "none (latency/ANN only; no relevance judgments)",
+        "ga.historical": "true" if validity != "valid" else "false",
+    }
+    if note:
+        t["ga.validity_note"] = note
+        t["mlflow.note.content"] = f"{validity.upper()}: {note}"
+
+    m = item.metrics
+    ann_prefix = "invalid_ann" if name in ANN_INVALID else "ann"
+    for cell, v in (summary.get("latency") or {}).items():
+        variant, _, flt = cell.partition("|")
+        _put_dist(m, ("latency", variant, flt, "cold_total_ms"), v.get("cold_total_ms"))
+        _put_dist(m, ("latency", variant, flt, "warm_total_ms"), v.get("warm_total_ms"))
+        _put_dist(m, ("latency", variant, flt, "warm_source_ms"), v.get("warm_source_statement_ms"))
+        for k in ("statements_per_search_max", "empty_rate", "mean_hits_at_10", "queries"):
+            if isinstance(v.get(k), int | float):
+                m[metric_key("latency", variant, flt, k)] = float(v[k])
+    for cell, v in (summary.get("ann_recall_vs_exact") or {}).items():
+        base, _, ef = cell.partition("|")
+        flt, _, k = base.partition("@")
+        prefix = (ann_prefix, flt, f"recall_at_{k}", ef or "ef_default")
+        for key in ("mean", "min", "queries_below_1", "underfilled_vs_exact", "queries"):
+            if isinstance(v.get(key), int | float):
+                m[metric_key(*prefix, key)] = float(v[key])
+        _put_dist(m, (ann_prefix, flt, f"k{k}", ef or "ef_default", "exact_ms"), v.get("exact_ms"))
+        _put_dist(m, (ann_prefix, flt, f"k{k}", ef or "ef_default", "hnsw_ms"), v.get("hnsw_ms"))
+    for cell, v in (summary.get("plans") or {}).items():
+        variant, _, flt = cell.partition("|")
+        _put_dist(m, ("plan", variant, flt, "server_exec_ms"), v.get("server_execution_ms"))
+        idx = v.get("indexes") or []
+        m[metric_key("plan", variant, flt, "uses_hnsw_index")] = float(
+            any(str(i).startswith("ix_eie_hnsw_") for i in idx)
+        )
+        m[metric_key("plan", variant, flt, "uses_lexical_gin")] = float(
+            "ix_repository_search_documents_document" in idx
+        )
+        m[metric_key("plan", variant, flt, "seq_scans_large_tables")] = float(
+            len(v.get("seq_scans_on_large_tables") or [])
+        )
+    _put_dist(m, ("db", "select1_ms"), summary.get("db_select1_ms"))
+    _put_dist(m, ("embedding", "query_latency_ms"), summary.get("query_embedding_ms"))
+    if isinstance(summary.get("query_embedding_cost_usd"), int | float):
+        m["embedding/query_cost_usd"] = float(summary["query_embedding_cost_usd"])
+    for mode in ("semantic", "keyword"):
+        v = summary.get(mode)
+        if isinstance(v, dict):
+            _put_dist(m, ("api", mode, "cold_client_ms"), v.get("cold_client_ms"))
+            _put_dist(m, ("api", mode, "warm_client_ms"), v.get("warm_client_ms"))
+            _put_dist(m, ("api", mode, "warm_server_ms"), v.get("warm_server_reported_ms"))
+            for key in ("empty_rate", "throttled_retries"):
+                if isinstance(v.get(key), int | float):
+                    m[metric_key("api", mode, key)] = float(v[key])
+    for flt, v in (summary.get("filters") or {}).items():
+        for key in (
+            "candidates",
+            "recall_mean",
+            "recall_min",
+            "queries_below_1",
+            "exact_source_ms_p50",
+            "hnsw_source_ms_p50",
+            "hnsw_hits_lt_exact",
+        ):
+            if isinstance(v.get(key), int | float):
+                m[metric_key("selectivity", flt, key)] = float(v[key])
+        _put_dist(m, ("selectivity", flt, "exact_warm_ms"), v.get("exact_warm_ms"))
+        _put_dist(m, ("selectivity", flt, "hnsw_warm_ms"), v.get("hnsw_warm_ms"))
+
+    rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
+    item.artifacts = {
+        "summary.json": _json(summary),
+        "config.json": _json(config),
+        "environment.json": _json(env),
+        "measurements.jsonl": _jsonl(rows),
+        "plans.json": _json([r for r in rows if r["kind"] in ("plan", "selplan")]),
+    }
+    return item
+
+
+# --- embedding evaluation runs (M2) ------------------------------------------------------
+
+
+def eval_item(run: dict[str, Any], results: list[dict[str, Any]], superseded: bool) -> ExportItem:
+    """One `eval_runs` row (M2 relevance evaluation) with its stored top-20 rankings."""
+    metrics_doc = dict(run.get("metrics") or {})
+    repro = dict(metrics_doc.get("reproducibility") or {})
+    qs = str(run["query_set"])
+    discovery = qs.startswith("disc")
+    item = ExportItem(
+        source_key=f"neon:eval_runs:{run['id']}",
+        experiment="embedding",
+        run_name=f"{qs} {run['space_key']} {run['builder_version']} {run['strategy']}",
+        start_time_ms=_ms(run.get("created_at")),
+        end_time_ms=_ms(run.get("created_at")),
+    )
+    p = item.params
+    p |= {
+        "query_set": qs,
+        "space_key": str(run["space_key"]),
+        "builder_version": str(run["builder_version"]),
+        "strategy": str(run["strategy"]),
+        "retrieval_mode": str(run["index_kind"]),
+        "index_params": _param(run.get("index_params") or {}),
+        "catalogue_manifest": str(run.get("subset_name") or "n/a"),
+        "subset_sha256": str(run.get("subset_sha256") or ""),
+        "dataset_version": str(run.get("query_set_sha256") or ""),
+        "judgments_sha256": str(run.get("judgments_sha256") or ""),
+        "git_commit": str(run.get("git_commit") or "unknown"),
+    }
+    for k in ("max_chunks", "chunk_target_chars", "format_version"):
+        if k in repro:
+            p[k] = _param(repro[k])
+    m = item.metrics
+    for k, v in (metrics_doc.get("overall") or {}).items():
+        if isinstance(v, int | float):
+            m[metric_key("relevance", "overall", k)] = float(v)
+    for group in ("by_tag", "by_stratum"):
+        for name, vals in (metrics_doc.get(group) or {}).items():
+            for k, v in (vals or {}).items():
+                if isinstance(v, int | float):
+                    m[metric_key("relevance", group, name, k)] = float(v)
+    for k, (lo, hi) in (metrics_doc.get("ci95") or {}).items():
+        m[metric_key("relevance", "ci95", k, "lo")] = float(lo)
+        m[metric_key("relevance", "ci95", k, "hi")] = float(hi)
+    if isinstance(metrics_doc.get("n"), int):
+        m["relevance/n_queries"] = float(metrics_doc["n"])
+    validity = "superseded" if superseded else "valid"
+    note = (
+        "Superseded by a later run with the same configuration and a larger judgment pool."
+        if superseded
+        else ""
+    )
+    labels = (
+        "provisional: agent-written queries, agent-graded, not human-reviewed; unjudged = 0"
+        if discovery
+        else "known-item targets derived from repository metadata (no graded judgments)"
+    )
+    item.tags |= {
+        "ga.source": "neon:eval_runs",
+        "ga.milestone": "M2",
+        "ga.kind": "embedding_eval",
+        "ga.validity": validity,
+        "ga.historical": "true",
+        "ga.relevance_labels": labels,
+        "ga.metric_type": "relevance (exact search; not ANN)",
+        "mlflow.note.content": f"Historical M2 result (imported). Labels: {labels}."
+        + (f" {note}" if note else ""),
+    }
+    if note:
+        item.tags["ga.validity_note"] = note
+    item.artifacts = {
+        "per_query.json": _json(metrics_doc.get("per_query") or {}),
+        "reproducibility.json": _json(repro),
+        "rankings.jsonl": _jsonl(results),
+    }
+    return item
+
+
+def m2_hnsw_recall_item() -> ExportItem:
+    """M2's reported HNSW recall (M2.md §3), kept for the record and marked invalid: the
+    `eval hnsw-recall` HNSW path set no planner settings, so the planner could answer it
+    with exact search. Values are transcribed from the report, not recomputed."""
+    item = ExportItem(
+        source_key="doc:M2.md#hnsw-recall",
+        experiment="retrieval",
+        run_name="m2-hnsw-recall (historical, invalidated)",
+    )
+    item.params |= {
+        "kind": "ann_recall",
+        "catalogue_manifest": "m2-150 (150 and 868-row indexes)",
+        "ef_search": "40",
+        "k": "10",
+        "queries": "30",
+        "spaces": "gemini-embedding-2:768:f1, text-embedding-3-large:768:f1",
+        "git_commit": "df5350a",
+        "source": "docs/milestones/M2.md §3 (transcribed)",
+    }
+    item.metrics["invalid_ann/m2_subset/recall_at_10/ef40/mean"] = 1.0
+    note = (
+        "Not a valid HNSW approximation benchmark: the HNSW path did not force index use "
+        "and may have executed exact search. Superseded by M3 run m3-bench-v4 (ANN recall "
+        "on the full catalogue). ANN recall is not a relevance metric."
+    )
+    item.tags |= {
+        "ga.source": "doc:M2.md",
+        "ga.milestone": "M2",
+        "ga.kind": "ann_recall",
+        "ga.validity": "invalidated",
+        "ga.ann_valid": "false",
+        "ga.historical": "true",
+        "ga.validity_note": note,
+        "ga.superseded_by": "neon:search_benchmark_runs:m3-bench-v4",
+        "mlflow.note.content": f"INVALIDATED: {note}",
+    }
+    item.artifacts = {"note.json": _json({"note": note, "reported_recall_at_10": 1.0})}
+    return item
+
+
+def superseded_eval_ids(runs: list[dict[str, Any]]) -> set[str]:
+    """Earlier eval runs with the same (query set, space, builder, strategy) as a later
+    one are superseded (M2 discovery was re-run after pooling more judgments)."""
+    latest: dict[tuple[str, str, str, str], tuple[Any, str]] = {}
+    for r in runs:
+        key = (r["query_set"], r["space_key"], r["builder_version"], r["strategy"])
+        cur = latest.get(key)
+        if cur is None or r["created_at"] > cur[0]:
+            latest[key] = (r["created_at"], str(r["id"]))
+    keep = {v[1] for v in latest.values()}
+    return {str(r["id"]) for r in runs} - keep
