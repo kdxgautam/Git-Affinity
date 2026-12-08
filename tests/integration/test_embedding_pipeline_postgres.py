@@ -347,3 +347,25 @@ async def test_batched_query_vectors(estore: PostgresEmbeddingStore) -> None:
     got = await estore.get_query_vectors(space.space_key, [r[0] for r in rows] + ["f" * 64])
     assert set(got) == {r[0] for r in rows}
     assert await estore.get_query_vectors(space.space_key, []) == {}
+
+
+async def test_cache_only_run_indexes_hits_and_makes_no_requests(
+    settings: Settings,
+    pg_store: PostgresIngestionStore,
+    estore: PostgresEmbeddingStore,
+) -> None:
+    await seed_repositories(pg_store, [1, 2])
+    await register(estore, 1, ["profile one"])
+    await register(estore, 2, ["profile two"])
+    await EmbeddingPipeline(settings, FakeProvider(), estore).run(
+        "v1", [1], scope="t", representations=[Representation.PROFILE]
+    )
+    # Re-register 1 with identical text but a new document row (simulates a key change).
+    async with estore.engine.begin() as conn:
+        await conn.execute(text("UPDATE embedding_index_entries SET is_active = false"))
+    none = FakeProvider()
+    run = await EmbeddingPipeline(settings, none, estore).run(
+        "v1", None, scope="t", representations=[Representation.PROFILE], cache_only=True
+    )
+    assert none.calls == []  # cache-only never calls the provider
+    assert run.counters.index_entries_activated == 1 and run.counters.embedded == 0

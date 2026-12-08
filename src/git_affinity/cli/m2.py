@@ -254,6 +254,9 @@ def embed_run(
     max_cost_usd: Annotated[
         float | None, typer.Option(min=0, help="Per-run limit (default EMBED_MAX_COST_USD_PER_RUN)")
     ] = None,
+    cache_only: Annotated[
+        bool, typer.Option("--cache-only", help="Only index inputs already in the vector cache")
+    ] = False,
 ) -> None:
     """Embed unindexed documents in scope. Resumable: rerun to continue."""
     _check_builder(builder)
@@ -280,6 +283,7 @@ def embed_run(
                     scope=scope,
                     run_limit_usd=max_cost_usd,
                     representations=_representations(representation),
+                    cache_only=cache_only,
                 )
             finally:
                 await prov.aclose()

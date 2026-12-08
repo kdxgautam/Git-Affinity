@@ -136,7 +136,8 @@ class GeminiTokenCounter:
             return int(response.total_tokens), True
         if last is not None:
             log.info("gemini count_tokens unavailable; using calibrated estimate")
-        return fallback_gemini_tokens(text), False
+        # CPU-heavy on long texts: never block the event loop (lock heartbeat).
+        return await asyncio.to_thread(fallback_gemini_tokens, text), False
 
     async def count(self, text: str) -> int:
         tokens, _ = await self.count_with_exactness(text)

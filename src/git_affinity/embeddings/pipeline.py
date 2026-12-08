@@ -190,6 +190,7 @@ class EmbeddingPipeline:
         scope: str,
         run_limit_usd: float | None = None,
         representations: Sequence[Representation] | None = None,
+        cache_only: bool = False,
     ) -> EmbeddingRunRecord:
         space = self._provider.space
         await self._store.ensure_space(space)
@@ -214,6 +215,7 @@ class EmbeddingPipeline:
                     "price_per_mtok_usd": space.price_per_mtok_usd,
                     "max_input_tokens": space.max_input_tokens,
                     "token_margin": self._settings.embed_token_margin,
+                    "cache_only": cache_only,
                     "representations": (
                         sorted(r.value for r in representations) if representations else "all"
                     ),
@@ -221,7 +223,9 @@ class EmbeddingPipeline:
             )
             status = EmbeddingRunStatus.COMPLETED
             try:
-                await self._execute(builder_version, repository_ids, limit, representations)
+                await self._execute(
+                    builder_version, repository_ids, limit, representations, cache_only
+                )
                 if self._stop_reason is not None:
                     status = EmbeddingRunStatus.PARTIAL
                 elif self._failed_batches:
@@ -259,6 +263,7 @@ class EmbeddingPipeline:
         repository_ids: Sequence[int] | None,
         limit: float,
         representations: Sequence[Representation] | None,
+        cache_only: bool = False,
     ) -> None:
         assert self._run is not None
         space = self._provider.space
@@ -280,7 +285,7 @@ class EmbeddingPipeline:
                 self._run.id, space.space_key, cache_entries=[], index=hits
             )
         c.cache_hits = len(cached)
-        misses = [p for h, p in pending.items() if h not in cached]
+        misses = [] if cache_only else [p for h, p in pending.items() if h not in cached]
         # Largest inputs first so a budget stop leaves cheap work, deterministic order.
         misses.sort(key=lambda p: (-p.prepared.estimated_tokens, p.prepared.input_sha256))
         size = self._provider.max_batch_size
