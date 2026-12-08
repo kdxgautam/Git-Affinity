@@ -24,6 +24,7 @@ from typing import Any, Final
 EXPERIMENTS: Final = {
     "embedding": "git-affinity/embedding-evaluation",
     "retrieval": "git-affinity/retrieval-benchmarks",
+    "relevance": "git-affinity/relevance-baselines",
     "hybrid": "git-affinity/hybrid-ranking",
     "recommendations": "git-affinity/recommendations",
 }
@@ -32,6 +33,8 @@ EXPERIMENT_DESCRIPTIONS: Final = {
     "query sets. Discovery labels are provisional (agent-written, agent-graded).",
     "retrieval": "Retrieval engine benchmarks (M3+): latency, round trips, plans, ANN "
     "approximation recall (HNSW vs exact; not relevance), selectivity, public API.",
+    "relevance": "M4.1 relevance dataset, candidate pools, judgments and per-source "
+    "relevance baselines. LLM judgments are provisional until human-reviewed.",
     "hybrid": "Hybrid fusion / ranking experiments (M4, not started).",
     "recommendations": "Recommendation experiments (not started).",
 }
@@ -154,7 +157,7 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
     )
     item = ExportItem(
         source_key=f"neon:search_benchmark_runs:{name}",
-        experiment="retrieval",
+        experiment="relevance" if kind.startswith("relevance") else "retrieval",
         run_name=name,
         start_time_ms=_ms(run.get("created_at")),
         end_time_ms=_ms(run.get("completed_at")),
@@ -183,6 +186,15 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         "variants",
         "url",
         "min_interval_s",
+        "dataset",
+        "dataset_version",
+        "dataset_sha256",
+        "depth",
+        "sources",
+        "semantic_mode",
+        "exact_below_candidates",
+        "pool_version",
+        "evidence_version",
     ):
         if k in config:
             p[k] = _param(config[k])
@@ -201,7 +213,9 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         if env.get(k) is not None:
             p[f"env.{k}"] = _param(env[k])
     p["git_commit"] = _param(env.get("git_commit") or "unknown")
-    p["dataset_version"] = _param(config.get("query_set_sha256") or "unknown")
+    p["dataset_version"] = _param(
+        config.get("dataset_sha256") or config.get("query_set_sha256") or "unknown"
+    )
     p["catalogue_manifest"] = _param(config.get("manifest") or "n/a")
     efs = sorted(
         {
@@ -302,6 +316,21 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         for path, n in (v.get("default_served_by") or {}).items():
             m[metric_key("selectivity", flt, "default_served_by", path)] = float(n)
 
+    if kind == "relevance_pool":
+        t["ga.relevance_labels"] = "none yet (candidate pool only)"
+        for key in ("queries", "pairs_total", "unique_repositories", "constraint_negatives"):
+            if isinstance(summary.get(key), int | float):
+                m[metric_key("pool", key)] = float(summary[key])
+        for group in ("source_candidates", "source_unique_candidates", "pairwise_overlap"):
+            for name_, v in (summary.get(group) or {}).items():
+                m[metric_key("pool", group, name_)] = float(v)
+        for cat, v in (summary.get("pool_size_by_category") or {}).items():
+            m[metric_key("pool", "by_category", cat, "pairs")] = float(v["pairs"])
+            m[metric_key("pool", "by_category", cat, "mean_pool")] = float(v["mean"])
+        for name_, v in (
+            (summary.get("known_items") or {}).get("retrieved_by_source") or {}
+        ).items():
+            m[metric_key("pool", "known_items_retrieved", name_)] = float(v)
     rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
     item.artifacts = {
         "summary.json": _json(summary),
