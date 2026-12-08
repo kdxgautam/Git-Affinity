@@ -4,9 +4,8 @@ benchmarks and smoke tests. The four sources are queried and reported separately
 from __future__ import annotations
 
 import json
-import statistics
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
@@ -17,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.config import Settings
 from git_affinity.errors import GitAffinityError
-from git_affinity.search.contract import SourceName, SourceStatus
+from git_affinity.search.contract import SourceName
 
 search_app = typer.Typer(help="Repository search (M3).", no_args_is_help=True)
 
@@ -236,195 +235,155 @@ def search_coverage(manifest: Annotated[str | None, typer.Option()] = None) -> N
 # --- benchmark -------------------------------------------------------------------------------
 
 
-def _pct(values: Sequence[float], q: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    idx = min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))
-    return round(ordered[idx], 2)
-
-
-def _latency(values: Sequence[float]) -> dict[str, float]:
-    return {
-        "n": len(values),
-        "p50": _pct(values, 0.50),
-        "p95": _pct(values, 0.95),
-        "p99": _pct(values, 0.99),
-        "mean": round(statistics.fmean(values), 2) if values else 0.0,
-    }
-
-
 def load_benchmark(path: Path) -> list[dict[str, Any]]:
     data = json.loads(path.read_text(encoding="utf-8"))
     queries: list[dict[str, Any]] = data["queries"]
     return queries
 
 
-async def benchmark(
-    settings: Settings,
-    engine: AsyncEngine,
-    *,
-    manifest: str,
-    queries: list[dict[str, Any]],
-    repeats: int,
-    max_cost_usd: float,
-) -> dict[str, Any]:
-    from git_affinity.search.filters import SearchFilters
+def _query_set_meta(path: Path) -> tuple[str, str]:
+    import hashlib
 
-    capped = settings.model_copy(update={"embed_max_cost_usd_per_run": max_cost_usd})
-    svc, provider = _service(capped, engine, with_provider=True)
-    try:
-        texts = [q["text"] for q in queries]
-        before = await _spend(engine)
-        missing = [t for t in texts if t not in await svc._vectors.lookup(texts)]
-        if missing:
-            await svc._vectors.embed(missing)
-        embed_cost = round(await _spend(engine) - before, 6)
-
-        async def timed(**kw: Any) -> tuple[Any, float]:
-            start = time.perf_counter()
-            resp = await svc.search(**kw)
-            return resp, (time.perf_counter() - start) * 1000
-
-        async with engine.connect() as conn:  # network baseline: one trivial round trip
-            base = []
-            for _ in range(10):
-                start = time.perf_counter()
-                await conn.execute(text("SELECT 1"))
-                base.append((time.perf_counter() - start) * 1000)
-        baseline = statistics.median(base)
-
-        manifest_filter = SearchFilters(in_manifest=manifest)
-        variants: dict[str, dict[str, Any]] = {
-            "semantic_exact": {"sources": [SourceName.SEMANTIC], "semantic_mode": "exact"},
-            "semantic_hnsw": {"sources": [SourceName.SEMANTIC], "semantic_mode": "hnsw"},
-            "lexical": {"sources": [SourceName.LEXICAL]},
-            "exact_name": {"sources": [SourceName.EXACT_NAME]},
-            "fuzzy_name": {"sources": [SourceName.FUZZY_NAME]},
-        }
-        latency: dict[str, dict[str, Any]] = {}
-        for name, kw in variants.items():
-            cold: list[float] = []
-            warm: list[float] = []
-            statements: list[int] = []
-            statuses: dict[str, int] = {}
-            for q in queries:
-                for i in range(repeats + 1):
-                    resp, ms = await timed(query=q["text"], limit=10, filters=manifest_filter, **kw)
-                    (cold if i == 0 else warm).append(ms)
-                    statements.append(resp.statements)
-                    page = resp.sources[kw["sources"][0]]
-                    if i == 0:
-                        statuses[page.status.value] = statuses.get(page.status.value, 0) + 1
-            latency[name] = {
-                "cold_ms": _latency(cold),
-                "warm_ms": _latency(warm),
-                "warm_ms_minus_network_baseline_p50": round(_pct(warm, 0.5) - baseline, 2),
-                "statements_per_search": max(statements) if statements else 0,
-                "statuses": statuses,
-            }
-
-        # ANN approximation accuracy (NOT retrieval quality): HNSW vs exact over identical
-        # eligible+fresh populations and identical filters, repository level.
-        ann: dict[str, Any] = {}
-        filter_sets = {
-            "unfiltered": manifest_filter,
-            "filtered_language_go": SearchFilters(in_manifest=manifest, languages=["go"]),
-            "filtered_stars_ge_1": SearchFilters(in_manifest=manifest, stars_min=1),
-        }
-        for label, flt in filter_sets.items():
-            for k in (10, 50):
-                recalls: list[float] = []
-                paths: dict[str, int] = {}
-                for q in queries:
-                    exact, _ = await timed(
-                        query=q["text"],
-                        limit=k,
-                        filters=flt,
-                        sources=[SourceName.SEMANTIC],
-                        semantic_mode="exact",
-                    )
-                    approx, _ = await timed(
-                        query=q["text"],
-                        limit=k,
-                        filters=flt,
-                        sources=[SourceName.SEMANTIC],
-                        semantic_mode="hnsw",
-                    )
-                    e_page = exact.sources[SourceName.SEMANTIC]
-                    a_page = approx.sources[SourceName.SEMANTIC]
-                    if e_page.status is not SourceStatus.OK or not e_page.hits:
-                        continue
-                    truth = {h.repository_id for h in e_page.hits}
-                    got = {h.repository_id for h in a_page.hits}
-                    recalls.append(len(truth & got) / len(truth))
-                    p = a_page.served_by.value if a_page.served_by else "-"
-                    paths[p] = paths.get(p, 0) + 1
-                ann[f"{label}@{k}"] = {
-                    "recall_mean": round(statistics.fmean(recalls), 4) if recalls else None,
-                    "recall_min": round(min(recalls), 4) if recalls else None,
-                    "queries": len(recalls),
-                    "hnsw_paths": paths,
-                }
-        return {
-            "manifest": manifest,
-            "queries": len(queries),
-            "repeats_warm": repeats,
-            "query_embedding_cost_usd": embed_cost,
-            "queries_embedded": len(missing),
-            "network_baseline_ms_p50": round(baseline, 2),
-            "latency": latency,
-            "ann_recall_vs_exact": ann,
-            "index": svc.index_metadata(await svc.capabilities()).request_part(),
-        }
-    finally:
-        await provider.aclose()
+    raw = path.read_bytes()
+    name = str(json.loads(raw).get("name", path.stem))
+    return name, hashlib.sha256(raw).hexdigest()
 
 
-async def _spend(engine: AsyncEngine) -> float:
-    async with engine.connect() as conn:
-        value = (
-            await conn.execute(
-                text(
-                    "SELECT coalesce(sum(coalesce(actual_usd, estimated_usd)), 0) FROM "
-                    "spend_ledger WHERE status IN ('committed', 'unknown', 'reserved')"
-                )
+def _embed_latency_probe(
+    settings: Settings, engine: AsyncEngine, provider: Any, max_cost_usd: float
+) -> Any:
+    """Ledger-accounted single-query provider calls, timed (embedding latency only)."""
+    from git_affinity.db.embedding_store import PostgresEmbeddingStore
+    from git_affinity.embeddings.pipeline import ESTIMATE_MARGIN, cost_usd
+    from git_affinity.errors import EmbeddingProviderError
+    from git_affinity.schemas.embeddings import LedgerStatus
+
+    store = PostgresEmbeddingStore(engine)
+    state: dict[str, Any] = {}
+
+    async def probe(query: str) -> dict[str, Any]:
+        space = provider.space
+        if "run" not in state:
+            state["run"] = await store.create_embedding_run(
+                space.space_key, "queries", "benchmark-embed-latency", {}
             )
-        ).scalar_one()
-    return float(value)
+        prepared = await provider.prepare_query(query)
+        estimate = cost_usd(prepared.estimated_tokens, space.price_per_mtok_usd) * ESTIMATE_MARGIN
+        lid = await store.reserve_spend(
+            state["run"].id,
+            space.space_key,
+            estimate,
+            run_limit_usd=max_cost_usd,
+            total_limit_usd=settings.embed_max_cost_usd_total,
+        )
+        start = time.perf_counter()
+        try:
+            resp = await provider.embed([prepared])
+        except EmbeddingProviderError as exc:
+            status = LedgerStatus.UNKNOWN if exc.billable_unknown else LedgerStatus.RELEASED
+            await store.settle_spend(lid, status)
+            return {"error": type(exc).__name__, "latency_ms": None, "cost_usd": 0.0}
+        latency = (time.perf_counter() - start) * 1000
+        tokens = resp.total_tokens or prepared.estimated_tokens
+        actual = cost_usd(tokens, space.price_per_mtok_usd)
+        await store.settle_spend(lid, LedgerStatus.COMMITTED, actual_usd=actual, tokens=tokens)
+        return {
+            "latency_ms": round(latency, 1),
+            "tokens": tokens,
+            "cost_usd": actual,
+            "provider_reported_ms": round(resp.latency_ms, 1),
+        }
+
+    return probe
 
 
 @search_app.command("benchmark")
 def search_benchmark(
+    run_name: Annotated[str, typer.Option(help="Same name resumes an interrupted run")],
     queries_file: Annotated[Path, typer.Option("--queries", exists=True)] = Path(
         "eval_data/search-benchmark-v1.json"
     ),
     manifest: Annotated[str | None, typer.Option()] = None,
     repeats: Annotated[int, typer.Option(min=1, max=20)] = 3,
+    explain_queries: Annotated[int, typer.Option(min=0, max=30)] = 3,
     max_cost_usd: Annotated[float, typer.Option(min=0, max=1)] = 0.05,
-    output: Annotated[Path, typer.Option()] = Path("reports/m3-benchmark.json"),
+    measure_embedding: Annotated[bool, typer.Option("--embedding/--no-embedding")] = True,
+    output: Annotated[Path | None, typer.Option()] = None,
 ) -> None:
-    """Latency per source, round trips and ANN Recall@10/@50 (HNSW vs exact)."""
+    """Resumable per-source benchmark: latency (cold/warm, filtered/unfiltered), round
+    trips, empty rates, embedding latency, ANN recall vs exact, EXPLAIN plans."""
+    from git_affinity.search.benchmark import BenchmarkPlan, run_benchmark
+
     settings = _settings()
+    capped = settings.model_copy(update={"embed_max_cost_usd_per_run": max_cost_usd})
 
     async def go() -> dict[str, Any]:
         async with _engine(settings) as engine:
             m = manifest or await _newest_manifest(engine)
-            result = await benchmark(
-                settings,
-                engine,
-                manifest=m,
-                queries=load_benchmark(queries_file),
-                repeats=repeats,
-                max_cost_usd=max_cost_usd,
-            )
-            result["coverage"] = await coverage(engine, m)
-            return result
+            name, digest = _query_set_meta(queries_file)
+            svc, provider = _service(capped, engine, with_provider=True)
+            try:
+                plan = BenchmarkPlan(
+                    run_name=run_name,
+                    manifest=m,
+                    queries=load_benchmark(queries_file),
+                    query_set_name=name,
+                    query_set_sha256=digest,
+                    repeats=repeats,
+                    explain_queries=explain_queries,
+                    measure_embedding=measure_embedding,
+                )
+                probe = _embed_latency_probe(capped, engine, provider, max_cost_usd)
+                summary = await run_benchmark(
+                    plan, engine, svc, embed_latency=probe, log=typer.echo
+                )
+                summary["coverage"] = await coverage(engine, m)
+                return summary
+            finally:
+                await provider.aclose()
 
     result = _run(go)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
-    typer.echo(json.dumps({k: v for k, v in result.items() if k != "index"}, indent=2))
+    text_out = json.dumps(result, indent=2, default=str)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text_out, encoding="utf-8")
+    typer.echo(text_out)
+
+
+@search_app.command("api-benchmark")
+def search_api_benchmark(
+    url: Annotated[str, typer.Option(help="Public base URL")],
+    run_name: Annotated[str, typer.Option()],
+    queries_file: Annotated[Path, typer.Option("--queries", exists=True)] = Path(
+        "eval_data/search-benchmark-v1.json"
+    ),
+    repeats: Annotated[int, typer.Option(min=1, max=10)] = 2,
+    output: Annotated[Path | None, typer.Option()] = None,
+) -> None:
+    """Public API latency (client wall time vs server-reported), resumable."""
+    from git_affinity.search.benchmark import run_api_benchmark
+
+    settings = _settings()
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            _, digest = _query_set_meta(queries_file)
+            return await run_api_benchmark(
+                engine,
+                run_name,
+                url.rstrip("/"),
+                load_benchmark(queries_file),
+                repeats=repeats,
+                query_set_sha256=digest,
+                log=typer.echo,
+            )
+
+    result = _run(go)
+    text_out = json.dumps(result, indent=2, default=str)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(text_out, encoding="utf-8")
+    typer.echo(text_out)
 
 
 @search_app.command("smoke")

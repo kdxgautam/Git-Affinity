@@ -15,7 +15,7 @@ from git_affinity.db.embedding_models import EMBEDDING_TABLES, TOKEN_COUNT_TABLE
 from git_affinity.db.engine import create_engine
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
 from git_affinity.db.models import ALL_TABLES, Base
-from git_affinity.db.search_models import SEARCH_TABLES
+from git_affinity.db.search_models import BENCHMARK_TABLES, SEARCH_TABLES
 from git_affinity.schemas.domain import (
     EligibilityStatus,
     IngestionSource,
@@ -44,8 +44,9 @@ EXPECTED_TABLES = {
     *EMBEDDING_TABLES,
     *M3_TABLES,
     *TOKEN_COUNT_TABLES,
+    *BENCHMARK_TABLES,
 }
-HEAD = "0005_token_count_cache"
+HEAD = "0006_search_benchmarks"
 
 
 def _load_initial_migration() -> ModuleType:

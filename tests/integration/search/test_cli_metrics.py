@@ -7,9 +7,10 @@ import json
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from git_affinity.cli.search import _latency, _pct, coverage, load_benchmark
+from git_affinity.cli.search import coverage, load_benchmark
 from git_affinity.db.embedding_store import PostgresEmbeddingStore
 from git_affinity.db.store import PostgresIngestionStore
+from git_affinity.search.benchmark import dist, pct
 from git_affinity.search.refresh import refresh_lexical
 from tests.integration.search.builders import Repo, axis_vector, execute, index_profile, seed
 
@@ -43,10 +44,10 @@ async def test_coverage_tracks_sources_independently(
 
 def test_latency_percentiles() -> None:
     values = [float(v) for v in range(1, 101)]
-    assert _pct(values, 0.5) == 51.0 or _pct(values, 0.5) == 50.0
-    stats = _latency(values)
+    assert pct(values, 0.5) in (50.0, 51.0)
+    stats = dist(values)
     assert stats["n"] == 100 and stats["p99"] >= stats["p95"] >= stats["p50"]
-    assert _latency([])["p50"] == 0.0
+    assert dist([])["p50"] is None
 
 
 def test_benchmark_file_covers_required_terms() -> None:

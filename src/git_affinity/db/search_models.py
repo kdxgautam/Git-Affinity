@@ -87,4 +87,37 @@ class RepositorySearchDocument(Base):
     )
 
 
+class SearchBenchmarkRun(Base):
+    """One resumable benchmark (0006): configuration, environment, final summary."""
+
+    __tablename__ = "search_benchmark_runs"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    environment: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        TZDateTime, nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+
+
+class SearchBenchmarkMeasurement(Base):
+    """One completed measurement; the primary key makes resumption skip it."""
+
+    __tablename__ = "search_benchmark_measurements"
+
+    run_name: Mapped[str] = mapped_column(
+        Text, ForeignKey("search_benchmark_runs.name", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    measured_at: Mapped[datetime] = mapped_column(
+        TZDateTime, nullable=False, server_default=func.now()
+    )
+
+
 SEARCH_TABLES: tuple[str, ...] = ("search_refresh_runs", "repository_search_documents")
+BENCHMARK_TABLES: tuple[str, ...] = ("search_benchmark_runs", "search_benchmark_measurements")

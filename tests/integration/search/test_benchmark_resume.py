@@ -1,0 +1,117 @@
+"""The M3 benchmark persists every measurement and resumes without redoing work."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from git_affinity.db.embedding_store import PostgresEmbeddingStore
+from git_affinity.db.store import PostgresIngestionStore
+from git_affinity.search import benchmark as B
+from git_affinity.search.refresh import refresh_lexical
+from tests.integration.search.builders import (
+    Repo,
+    axis_vector,
+    execute,
+    index_profile,
+    seed,
+    service,
+)
+
+pytestmark = pytest.mark.integration
+SPACE = "gemini-embedding-2:768:f1"
+QUERIES = [
+    {"key": "q1", "text": "repo one", "kind": "name"},
+    {"key": "q2", "text": "acme/repo-2", "kind": "name"},
+]
+
+
+@pytest.fixture
+async def catalogue(
+    pg_engine: AsyncEngine, pg_store: PostgresIngestionStore, estore: PostgresEmbeddingStore
+) -> None:
+    repos = [Repo(i, f"repo-{i}", language="Go" if i % 2 else "Python") for i in range(1, 9)]
+    await seed(pg_store, repos)
+    run = await estore.create_embedding_run(SPACE, "v1", "t", {})
+    for r in repos:
+        await index_profile(estore, run.id, r, axis_vector({0: 1.0, r.id: 0.05 * r.id}))
+    await refresh_lexical(pg_engine)
+    await execute(
+        pg_engine,
+        "INSERT INTO embedding_subsets (name, repository_id) "
+        "SELECT 'prod-bench', github_id FROM repositories",
+    )
+
+
+def plan(name: str) -> B.BenchmarkPlan:
+    return B.BenchmarkPlan(
+        run_name=name,
+        manifest="prod-bench",
+        queries=QUERIES,
+        query_set_name="t",
+        query_set_sha256="x" * 64,
+        repeats=1,
+        explain_queries=1,
+        measure_embedding=True,
+    )
+
+
+async def _count(engine: AsyncEngine) -> int:
+    async with engine.connect() as conn:
+        return int(
+            (
+                await conn.execute(text("SELECT count(*) FROM search_benchmark_measurements"))
+            ).scalar_one()
+        )
+
+
+@pytest.mark.usefixtures("catalogue")
+async def test_benchmark_resumes_and_records_everything(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vectors = {q["text"]: axis_vector({0: 1.0}) for q in QUERIES}
+    svc = service(pg_engine, vectors)
+    calls: list[str] = []
+
+    async def probe(q: str) -> dict[str, Any]:
+        calls.append(q)
+        return {"latency_ms": 12.0, "cost_usd": 0.0}
+
+    # Interrupt after the first latency variant: make the 2nd variant's search fail.
+    real_search = svc.search
+    state = {"n": 0}
+
+    async def flaky(*args: Any, **kw: Any) -> Any:
+        if kw.get("sources") and kw["sources"][0].value == "lexical" and state["n"] == 0:
+            state["n"] = 1
+            raise ConnectionResetError("simulated connection loss")
+        return await real_search(*args, **kw)
+
+    monkeypatch.setattr(svc, "search", flaky)
+    with pytest.raises(ConnectionResetError):
+        await B.run_benchmark(plan("b1"), pg_engine, svc, embed_latency=probe, log=lambda *_: None)
+    partial = await _count(pg_engine)
+    assert partial > 0
+    assert calls == ["repo one", "acme/repo-2"]
+
+    summary = await B.run_benchmark(
+        plan("b1"), pg_engine, svc, embed_latency=probe, log=lambda *_: None
+    )
+    assert calls == ["repo one", "acme/repo-2"]  # embedding probes not repeated on resume
+    total = await _count(pg_engine)
+    # baseline + 2 embed + 5 variants x 3 filters x 2 queries + 3 filters x 2 k x 2 + 15 plans
+    assert total == 1 + 2 + 30 + 12 + 15
+    assert summary["ann_recall_vs_exact"]["unfiltered@10"]["mean"] == 1.0
+    lat = summary["latency"]["exact_name|unfiltered"]
+    assert lat["queries"] == 2 and lat["empty_rate"] == 0.5  # "repo one" is not a name
+    sem = summary["plans"]["semantic_hnsw|unfiltered"]
+    assert any(i.startswith("ix_eie_hnsw_") for i in sem["indexes"])
+    assert summary["plans"]["lexical|unfiltered"]["indexes"]  # GIN used
+    # A different configuration under the same name is refused.
+    other = plan("b1")
+    other.repeats = 2
+    with pytest.raises(ValueError, match="different configuration"):
+        await B.run_benchmark(other, pg_engine, svc, embed_latency=probe, log=lambda *_: None)
