@@ -28,6 +28,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.errors import LockLostError
+from git_affinity.logging_config import redact
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ async def held_advisory_lock(
                     await conn.commit()
             except (SQLAlchemyError, OSError, TimeoutError) as exc:
                 lost_conn = True
-                guard.lose(f"heartbeat failed: {type(exc).__name__}")
+                guard.lose(f"heartbeat failed: {type(exc).__name__}: {redact(str(exc))[:200]}")
                 return
 
     beat = asyncio.create_task(heartbeat(), name=f"lock-heartbeat:{key}")
