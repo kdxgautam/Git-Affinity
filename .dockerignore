@@ -13,4 +13,5 @@ tests
 docs
 migrations
 eval_data
+!eval_data/search-benchmark-v1.json
 *.log
