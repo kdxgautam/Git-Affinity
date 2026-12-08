@@ -21,6 +21,7 @@ from typing import Final
 from pydantic import BaseModel, ConfigDict
 
 from git_affinity.documents.sections import Section, split_sections
+from git_affinity.documents.source_key import source_key
 from git_affinity.schemas.embeddings import (
     CONTRIBUTION_SECTIONS,
     DROPPED_SECTIONS,
@@ -287,7 +288,13 @@ def assemble_documents(
             section_title=plan.title if plan else None,
             title=repo.full_name,
             text=text,
-            source_content_hash=repo.content_hash,
+            source_content_hash=source_key(
+                repo.content_hash,
+                repo.full_name,
+                repo.organization_login,
+                repo.primary_language,
+                repo.license_spdx_id,
+            ),
         )
 
     documents = [make(Representation.PROFILE, 0, profile_text, None)]

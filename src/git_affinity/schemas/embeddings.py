@@ -116,7 +116,9 @@ class SourceDocument(BaseModel):
     section_title: str | None = None
     title: str  # e.g. full_name; used by Gemini document formatting
     text: str
-    source_content_hash: str | None  # repositories.content_hash at build time
+    # Freshness key over ALL builder inputs (documents.source_key, version sk1): content
+    # hash + full name + organisation + language + license. Column name kept from M2.
+    source_content_hash: str | None
 
     @property
     def text_sha256(self) -> str:

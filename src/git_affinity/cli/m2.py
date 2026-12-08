@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.config import Settings
+from git_affinity.documents.source_key import source_key_sql
 from git_affinity.errors import GitAffinityError
 from git_affinity.schemas.embeddings import Provider, Representation, SubjectKind
 
@@ -761,6 +762,25 @@ def embed_freeze(
     typer.echo(f"Frozen manifest {name!r}: {count} repositories, sha256={digest}")
 
 
+_SOURCE_KEY_R = source_key_sql("r")  # fixed expression, no user input
+_FRESH_PROFILES_SQL = (
+    "SELECT count(DISTINCT r.github_id) FROM repositories r "  # noqa: S608
+    "JOIN embedding_index_entries e ON e.repository_id = r.github_id "
+    "JOIN embedding_documents d ON d.id = e.document_id "
+    "WHERE r.eligibility_status = 'eligible' AND e.space_key = :s "
+    "AND e.builder_version = :b AND e.representation = 'profile' AND e.is_active "
+    "AND d.is_current AND d.source_content_hash = " + _SOURCE_KEY_R
+)
+_STALE_PROFILES_SQL = (
+    "SELECT count(*) FROM embedding_index_entries e "  # noqa: S608
+    "JOIN embedding_documents d ON d.id = e.document_id "
+    "JOIN repositories r ON r.github_id = e.repository_id "
+    "WHERE e.space_key = :s AND e.builder_version = :b AND e.is_active "
+    "AND e.representation = 'profile' "
+    "AND (NOT d.is_current OR d.source_content_hash IS DISTINCT FROM " + _SOURCE_KEY_R + ")"
+)
+
+
 @embed_app.command("verify")
 def embed_verify(
     provider: ProviderOpt = Provider.GEMINI,
@@ -776,13 +796,7 @@ def embed_verify(
         checks = {
             "eligible_repositories": "SELECT count(*) FROM repositories "
             "WHERE eligibility_status = 'eligible'",
-            "eligible_with_fresh_active_profile": """
-                SELECT count(DISTINCT r.github_id) FROM repositories r
-                JOIN embedding_index_entries e ON e.repository_id = r.github_id
-                JOIN embedding_documents d ON d.id = e.document_id
-                WHERE r.eligibility_status = 'eligible' AND e.space_key = :s
-                  AND e.builder_version = :b AND e.representation = 'profile' AND e.is_active
-                  AND d.is_current AND d.source_content_hash IS NOT DISTINCT FROM r.content_hash""",
+            "eligible_with_fresh_active_profile": _FRESH_PROFILES_SQL,
             "active_profile_entries": """SELECT count(*) FROM embedding_index_entries
                 WHERE space_key = :s AND builder_version = :b AND representation = 'profile'
                   AND is_active""",
@@ -790,13 +804,7 @@ def embed_verify(
                 SELECT repository_id FROM embedding_index_entries WHERE space_key = :s
                 AND builder_version = :b AND representation = 'profile' AND is_active
                 GROUP BY 1 HAVING count(*) > 1) x""",
-            "stale_active_profiles": """SELECT count(*) FROM embedding_index_entries e
-                JOIN embedding_documents d ON d.id = e.document_id
-                JOIN repositories r ON r.github_id = e.repository_id
-                WHERE e.space_key = :s AND e.builder_version = :b AND e.is_active
-                  AND e.representation = 'profile'
-                  AND (NOT d.is_current
-                       OR d.source_content_hash IS DISTINCT FROM r.content_hash)""",
+            "stale_active_profiles": _STALE_PROFILES_SQL,
             "wrong_dimensions": """SELECT count(*) FROM embedding_index_entries
                 WHERE space_key = :s AND vector_dims(embedding) <> 768""",
             "norm_outside_1e-3": """SELECT count(*) FROM embedding_index_entries

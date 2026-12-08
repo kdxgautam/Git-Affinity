@@ -6,8 +6,10 @@ Semantics:
   and copies the cached vector. Several entries may share one cache row.
 - Staleness: `register_documents` supersedes changed documents and deactivates their
   index entries in the same transaction that inserts the replacements. `search` also
-  requires `repositories.content_hash IS NOT DISTINCT FROM documents.source_content_hash`,
-  so a repository whose content changed is hidden even before re-registration.
+  requires `documents.source_content_hash` to equal the repository's current source key
+  (`documents.source_key`: content hash + full name + organisation + language + license),
+  so a repository whose content or profile metadata changed is hidden even before
+  re-registration.
 - Catalogue only: `current_documents`, `unindexed_documents` and `search` consider
   `subject_kind = 'catalog'` documents only. External subjects can be registered and
   indexed (`store_vectors_and_index`) but are never listed or searched here.
@@ -38,7 +40,17 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, cast
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, Table, Text, bindparam, literal, select, text, update
+from sqlalchemy import (
+    BigInteger,
+    Table,
+    Text,
+    bindparam,
+    literal,
+    literal_column,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Dialect, RowMapping
@@ -60,6 +72,7 @@ from git_affinity.db.embedding_models import (
 from git_affinity.db.locks import LockGuard, held_advisory_lock
 from git_affinity.db.models import Repository
 from git_affinity.db.store import _chunks, _db_errors, _utc, _utc_opt
+from git_affinity.documents.source_key import source_key_sql
 from git_affinity.errors import RunNotFoundError, RunNotResumableError, SpendLimitExceededError
 from git_affinity.schemas.embedding_protocols import CacheEntry, IndexHit, StoredDocument
 from git_affinity.schemas.embeddings import (
@@ -92,6 +105,7 @@ HNSW_M: Final = 16
 HNSW_EF_CONSTRUCTION: Final = 64
 EF_SEARCH_RANGE: Final = (1, 1000)  # pgvector's accepted hnsw.ef_search range
 MAX_SEARCH_LIMIT: Final = 10_000
+SOURCE_KEY_R: Final = source_key_sql("r")
 
 _SPACE_KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 _BUILDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -310,7 +324,7 @@ def _search_sql(*, filter_ids: bool, exact: bool) -> str:
       AND d.is_current
       AND e.subject_kind = 'catalog'
       AND r.eligibility_status = 'eligible'
-      AND r.content_hash IS NOT DISTINCT FROM d.source_content_hash
+      AND d.source_content_hash = {SOURCE_KEY_R}
       {ids_clause}
     ORDER BY e.embedding <=> CAST(:query AS vector){tie_break}
     LIMIT :limit
@@ -533,7 +547,7 @@ class PostgresEmbeddingStore:
                 DOCS.c.subject_kind == SubjectKind.CATALOG.value,
                 DOCS.c.builder_version == builder_version,
                 DOCS.c.is_current,
-                REPOS.c.content_hash.is_not_distinct_from(DOCS.c.source_content_hash),
+                DOCS.c.source_content_hash == literal_column(source_key_sql("repositories")),
                 ~active_entry,
             )
             .order_by(DOCS.c.repository_id, DOCS.c.representation, DOCS.c.chunk_index)

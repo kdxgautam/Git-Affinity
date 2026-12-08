@@ -31,7 +31,11 @@ from git_affinity.schemas.embeddings import (
     SubjectKind,
     sha256_text,
 )
-from tests.integration.db.embedding_builders import embedding_store_for, seed_repositories
+from tests.integration.db.embedding_builders import (
+    embedding_store_for,
+    key_for,
+    seed_repositories,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -143,7 +147,7 @@ def doc(
         chunk_index=idx,
         title=title or f"org/repo-{rid}",
         text=body,
-        source_content_hash="a" * 64,
+        source_content_hash=key_for(rid),
     )
 
 

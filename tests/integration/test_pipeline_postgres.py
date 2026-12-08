@@ -40,7 +40,7 @@ async def counts(engine: AsyncEngine) -> dict[str, int]:
     result = {}
     async with engine.connect() as conn:
         for table in ("organizations", "repositories", "repository_topics", "sync_state"):
-            result[table] = (await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one()  # noqa: S608
+            result[table] = (await conn.execute(text(f"SELECT count(*) FROM {table}"))).scalar_one()
     return result
 
 

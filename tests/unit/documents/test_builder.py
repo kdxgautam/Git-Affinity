@@ -8,6 +8,7 @@ from git_affinity.documents.builder import (
     build_documents,
     split_body,
 )
+from git_affinity.documents.source_key import source_key
 from git_affinity.schemas.embeddings import (
     DROPPED_SECTIONS,
     Representation,
@@ -43,7 +44,9 @@ def test_exactly_one_profile_and_bounded_chunks() -> None:
         assert doc.subject_kind is SubjectKind.CATALOG
         assert doc.subject_id == 5001
         assert doc.title == "acme-labs/widget"
-        assert doc.source_content_hash == "a" * 64
+        assert doc.source_content_hash == source_key(
+            "a" * 64, "acme-labs/widget", "acme-labs", "Python", "MIT"
+        )
 
 
 def test_profile_header_lines() -> None:

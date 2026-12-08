@@ -219,3 +219,59 @@ async def test_query_cache_round_trip(store: PostgresEmbeddingStore) -> None:
     assert stored is not None and len(stored) == 768
     assert stored == pytest.approx(vector, abs=1e-6)
     assert await store.get_query_vector(OTHER_SPACE, sha) is None
+
+
+async def test_python_and_sql_source_keys_match(
+    store: PostgresEmbeddingStore, pg_engine: AsyncEngine
+) -> None:
+    from git_affinity.documents.source_key import source_key, source_key_sql
+
+    async with pg_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE repositories SET primary_language = NULL, license_spdx_id = NULL, "
+                "content_hash = NULL WHERE github_id = 2"
+            )
+        )
+        rows = (
+            await conn.execute(
+                text(
+                    "SELECT github_id, content_hash, full_name, organization_login, "
+                    "primary_language, "
+                    f"license_spdx_id, {source_key_sql('r')} FROM repositories r ORDER BY 1"
+                )
+            )
+        ).all()
+    assert rows
+    for _, ch, full, org, lang, lic, sql_key in rows:
+        assert sql_key == source_key(ch, full, org, lang, lic)
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        ("full_name", "acme/renamed"),
+        ("organization_login", "acme-moved"),
+        ("primary_language", "Rust"),
+        ("license_spdx_id", "Apache-2.0"),
+    ],
+)
+async def test_profile_metadata_change_hides_document(
+    store: PostgresEmbeddingStore,
+    emb_run: UUID,
+    pg_engine: AsyncEngine,
+    column: str,
+    value: str,
+) -> None:
+    stored = await register_one(store, make_doc(1))
+    await index_document(store, emb_run, SPACE, stored, unit(0))
+    assert [r for r, _ in await _search(store)] == [1]
+    assert await store.unindexed_documents(SPACE, "v1", repository_ids=[1]) == []
+    async with pg_engine.begin() as conn:
+        await conn.execute(
+            text(f"UPDATE repositories SET {column} = :v WHERE github_id = 1"),
+            {"v": value},
+        )
+    # Content hash unchanged, but the profile renders this field: stale, hidden.
+    assert await _search(store) == []
+    assert await store.unindexed_documents(SPACE, "v1", repository_ids=[1]) == []

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from git_affinity.db.embedding_models import EMBEDDING_TABLES, HNSW_INDEX_PREFIX
 from git_affinity.db.embedding_store import PostgresEmbeddingStore
 from git_affinity.db.store import PostgresIngestionStore
+from git_affinity.documents.source_key import source_key
 from git_affinity.schemas.domain import EligibilityStatus, RejectionReason
 from git_affinity.schemas.embedding_protocols import CacheEntry, StoredDocument
 from git_affinity.schemas.embeddings import (
@@ -137,6 +138,11 @@ async def set_content_hash(engine: AsyncEngine, github_id: int, content_hash: st
         )
 
 
+def key_for(subject_id: int, content_hash: str | None = HASH_A) -> str:
+    """Source key of a repository seeded by `seed_repositories` (acme/repo-N, Python, MIT)."""
+    return source_key(content_hash, f"acme/repo-{subject_id}", "acme", "Python", "MIT")
+
+
 def make_doc(
     subject_id: int,
     representation: Representation = Representation.PROFILE,
@@ -159,7 +165,8 @@ def make_doc(
         section_title="Usage" if chunk else None,
         title=title or f"acme/repo-{subject_id}",
         text=body or f"{representation.value} {chunk_index} of {subject_id}",
-        source_content_hash=source_hash,
+        # `source_hash` is the repository content hash the document was built from.
+        source_content_hash=None if source_hash is None else key_for(subject_id, source_hash),
     )
 
 
