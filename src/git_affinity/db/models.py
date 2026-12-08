@@ -249,10 +249,42 @@ class SyncState(Base):
     )
 
 
+WINDOW_TIERS: tuple[str, ...] = ("recent_90", "recent_365", "historical")
+
+
+class RepositoryDiscovery(Base):
+    """M1.1 discovery provenance: which partition of which run observed a repository."""
+
+    __tablename__ = "repository_discoveries"
+
+    repository_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("repositories.github_id", ondelete="CASCADE"), primary_key=True
+    )
+    partition_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingestion_runs.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    domain: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(Text)
+    window_tier: Mapped[str | None] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(_in_enum("source", IngestionSource), name="source"),
+        CheckConstraint(
+            "window_tier IS NULL OR window_tier IN ('recent_90', 'recent_365', 'historical')",
+            name="window_tier",
+        ),
+        Index("ix_repository_discoveries_run_id", "run_id"),
+    )
+
+
 ALL_TABLES: tuple[str, ...] = (
     "organizations",
     "ingestion_runs",
     "repositories",
     "repository_topics",
     "sync_state",
+    "repository_discoveries",
 )

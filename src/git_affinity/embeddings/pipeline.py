@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 from git_affinity.config import Settings
+from git_affinity.db.locks import LockGuard
 from git_affinity.embeddings.retry import call_with_retries
 from git_affinity.errors import EmbeddingProviderError, SpendLimitExceededError
 from git_affinity.logging_config import redact
@@ -118,6 +119,7 @@ class EmbeddingPipeline:
         self._run: EmbeddingRunRecord | None = None
         self._stop_reason: str | None = None
         self._failed_batches = 0
+        self._guard: LockGuard | None = None
 
     # --- planning --------------------------------------------------------------------
 
@@ -194,7 +196,8 @@ class EmbeddingPipeline:
         limit = (
             self._settings.embed_max_cost_usd_per_run if run_limit_usd is None else run_limit_usd
         )
-        async with self._store.space_lock(space.space_key):
+        async with self._store.space_lock(space.space_key) as guard:
+            self._guard = guard
             expired = await self._store.expire_stale_reservations(STALE_RESERVATION_SECONDS)
             if expired:
                 log.warning("expired stale reservations", extra={"ctx": {"count": expired}})
@@ -224,7 +227,8 @@ class EmbeddingPipeline:
                 elif self._failed_batches:
                     status = EmbeddingRunStatus.FAILED
             except asyncio.CancelledError:
-                await asyncio.shield(self._finish(EmbeddingRunStatus.CANCELLED))
+                if not guard.lost:  # after lock loss: no further writes
+                    await asyncio.shield(self._finish(EmbeddingRunStatus.CANCELLED))
                 raise
             except Exception as exc:
                 self._record_failure("run", exc)
@@ -403,6 +407,8 @@ class EmbeddingPipeline:
                 )
             )
         index = [(doc_id, p.prepared.input_sha256) for p in batch for doc_id in p.document_ids]
+        if self._guard is not None:
+            self._guard.ensure()
         activated = await self._store.store_vectors_and_index(
             self._run.id, space.space_key, cache_entries=entries, index=index
         )

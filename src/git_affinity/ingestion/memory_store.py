@@ -15,9 +15,16 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from git_affinity.errors import LeaseLostError, RunNotFoundError, RunNotResumableError
+from git_affinity.db.locks import LockGuard
+from git_affinity.errors import (
+    LeaseLostError,
+    LockLostError,
+    RunNotFoundError,
+    RunNotResumableError,
+)
 from git_affinity.schemas.domain import (
     BatchWriteResult,
+    DiscoveryRecord,
     NormalizedOrganization,
     NormalizedRepository,
     RepositoryReportRow,
@@ -61,6 +68,8 @@ class InMemoryIngestionStore:
     fail_next_persist: Exception | None = None
     persist_calls: int = 0
     _locked_runs: set[uuid.UUID] = field(default_factory=set)
+    guards: dict[uuid.UUID, LockGuard] = field(default_factory=dict)
+    discoveries: dict[tuple[int, str, uuid.UUID], DiscoveryRecord] = field(default_factory=dict)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     @staticmethod
@@ -113,12 +122,22 @@ class InMemoryIngestionStore:
         self.runs[run_id] = run.model_copy(update=update)
 
     @asynccontextmanager
-    async def run_lock(self, run_id: uuid.UUID) -> AsyncIterator[None]:
+    async def run_lock(self, run_id: uuid.UUID) -> AsyncIterator[LockGuard]:
+        """In-memory lock. Tests can simulate loss with `self.guards[run_id].lose(...)`,
+        which follows the same cancellation path as the database heartbeat."""
         if run_id in self._locked_runs:
             raise RunNotResumableError(f"run {run_id} is locked by another process")
         self._locked_runs.add(run_id)
+        guard = LockGuard(f"memory:{run_id}", asyncio.current_task())
+        self.guards[run_id] = guard
         try:
-            yield
+            try:
+                yield guard
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                if guard.lost and task is not None and task.uncancel() == 0:
+                    raise LockLostError(f"lock lost: {guard.reason}") from None
+                raise
         finally:
             self._locked_runs.discard(run_id)
 
@@ -235,6 +254,7 @@ class InMemoryIngestionStore:
         partition_key: str | None = None,
         partition_status: PartitionStatus | None = None,
         checkpoint: PartitionCheckpoint | None = None,
+        discoveries: Sequence[DiscoveryRecord] = (),
     ) -> BatchWriteResult:
         async with self._lock:
             self.persist_calls += 1
@@ -291,6 +311,10 @@ class InMemoryIngestionStore:
                     release_lease=False,
                 )
             # Commit.
+            stored_ids = {r.github_id for r in deduped.values()}
+            for d in discoveries:
+                if d.repository_id in stored_ids:
+                    self.discoveries[(d.repository_id, d.partition_key, run_id)] = d
             self.organizations = orgs
             self.repositories = repos
             if new_partition is not None and partition_key is not None:

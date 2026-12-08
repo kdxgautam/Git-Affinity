@@ -15,8 +15,10 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from git_affinity.db.locks import LockGuard
 from git_affinity.schemas.domain import (
     BatchWriteResult,
+    DiscoveryRecord,
     NormalizedOrganization,
     NormalizedRepository,
     ReadmeFetchResult,
@@ -131,7 +133,7 @@ class IngestionStoreProtocol(Protocol):
         """Writes the given fields; also bumps heartbeat_at. `completed` sets completed_at."""
         ...
 
-    def run_lock(self, run_id: UUID) -> AbstractAsyncContextManager[None]:
+    def run_lock(self, run_id: UUID) -> AbstractAsyncContextManager[LockGuard]:
         """Session-level advisory lock held for the run's lifetime on a dedicated
         connection. Raises RunNotResumableError if another process holds it."""
         ...
@@ -178,6 +180,7 @@ class IngestionStoreProtocol(Protocol):
         partition_key: str | None = None,
         partition_status: PartitionStatus | None = None,
         checkpoint: PartitionCheckpoint | None = None,
+        discoveries: Sequence[DiscoveryRecord] = (),
     ) -> BatchWriteResult:
         """ONE transaction: upsert organisations, then repositories (+ topics), then, if
         `partition_key` is given, the fenced checkpoint update. Rolls back entirely on

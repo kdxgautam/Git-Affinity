@@ -218,7 +218,13 @@ def embed_estimate(
             ids = await _scope_ids(engine, scope, confirm_all)
             prov = _provider(provider, settings)
             try:
-                pipe = EmbeddingPipeline(settings, prov, PostgresEmbeddingStore(engine))
+                pipe = EmbeddingPipeline(
+                    settings,
+                    prov,
+                    PostgresEmbeddingStore(
+                        engine, lock_heartbeat_seconds=settings.db_lock_heartbeat_seconds
+                    ),
+                )
                 return prov.space.space_key, await pipe.plan(
                     builder, ids, representations=_representations(representation)
                 )
@@ -260,7 +266,13 @@ def embed_run(
             ids = await _scope_ids(engine, scope, confirm_all)
             prov = _provider(provider, settings)
             try:
-                pipe = EmbeddingPipeline(settings, prov, PostgresEmbeddingStore(engine))
+                pipe = EmbeddingPipeline(
+                    settings,
+                    prov,
+                    PostgresEmbeddingStore(
+                        engine, lock_heartbeat_seconds=settings.db_lock_heartbeat_seconds
+                    ),
+                )
                 return await pipe.run(
                     builder,
                     ids,

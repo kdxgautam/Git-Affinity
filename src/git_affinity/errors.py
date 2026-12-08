@@ -174,5 +174,10 @@ class RunNotResumableError(GitAffinityError):
     """Run is completed, or is currently locked by another live process."""
 
 
+class LockLostError(GitAffinityError):
+    """The session advisory lock protecting a run was lost (connection closed).
+    Processing and writes stopped; the run is resumable."""
+
+
 class LeaseLostError(GitAffinityError):
     """A sync_state checkpoint update was rejected because another run owns the lease."""

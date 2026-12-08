@@ -32,7 +32,7 @@ import logging
 import math
 import re
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, cast
@@ -42,8 +42,7 @@ from sqlalchemy import BigInteger, Table, Text, bindparam, literal, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import Dialect, RowMapping
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.sql import func
 
 from git_affinity.db.embedding_models import (
@@ -58,8 +57,9 @@ from git_affinity.db.embedding_models import (
     QueryCache,
     SpendLedger,
 )
+from git_affinity.db.locks import LockGuard, held_advisory_lock
 from git_affinity.db.models import Repository
-from git_affinity.db.store import _chunks, _db_errors, _describe, _utc, _utc_opt
+from git_affinity.db.store import _chunks, _db_errors, _utc, _utc_opt
 from git_affinity.errors import RunNotFoundError, RunNotResumableError, SpendLimitExceededError
 from git_affinity.schemas.embedding_protocols import CacheEntry, IndexHit, StoredDocument
 from git_affinity.schemas.embeddings import (
@@ -323,8 +323,9 @@ def _search_sql(*, filter_ids: bool, exact: bool) -> str:
 class PostgresEmbeddingStore:
     """`EmbeddingStoreProtocol` on PostgreSQL + pgvector via SQLAlchemy Core + asyncpg."""
 
-    def __init__(self, engine: AsyncEngine) -> None:
+    def __init__(self, engine: AsyncEngine, *, lock_heartbeat_seconds: float = 30.0) -> None:
         self._engine = engine
+        self.lock_heartbeat_seconds = lock_heartbeat_seconds
 
     @property
     def engine(self) -> AsyncEngine:
@@ -843,38 +844,17 @@ class PostgresEmbeddingStore:
             await conn.execute(stmt)
 
     @asynccontextmanager
-    async def space_lock(self, space_key: str) -> AsyncIterator[None]:
-        """Session advisory lock on a dedicated connection (same pattern as M1
-        `run_lock`). Raises RunNotResumableError when another session holds it."""
-        params = {"key": f"{_SPACE_LOCK_NAMESPACE}{space_key}"}
-        async with self._engine.connect() as conn:
-            async with _db_errors("space_lock"):
-                acquired = await conn.scalar(
-                    text("SELECT pg_try_advisory_lock(hashtextextended(:key, 0))"), params
-                )
-                await conn.commit()
-            if not acquired:
-                raise RunNotResumableError(
-                    f"an embedding run for space {space_key!r} is already running"
-                )
-            try:
-                yield
-            finally:
-                await self._release_lock(conn, params)
-
-    @staticmethod
-    async def _release_lock(conn: AsyncConnection, params: Mapping[str, str]) -> None:
-        try:
-            released = await conn.scalar(
-                text("SELECT pg_advisory_unlock(hashtextextended(:key, 0))"), dict(params)
-            )
-            await conn.commit()
-        except (SQLAlchemyError, OSError) as exc:
-            logger.warning("space lock release failed (%s); discarding connection", _describe(exc))
-            await conn.invalidate()
-            return
-        if not released:
-            logger.warning("space lock was not held at release time")
+    async def space_lock(self, space_key: str) -> AsyncIterator[LockGuard]:
+        """Session advisory lock with heartbeat and loss detection (db.locks)."""
+        async with held_advisory_lock(
+            self._engine,
+            f"{_SPACE_LOCK_NAMESPACE}{space_key}",
+            busy_error=lambda: RunNotResumableError(
+                f"an embedding run for space {space_key!r} is already running"
+            ),
+            heartbeat_seconds=self.lock_heartbeat_seconds,
+        ) as guard:
+            yield guard
 
     # Retrieval ------------------------------------------------------------------------
 

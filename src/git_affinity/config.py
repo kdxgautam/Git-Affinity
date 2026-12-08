@@ -110,13 +110,28 @@ class Settings(BaseSettings):
     ingest_max_partitions: int = Field(default=200, ge=1)
     # Measured ~0.63 organisations per accepted repository in live runs (M1.md).
     ingest_max_organizations: int = Field(default=1500, ge=1)
-    ingest_max_repos_per_org: int = Field(default=30, ge=1)
+    # M1.1 (audit R3): lower per-organisation cap; expansion needs repeated search hits.
+    ingest_max_repos_per_org: int = Field(default=10, ge=1)
+    ingest_expansion_min_eligible_hits: int = Field(default=2, ge=1)
+    # Skip expanding organisations whose eligible hits are all zero-star repositories
+    # created on the same UTC day (bulk-created organisations, M1 audit).
+    ingest_expansion_skip_bursts: bool = True
+    # M1.1 (audit R2): maximum share of SEARCH ITEMS SEEN in a run per creation-window
+    # tier, enforced on actual progress (split children included).
+    ingest_max_recent90_share: float = Field(default=0.34, gt=0, le=1)
+    ingest_max_recent365_share: float = Field(default=0.34, gt=0, le=1)
+    ingest_quota_min_items: int = Field(default=200, ge=0)
+    ingest_max_domain_share: float = Field(default=0.25, gt=0, le=1)
+    # Split children are queued separately (not ahead of everything) and capped per run.
+    ingest_max_split_children: int = Field(default=40, ge=0)
     ingest_max_org_expansions: int = Field(default=25, ge=0)
     ingest_max_readme_fetches: int = Field(default=1500, ge=0)
     ingest_max_pages_per_partition: int = Field(default=10, ge=1, le=10)  # 10*100 = 1,000 cap
     ingest_partition_seed: int = 20261207
     # Lease protecting a sync_state row from concurrent runs.
     ingest_partition_lease_seconds: int = Field(default=900, ge=30)
+    # Keep-alive for session advisory-lock connections (Neon closes idle connections).
+    db_lock_heartbeat_seconds: float = Field(default=30.0, gt=0, le=300)
 
     # --- README / content ------------------------------------------------------------
     readme_max_bytes: int = Field(default=262_144, ge=1024)  # max downloaded bytes

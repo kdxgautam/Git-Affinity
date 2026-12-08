@@ -32,10 +32,11 @@ M1_TABLES = {
     "repository_topics",
     "ingestion_runs",
     "sync_state",
+    "repository_discoveries",  # M1.1 (0003)
 }
 # M2 (0002_embeddings) is covered in detail by test_embedding_schema.py.
 EXPECTED_TABLES = {"alembic_version", *M1_TABLES, *EMBEDDING_TABLES}
-HEAD = "0002_embeddings"
+HEAD = "0003_discovery_provenance"
 
 
 def _load_initial_migration() -> ModuleType:
@@ -124,6 +125,8 @@ async def test_expected_indexes_and_constraints_exist(pg_engine: AsyncEngine) ->
         "fk_repositories_last_ingestion_run_id_ingestion_runs": "n",  # SET NULL
         "fk_repository_topics_repository_id_repositories": "c",  # CASCADE
         "fk_sync_state_run_id_ingestion_runs": "n",
+        "fk_repository_discoveries_repository_id_repositories": "c",  # M1.1
+        "fk_repository_discoveries_run_id_ingestion_runs": "c",
     }
 
     timestamp_types = await fetch_all(

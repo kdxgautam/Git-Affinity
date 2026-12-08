@@ -115,6 +115,14 @@ class RunParams(BaseModel):
     domains: list[str] | None = None  # None = all configured domains
     languages: list[str] | None = None
     refresh: bool = False  # re-scan partitions already completed by earlier runs
+    # M1.1 bias controls (defaults apply to runs created before M1.1 on resume).
+    expansion_min_eligible_hits: int = 2
+    expansion_skip_bursts: bool = True
+    max_recent90_share: float = 0.34
+    max_recent365_share: float = 0.34
+    quota_min_items: int = 200
+    max_domain_share: float = 0.25
+    max_split_children: int = 40
     dry_run: bool = False
 
 
@@ -141,6 +149,15 @@ class RunCounters(BaseModel):
     partitions_split: int = 0
     partitions_failed: int = 0
     partitions_truncated: int = 0
+    # M1.1 diversity accounting
+    tier_items: dict[str, int] = Field(default_factory=dict)  # search items seen per tier
+    domain_items: dict[str, int] = Field(default_factory=dict)
+    tier_deferrals: int = 0
+    partitions_parked: int = 0
+    split_children_queued: int = 0
+    split_children_deferred: int = 0
+    expansions_skipped_min_hits: int = 0
+    expansions_skipped_burst: int = 0
     rejection_counts: dict[str, int] = Field(default_factory=dict)
 
 

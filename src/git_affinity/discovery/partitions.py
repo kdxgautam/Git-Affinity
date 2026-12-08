@@ -256,6 +256,24 @@ def total_partition_count(
     return terms * len(selected_languages) * len(creation_windows(now)) * len(SORTS)
 
 
+RECENT_90 = "recent_90"
+RECENT_365 = "recent_365"
+HISTORICAL = "historical"
+
+
+def window_tier(partition: SearchPartition, now: datetime) -> str | None:
+    """Creation-window tier of a partition (children inherit by their own window)."""
+    if partition.created_from is None:
+        return None
+    start = partition.created_from.astimezone(UTC).date()
+    today = now.astimezone(UTC).date()
+    if start >= today - timedelta(days=90):
+        return RECENT_90
+    if start >= today - timedelta(days=365):
+        return RECENT_365
+    return HISTORICAL
+
+
 def needs_split(total_count: int) -> bool:
     """True when GitHub cannot return every result of a query (1,000-result window)."""
     return total_count > SEARCH_RESULT_CAP

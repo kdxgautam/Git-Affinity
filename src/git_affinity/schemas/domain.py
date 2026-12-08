@@ -131,6 +131,20 @@ class RepositorySnapshot(BaseModel):
     last_verified_at: datetime
 
 
+class DiscoveryRecord(BaseModel):
+    """Provenance of one observation (M1.1). Written with the repository upsert."""
+
+    model_config = ConfigDict(frozen=True)
+
+    repository_id: int
+    partition_key: str
+    source: IngestionSource
+    domain: str | None = None
+    language: str | None = None
+    window_tier: str | None = None  # recent_90 | recent_365 | historical
+    observed_at: AwareDatetime
+
+
 class BatchWriteResult(BaseModel):
     """Outcome of one transactional batch upsert."""
 

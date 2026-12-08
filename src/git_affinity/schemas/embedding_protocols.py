@@ -14,6 +14,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from git_affinity.db.locks import LockGuard
 from git_affinity.schemas.embeddings import (
     EmbeddingRunCounters,
     EmbeddingRunRecord,
@@ -195,7 +196,7 @@ class EmbeddingStoreProtocol(Protocol):
         ledger_id: int | None,
     ) -> None: ...
 
-    def space_lock(self, space_key: str) -> AbstractAsyncContextManager[None]:
+    def space_lock(self, space_key: str) -> AbstractAsyncContextManager[LockGuard]:
         """Session advisory lock: one embedding run per space at a time."""
         ...
 

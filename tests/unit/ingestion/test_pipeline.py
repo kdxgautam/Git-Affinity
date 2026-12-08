@@ -324,7 +324,11 @@ async def test_duplicates_across_partitions(settings: Settings) -> None:
 
 
 async def test_org_expansion_is_bounded(make_settings: Callable[..., Settings]) -> None:
-    settings = make_settings(ingest_max_org_expansions=1, ingest_max_repos_per_org=2)
+    settings = make_settings(
+        ingest_max_org_expansions=1,
+        ingest_max_repos_per_org=2,
+        ingest_expansion_min_eligible_hits=1,
+    )
     (q,) = first_queries(settings)
     other_owner = make_owner("beta-org", 2002)
     items = [make_repo_payload(1, "a"), make_repo_payload(2, "b", owner=other_owner)]
@@ -341,7 +345,8 @@ async def test_org_expansion_is_bounded(make_settings: Callable[..., Settings]) 
     assert run.status is RunStatus.COMPLETED
     expanded = [k for kind, k in client.calls if kind == "org_repos"]
     assert expanded == ["acme-labs#1"]  # one org, capped at 2 repositories (one page)
-    assert {500, 501} <= set(store.repositories)
+    # Cap 2 includes the organisation's search hit (repo 1): one listed repository.
+    assert 500 in store.repositories and 501 not in store.repositories
     assert store.organizations[1001].record.details_verified_at is not None
     state = store.partitions[org_partition_key(1001)]
     assert state.status is PartitionStatus.COMPLETED
@@ -425,7 +430,11 @@ async def test_page_not_started_when_budget_cannot_cover_it(settings: Settings) 
 async def test_resume_continues_interrupted_org_expansions(
     make_settings: Callable[..., Settings],
 ) -> None:
-    settings = make_settings(ingest_max_org_expansions=5, ingest_max_repos_per_org=5)
+    settings = make_settings(
+        ingest_max_org_expansions=5,
+        ingest_max_repos_per_org=5,
+        ingest_expansion_min_eligible_hits=1,
+    )
     (q,) = first_queries(settings)
     client = FakeGitHubClient(
         search={q: {1: (repos(100, 1), 1, False)}},
@@ -448,3 +457,208 @@ async def test_resume_continues_interrupted_org_expansions(
     assert [k for kind, k in client2.calls if kind == "org_repos"] == ["acme-labs#1"]
     assert {500, 501} <= set(store.repositories)
     assert store.partitions[org_partition_key(1001)].status is PartitionStatus.COMPLETED
+
+
+async def test_lock_loss_stops_processing_and_writes_then_resume(settings: Settings) -> None:
+    from git_affinity.errors import LockLostError
+
+    q1, q2 = first_queries(settings, 2)
+    client = FakeGitHubClient(
+        search={q1: {1: (repos(100, 2), 2, False)}, q2: {1: (repos(200, 2), 2, False)}},
+        readme_delay=0.05,
+    )
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    params = discover_params(pipeline, max_partitions=2)
+    task = asyncio.create_task(pipeline.start(params))
+    async with asyncio.timeout(5):
+        while not store.guards:  # noqa: ASYNC110 - bounded polling of a fake
+            await asyncio.sleep(0.005)
+    (run_id,) = store.guards
+    async with asyncio.timeout(5):
+        while client.count("readme") < 1:  # noqa: ASYNC110
+            await asyncio.sleep(0.005)
+    persisted_before = store.persist_calls
+    run_before = store.runs[run_id].model_copy(deep=True)
+    store.guards[run_id].lose("simulated heartbeat failure")
+    with pytest.raises(LockLostError):
+        await task
+    # No page commit, status or lease write after loss.
+    assert store.persist_calls == persisted_before
+    assert store.runs[run_id].status is run_before.status is RunStatus.RUNNING
+    await asyncio.sleep(0.2)
+    assert store.persist_calls == persisted_before  # nothing keeps running
+
+    resumed = await make_pipeline(
+        settings,
+        FakeGitHubClient(
+            search={q1: {1: (repos(100, 2), 2, False)}, q2: {1: (repos(200, 2), 2, False)}}
+        ),
+        store,
+    ).resume(run_id)
+    assert resumed.status is RunStatus.COMPLETED
+    assert {100, 101, 200, 201} <= set(store.repositories)
+
+
+# --- M1.1 -------------------------------------------------------------------------------
+
+
+async def test_provenance_recorded_with_tier_domain_and_source(settings: Settings) -> None:
+    (q,) = first_queries(settings)
+    client = FakeGitHubClient(search={q: {1: (repos(100, 2), 2, False)}})
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    run = await pipeline.start(discover_params(pipeline))
+    recs = list(store.discoveries.values())
+    assert {r.repository_id for r in recs} == {100, 101}
+    assert all(r.source.value == "search" and r.domain == "databases" for r in recs)
+    assert all(r.window_tier in {"recent_90", "recent_365", "historical"} for r in recs)
+    assert sum(run.counters.tier_items.values()) == 2
+
+
+async def test_expansion_requires_min_hits_and_skips_bursts(
+    make_settings: Callable[..., Settings],
+) -> None:
+    settings = make_settings(ingest_max_org_expansions=5, ingest_max_repos_per_org=5)
+    assert settings.ingest_expansion_min_eligible_hits == 2
+    (q,) = first_queries(settings)
+    burst = make_owner("burst-org", 3003)
+    single = make_owner("single-org", 4004)
+    items = [
+        make_repo_payload(1, "a"),
+        make_repo_payload(2, "b"),  # acme-labs: 2 hits -> expand
+        make_repo_payload(3, "c", owner=single),  # 1 hit -> not expanded
+        make_repo_payload(
+            4, "d", owner=burst, stargazers_count=0, created_at="2026-11-01T01:00:00Z"
+        ),
+        make_repo_payload(
+            5, "e", owner=burst, stargazers_count=0, created_at="2026-11-01T05:00:00Z"
+        ),  # same-day zero-star burst
+    ]
+    client = FakeGitHubClient(
+        search={q: {1: (items, 5, False)}},
+        org_repos={
+            "acme-labs": {1: (repos(500, 1), False)},
+            "burst-org": {1: ([], False)},
+            "single-org": {1: ([], False)},
+        },
+    )
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    run = await pipeline.start(discover_params(pipeline))
+    assert [k for kind, k in client.calls if kind == "org_repos"] == ["acme-labs#1"]
+    assert run.counters.expansions_skipped_burst == 1
+    assert run.counters.expansions_skipped_min_hits == 1
+
+
+async def test_split_children_capped_and_not_ahead_of_plan(
+    make_settings: Callable[..., Settings],
+) -> None:
+    settings = make_settings(ingest_max_org_expansions=0, ingest_max_split_children=1)
+    (q,) = first_queries(settings)
+    client = FakeGitHubClient(search={q: {1: (repos(100, 2), 5000, True)}})
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    run = await pipeline.start(discover_params(pipeline, max_partitions=3))
+    assert run.counters.split_children_queued >= 1
+    assert run.counters.split_children_deferred >= 1  # cap reached; recorded, not lost
+    parent = next(p for p in store.partitions.values() if p.checkpoint.query == q)
+    assert len(parent.checkpoint.children) == 2  # both children kept in the checkpoint
+
+
+async def test_recent_quota_applies_to_actual_progress(
+    make_settings: Callable[..., Settings],
+) -> None:
+    from git_affinity.discovery.partitions import plan_search_partitions as plan_fn
+    from git_affinity.discovery.partitions import window_tier
+
+    settings = make_settings(
+        ingest_max_org_expansions=0, ingest_quota_min_items=10, ingest_max_recent90_share=0.34
+    )
+    now = datetime.now(UTC)
+    total = total_partition_count(now=now, domains=DOMAINS, languages=LANGS)
+    plan = plan_fn(
+        now=now,
+        seed=settings.ingest_partition_seed,
+        max_partitions=total,
+        domains=DOMAINS,
+        languages=LANGS,
+    )
+    # Every partition returns 20 items; recent_90 partitions return 50 items over 2 pages.
+    search = {}
+    rid = 10_000
+    for p in plan[:40]:
+        if window_tier(p, now) == "recent_90":
+            search[p.query] = {1: (repos(rid, 50), 100, True), 2: (repos(rid + 50, 50), 100, False)}
+            rid += 100
+        else:
+            search[p.query] = {1: (repos(rid, 20), 20, False)}
+            rid += 20
+    client = FakeGitHubClient(search=search)
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    run = await pipeline.start(discover_params(pipeline, max_partitions=30))
+    items = run.counters.tier_items
+    share = items.get("recent_90", 0) / sum(items.values())
+    # Quota is checked before each page/partition, so one page may overshoot.
+    assert share <= 0.34 + 50 / sum(items.values())
+    assert run.counters.tier_deferrals > 0
+
+
+async def test_quota_scan_prefers_under_quota_over_deferred(settings: Settings) -> None:
+    from git_affinity.discovery.partitions import plan_search_partitions as plan_fn
+
+    pipeline = make_pipeline(settings, FakeGitHubClient(), InMemoryIngestionStore())
+    params = discover_params(pipeline).model_copy(update={"quota_min_items": 1})
+    run = await InMemoryIngestionStore().create_run(RunType.DISCOVER, params)
+    pipeline._run = run
+    now = run.started_at
+    total = total_partition_count(now=now, domains=DOMAINS, languages=LANGS)
+    parts = plan_fn(now=now, seed=1, max_partitions=total, domains=DOMAINS, languages=LANGS)
+    recent = [p for p in parts if pipeline._tier(p) == "recent_90"]
+    hist = [p for p in parts if pipeline._tier(p) == "historical"]
+    pipeline._counters.tier_items = {"recent_90": 100}  # recent_90 over quota
+    from collections import deque
+
+    plan = deque([*recent * 20, hist[0]])  # 40+ over-quota candidates before one valid
+    deferred: deque[Any] = deque()
+    chosen = pipeline._next_candidate(plan, deferred, params, 0, 0)
+    assert chosen == hist[0]
+    assert len(deferred) == len(recent) * 20
+
+
+async def test_domain_quota_limits_dominant_domain(make_settings: Callable[..., Settings]) -> None:
+    from git_affinity.discovery.partitions import plan_search_partitions as plan_fn
+
+    settings = make_settings(
+        ingest_max_org_expansions=0,
+        ingest_quota_min_items=10,
+        ingest_max_domain_share=0.5,
+        ingest_max_recent90_share=1.0,
+        ingest_max_recent365_share=1.0,
+    )
+    domains = ["databases", "devops"]
+    now = datetime.now(UTC)
+    total = total_partition_count(now=now, domains=domains, languages=LANGS)
+    plan = plan_fn(
+        now=now,
+        seed=settings.ingest_partition_seed,
+        max_partitions=total,
+        domains=domains,
+        languages=LANGS,
+    )
+    search, rid = {}, 50_000
+    for p in plan[:30]:
+        n = 60 if p.domain == "databases" else 10  # databases dominates if unchecked
+        search[p.query] = {1: (repos(rid, n), n, False)}
+        rid += n
+    client = FakeGitHubClient(search=search)
+    store = InMemoryIngestionStore()
+    pipeline = make_pipeline(settings, client, store)
+    params = pipeline.build_params(
+        RunType.DISCOVER, limit=10_000, domains=domains, languages=LANGS, max_partitions=20
+    )
+    run = await pipeline.start(params)
+    d = run.counters.domain_items
+    assert d["databases"] / sum(d.values()) <= 0.5 + 60 / sum(d.values())
+    assert run.counters.tier_deferrals > 0

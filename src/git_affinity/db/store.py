@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -41,7 +41,6 @@ from sqlalchemy import (
     literal_column,
     or_,
     select,
-    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -50,11 +49,13 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from git_affinity.db.locks import LockGuard, held_advisory_lock
 from git_affinity.db.models import (
     RUN_COUNTER_COLUMNS,
     IngestionRun,
     Organization,
     Repository,
+    RepositoryDiscovery,
     RepositoryTopic,
     SyncState,
 )
@@ -66,6 +67,7 @@ from git_affinity.errors import (
 )
 from git_affinity.schemas.domain import (
     BatchWriteResult,
+    DiscoveryRecord,
     EligibilityStatus,
     IngestionSource,
     NormalizedOrganization,
@@ -95,6 +97,7 @@ REPOS = cast(Table, Repository.__table__)
 TOPICS = cast(Table, RepositoryTopic.__table__)
 RUNS = cast(Table, IngestionRun.__table__)
 SYNC = cast(Table, SyncState.__table__)
+DISCOVERIES = cast(Table, RepositoryDiscovery.__table__)
 
 # Rows per INSERT statement (~33 bind parameters per repository row; Postgres allows
 # 32,767 parameters per statement).
@@ -288,9 +291,14 @@ class PostgresIngestionStore:
     """
 
     def __init__(
-        self, engine: AsyncEngine, *, default_lease_seconds: int = _DEFAULT_LEASE_SECONDS
+        self,
+        engine: AsyncEngine,
+        *,
+        default_lease_seconds: int = _DEFAULT_LEASE_SECONDS,
+        lock_heartbeat_seconds: float = 30.0,
     ) -> None:
         self._engine = engine
+        self._lock_heartbeat_seconds = lock_heartbeat_seconds
         self._default_lease_seconds = default_lease_seconds
         self._lease_seconds: dict[str, int] = {}
 
@@ -356,40 +364,17 @@ class PostgresIngestionStore:
             raise RunNotFoundError(f"run {run_id} does not exist")
 
     @asynccontextmanager
-    async def run_lock(self, run_id: uuid.UUID) -> AsyncIterator[None]:
-        """Session-level advisory lock on a dedicated connection for the run's lifetime.
-
-        The connection is committed right after locking so it is never left idle in a
-        transaction; the lock itself is session-scoped and survives the commit.
-        """
-        params = {"key": f"{_RUN_LOCK_NAMESPACE}{run_id}"}
-        async with self._engine.connect() as conn:
-            async with _db_errors("run_lock"):
-                acquired = await conn.scalar(
-                    text("SELECT pg_try_advisory_lock(hashtextextended(:key, 0))"), params
-                )
-                await conn.commit()
-            if not acquired:
-                raise RunNotResumableError(f"run {run_id} is locked by another live process")
-            try:
-                yield
-            finally:
-                await self._release_run_lock(conn, params)
-
-    @staticmethod
-    async def _release_run_lock(conn: AsyncConnection, params: Mapping[str, str]) -> None:
-        try:
-            released = await conn.scalar(
-                text("SELECT pg_advisory_unlock(hashtextextended(:key, 0))"), dict(params)
-            )
-            await conn.commit()
-        except (SQLAlchemyError, OSError) as exc:
-            # Never return a connection that may still hold the lock to the pool.
-            logger.warning("run lock release failed (%s); discarding connection", _describe(exc))
-            await conn.invalidate()
-            return
-        if not released:
-            logger.warning("run lock was not held at release time")
+    async def run_lock(self, run_id: uuid.UUID) -> AsyncIterator[LockGuard]:
+        """Session advisory lock with heartbeat and loss detection (db.locks)."""
+        async with held_advisory_lock(
+            self._engine,
+            f"{_RUN_LOCK_NAMESPACE}{run_id}",
+            busy_error=lambda: RunNotResumableError(
+                f"run {run_id} is locked by another live process"
+            ),
+            heartbeat_seconds=self._lock_heartbeat_seconds,
+        ) as guard:
+            yield guard
 
     # Partitions ----------------------------------------------------------------------
 
@@ -518,6 +503,7 @@ class PostgresIngestionStore:
         partition_key: str | None = None,
         partition_status: PartitionStatus | None = None,
         checkpoint: PartitionCheckpoint | None = None,
+        discoveries: Sequence[DiscoveryRecord] = (),
     ) -> BatchWriteResult:
         orgs = _merge_organizations(organizations)
         repos = _dedupe_repositories(repositories)
@@ -532,6 +518,23 @@ class PostgresIngestionStore:
                 result.updated = len(written) - result.inserted
                 result.stale_skipped = len(repos) - len(written)
                 await self._replace_topics(conn, [r for r in repos if r.github_id in written])
+            stored_ids = {r.github_id for r in repos}
+            rows = [
+                {
+                    "repository_id": d.repository_id,
+                    "partition_key": d.partition_key,
+                    "run_id": run_id,
+                    "source": d.source.value,
+                    "domain": d.domain,
+                    "language": d.language,
+                    "window_tier": d.window_tier,
+                    "observed_at": d.observed_at,
+                }
+                for d in discoveries
+                if d.repository_id in stored_ids
+            ]
+            if rows:
+                await conn.execute(pg_insert(DISCOVERIES).values(rows).on_conflict_do_nothing())
             if partition_key is not None:
                 await self._fenced_partition_update(
                     conn,

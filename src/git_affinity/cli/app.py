@@ -116,7 +116,9 @@ async def _open_store(
     engine = create_engine(settings.ingestion_database_url())
     try:
         yield PostgresIngestionStore(
-            engine, default_lease_seconds=settings.ingest_partition_lease_seconds
+            engine,
+            default_lease_seconds=settings.ingest_partition_lease_seconds,
+            lock_heartbeat_seconds=settings.db_lock_heartbeat_seconds,
         )
     finally:
         await engine.dispose()
@@ -419,6 +421,140 @@ def dataset_report(
 
 
 _register_m2()
+
+
+@dataset_app.command("audit")
+def dataset_audit(
+    run_id: Annotated[
+        list[str] | None, typer.Option("--run-id", help="Runs whose new repositories to audit")
+    ] = None,
+    output: Annotated[Path, typer.Option()] = Path("reports/dataset-audit.json"),
+) -> None:
+    """Bias audit: cumulative catalogue vs repositories first seen by the given runs."""
+    settings = _settings()
+    ids = [UUID(r) for r in run_id or []]
+
+    async def go() -> dict[str, object]:
+        from sqlalchemy import text
+
+        from git_affinity.db.engine import create_engine
+
+        engine = create_engine(settings.ingestion_database_url())
+        try:
+            async with engine.connect() as conn:
+                since = None
+                if ids:
+                    since = (
+                        await conn.execute(
+                            text("SELECT min(started_at) FROM ingestion_runs WHERE id = ANY(:ids)"),
+                            {"ids": ids},
+                        )
+                    ).scalar()
+                out: dict[str, object] = {"since": str(since) if since else None}
+                pops = {"cumulative": "TRUE"}
+                if since is not None:
+                    pops["new"] = "r.first_seen_at >= :since"
+                for name, cond in pops.items():
+                    p = {"since": since}
+                    # `cond` is one of two internal constants, never user input.
+                    base = "FROM repositories r WHERE r.eligibility_status = 'eligible' AND " + cond
+                    stats = (
+                        await conn.execute(
+                            text(f"""SELECT count(*),
+                        avg((r.stargazers_count = 0)::int),
+                        avg((r.github_created_at > now() - interval '90 days')::int),
+                        avg((r.github_created_at <= now() - interval '1 year')::int),
+                        avg((r.ingestion_source = 'search')::int),
+                        count(DISTINCT r.organization_id) {base}"""),
+                            p,
+                        )
+                    ).one()
+                    orgs = [
+                        int(x[0])
+                        for x in (
+                            await conn.execute(
+                                text(
+                                    f"SELECT count(*) {base} "
+                                    "GROUP BY r.organization_id ORDER BY 1 DESC"
+                                ),
+                                p,
+                            )
+                        ).all()
+                    ]
+                    langs = (
+                        await conn.execute(
+                            text(
+                                f"SELECT coalesce(r.primary_language, 'unknown'), count(*) {base} "
+                                "GROUP BY 1 ORDER BY 2 DESC LIMIT 10"
+                            ),
+                            p,
+                        )
+                    ).all()
+                    burst = (
+                        await conn.execute(
+                            text(
+                                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) n "  # noqa: S608
+                                + base
+                                + " AND r.stargazers_count = 0 GROUP BY r.organization_id, "
+                                "r.github_created_at::date HAVING count(*) >= 5) x"
+                            ),
+                            p,
+                        )
+                    ).scalar()
+                    n = int(stats[0]) or 1
+                    out[name] = {
+                        "eligible": int(stats[0]),
+                        "organizations": int(stats[5]),
+                        "zero_star_share": round(float(stats[1] or 0), 4),
+                        "created_le_90d_share": round(float(stats[2] or 0), 4),
+                        "older_than_1y_share": round(float(stats[3] or 0), 4),
+                        "search_source_share": round(float(stats[4] or 0), 4),
+                        "top10_org_share": round(sum(orgs[:10]) / n, 4),
+                        "top25_org_share": round(sum(orgs[:25]) / n, 4),
+                        "max_per_org": orgs[0] if orgs else 0,
+                        "same_day_burst_share": round(int(burst or 0) / n, 4),
+                        "languages": {str(k): int(v) for k, v in langs},
+                    }
+                if ids:
+                    prov = (
+                        await conn.execute(
+                            text("""SELECT d.window_tier, d.domain, d.source,
+                        count(DISTINCT d.repository_id) FROM repository_discoveries d
+                        JOIN repositories r ON r.github_id = d.repository_id
+                        WHERE d.run_id = ANY(:ids) AND r.eligibility_status = 'eligible'
+                        GROUP BY ROLLUP (1, 2, 3)"""),
+                            {"ids": ids},
+                        )
+                    ).all()
+                    tiers: dict[str, int] = {}
+                    domains: dict[str, int] = {}
+                    sources: dict[str, int] = {}
+                    for tier, domain, source, c in prov:
+                        if tier is not None and domain is None and source is None:
+                            tiers[tier] = int(c)
+                    for row in (
+                        await conn.execute(
+                            text("""SELECT coalesce(d.domain, '(org)'),
+                        d.source, count(DISTINCT d.repository_id) FROM repository_discoveries d
+                        JOIN repositories r ON r.github_id = d.repository_id
+                        WHERE d.run_id = ANY(:ids) AND r.eligibility_status = 'eligible'
+                        GROUP BY 1, 2"""),
+                            {"ids": ids},
+                        )
+                    ).all():
+                        domains[str(row[0])] = domains.get(str(row[0]), 0) + int(row[2])
+                        sources[str(row[1])] = sources.get(str(row[1]), 0) + int(row[2])
+                    out["provenance_eligible_by_window_tier"] = tiers
+                    out["provenance_eligible_by_domain"] = domains
+                    out["provenance_eligible_by_source"] = sources
+                return out
+        finally:
+            await engine.dispose()
+
+    result = _run_async(go)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    typer.echo(json.dumps(result, indent=2))
 
 
 def main() -> None:
