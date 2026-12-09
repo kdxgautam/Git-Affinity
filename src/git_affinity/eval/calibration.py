@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -217,10 +217,10 @@ async def run_calibration(
         },
         environment(),
     )
-    summary: dict[str, Any] = {"human_judge": human_judge, "judges": {}}
+    model: dict[str, dict[tuple[int, int], dict[str, Any]]] = {}
     for r, cfg in configs.items():
         async with engine.connect() as conn:
-            model_rows = (
+            rows = (
                 (
                     await conn.execute(
                         text(
@@ -233,27 +233,25 @@ async def run_calibration(
                 .mappings()
                 .all()
             )
-        pairs = []
-        for m in model_rows:
-            key = (int(m["query_id"]), int(m["repository_id"]))
-            h = human.get(key)
-            if h is None:
-                continue
-            category = next((t for t in h["tags"] if not t.startswith("split:")), "unknown")
-            pairs.append(
-                Pair(
-                    h["query_key"],
-                    key[1],
-                    category,
-                    int(h["first_grade"]),
-                    int(m["grade"]),
-                    m["uncertainty"],
-                )
-            )
+        model[r] = {(int(m["query_id"]), int(m["repository_id"])): dict(m) for m in rows}
+    # Common set: independently human-graded AND judged by every compared model.
+    common = sorted(set(human).intersection(*(set(v) for v in model.values())))
+    costs: dict[str, dict[str, Any]] = {}
+    pairs_by_run: dict[str, list[Pair]] = {}
+    summary: dict[str, Any] = {
+        "human_judge": human_judge,
+        "common_pairs": len(common),
+        "common_queries": len({human[k]["query_key"] for k in common}),
+        "judges": {},
+    }
+    for r, cfg in configs.items():
+        pairs = [_pair(human[k], k, model[r][k]) for k in common]
+        pairs_by_run[r] = pairs
         result = calibrate(pairs)
         run_summary = await summarise_run(engine, r, cfg["judge"])
+        costs[r] = run_summary
         result["cost_and_latency"] = {
-            "cost_per_judgment_usd": run_summary["cost_per_judgment_usd"],
+            "cost_per_valid_judgment_usd": run_summary["cost_per_judgment_usd"],
             "spend": run_summary["spend"],
             "latency_ms": run_summary["latency_ms"],
             "tokens": run_summary["tokens"],
@@ -270,8 +268,122 @@ async def run_calibration(
             "gates": result["gates"],
             "confusion": result["confusion_human_rows_model_cols"],
             "per_category": result["per_category"],
-            "severe_disagreements": len(result["severe_disagreements"]),
+            "agreement_by_model_uncertainty": result["agreement_by_model_uncertainty"],
+            "severe_disagreements": result["severe_disagreements"],
             "cost_and_latency": result["cost_and_latency"],
         }
+    if len(configs) == 2:
+        a, b = sorted(configs, key=lambda r: costs[r]["cost_per_judgment_usd"] or 0.0)
+        summary["paired_difference"] = paired_difference(pairs_by_run[b], pairs_by_run[a])
+        summary["paired_difference"]["minus"] = f"{b} - {a}"
+        summary["escalation"] = escalation_analysis(
+            human={k: int(human[k]["first_grade"]) for k in common},
+            meta={k: human[k] for k in common},
+            primary=model[a],
+            secondary=model[b],
+            cost_primary=costs[a]["cost_per_judgment_usd"] or 0.0,
+            cost_secondary=costs[b]["cost_per_judgment_usd"] or 0.0,
+            names=(a, b),
+        )
+        await rec.record([("escalation", "escalation", summary["escalation"])])
     await rec.finish(summary)
     return summary
+
+
+def _pair(h: Any, key: tuple[int, int], m: dict[str, Any]) -> Pair:
+    category = next((t for t in h["tags"] if not t.startswith("split:")), "unknown")
+    return Pair(
+        h["query_key"], key[1], category, int(h["first_grade"]), int(m["grade"]), m["uncertainty"]
+    )
+
+
+def paired_difference(
+    b: Sequence[Pair], a: Sequence[Pair], *, iterations: int = 2000, seed: int = 43
+) -> dict[str, Any]:
+    """b - a on identical pairs, with a query-clustered bootstrap of the difference."""
+    names = ("exact", "within_one", "qwk", "binary_f1", "mae")
+    key = {(p.query, p.repository_id): p for p in a}
+    groups: dict[str, list[tuple[Pair, Pair]]] = defaultdict(list)
+    for p in b:
+        groups[p.query].append((p, key[(p.query, p.repository_id)]))
+    gl = list(groups.values())
+
+    def diff(rows: list[tuple[Pair, Pair]]) -> dict[str, float | None]:
+        mb = point_metrics([x for x, _ in rows])
+        ma = point_metrics([y for _, y in rows])
+        return {
+            n: (mb[n] - ma[n]) if mb[n] is not None and ma[n] is not None else None  # type: ignore[operator]
+            for n in names
+        }
+
+    point = diff([r for g in gl for r in g])
+    rng = random.Random(seed)
+    samples: dict[str, list[float]] = defaultdict(list)
+    for _ in range(iterations if gl else 0):
+        d = diff([r for _ in gl for r in rng.choice(gl)])
+        for n, v in d.items():
+            if v is not None:
+                samples[n].append(v)
+    ci = {
+        n: (sorted(v)[int(0.025 * (len(v) - 1))], sorted(v)[int(0.975 * (len(v) - 1))])
+        for n, v in samples.items()
+    }
+    return {"point": point, "ci95": ci}
+
+
+def _uncertain(m: dict[str, Any]) -> bool:
+    return bool(m["uncertainty"] != "low")
+
+
+def _borderline(m: dict[str, Any]) -> bool:
+    return int(m["grade"]) in (1, 2)
+
+
+def _either(m: dict[str, Any]) -> bool:
+    return _uncertain(m) or _borderline(m)
+
+
+TRIGGERS: Final[dict[str, Callable[[dict[str, Any]], bool]]] = {
+    "uncertain": _uncertain,
+    "borderline": _borderline,
+    "uncertain_or_borderline": _either,
+}
+
+
+def escalation_analysis(
+    *,
+    human: dict[tuple[int, int], int],
+    meta: dict[tuple[int, int], Any],
+    primary: dict[tuple[int, int], dict[str, Any]],
+    secondary: dict[tuple[int, int], dict[str, Any]],
+    cost_primary: float,
+    cost_secondary: float,
+    names: tuple[str, str],
+) -> dict[str, Any]:
+    """Offline simulation (nothing is implemented or selected): judge every pair with the
+    primary; re-judge with the secondary when a trigger on the PRIMARY's output fires;
+    use the secondary's grade for escalated pairs. Escalation rates are also measured on
+    every pair the primary judged (no human label needed for that)."""
+    keys = sorted(human)
+    out: dict[str, Any] = {"primary": names[0], "secondary": names[1], "strategies": {}}
+    for label, source in (("primary_only", primary), ("secondary_only", secondary)):
+        pairs = [_pair(meta[k], k, source[k]) for k in keys]
+        out["strategies"][label] = {
+            "metrics": point_metrics(pairs),
+            "ci95": cluster_bootstrap(pairs),
+            "cost_per_pair_usd": cost_primary if label == "primary_only" else cost_secondary,
+        }
+    shared = set(primary) & set(secondary)
+    for name, trig in TRIGGERS.items():
+        pairs = [_pair(meta[k], k, secondary[k] if trig(primary[k]) else primary[k]) for k in keys]
+        rate_all = sum(1 for k in shared if trig(primary[k])) / len(shared) if shared else None
+        out["strategies"][f"escalate_{name}"] = {
+            "metrics": point_metrics(pairs),
+            "ci95": cluster_bootstrap(pairs),
+            "escalation_rate_on_human_pairs": sum(1 for k in keys if trig(primary[k])) / len(keys)
+            if keys
+            else None,
+            "escalation_rate_on_all_judged_pairs": rate_all,
+            "cost_per_pair_usd": cost_primary + (rate_all or 0.0) * cost_secondary,
+        }
+    return out

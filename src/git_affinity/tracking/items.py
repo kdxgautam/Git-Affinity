@@ -391,6 +391,30 @@ def _judge_run_metrics(item: ExportItem, config: dict[str, Any], summary: dict[s
 
 
 def _calibration_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    for k in ("common_pairs", "common_queries"):
+        if (x := _num(summary.get(k))) is not None:
+            item.metrics[metric_key("calibration", k)] = x
+    diff = summary.get("paired_difference") or {}
+    if diff:
+        item.params["paired_difference"] = _param(diff.get("minus"))
+        for k, v in (diff.get("point") or {}).items():
+            if (x := _num(v)) is not None:
+                item.metrics[metric_key("calibration", "paired_difference", k)] = x
+        for k, ci in (diff.get("ci95") or {}).items():
+            item.metrics[metric_key("calibration", "paired_difference", k, "ci_lo")] = float(ci[0])
+            item.metrics[metric_key("calibration", "paired_difference", k, "ci_hi")] = float(ci[1])
+    for strat, v in ((summary.get("escalation") or {}).get("strategies") or {}).items():
+        base_e = ("calibration", "escalation_sim", strat)
+        for k, val in (v.get("metrics") or {}).items():
+            if (x := _num(val)) is not None:
+                item.metrics[metric_key(*base_e, k)] = x
+        for k in (
+            "cost_per_pair_usd",
+            "escalation_rate_on_all_judged_pairs",
+            "escalation_rate_on_human_pairs",
+        ):
+            if (x := _num(v.get(k))) is not None:
+                item.metrics[metric_key(*base_e, k)] = x
     p, m, t = item.params, item.metrics, item.tags
     for k in (
         "human_judge",
@@ -426,13 +450,17 @@ def _calibration_metrics(item: ExportItem, config: dict[str, Any], summary: dict
             for k in ("n", "exact", "within_one", "qwk", "mae"):
                 if (x := _num(v.get(k))) is not None:
                     m[metric_key(*base, "category", cat, k)] = x
-        if (x := _num(res.get("severe_disagreements"))) is not None:
+        sev = res.get("severe_disagreements")
+        if isinstance(sev, list):
+            sev = len(sev)
+        if (x := _num(sev)) is not None:
             m[metric_key(*base, "severe_disagreements")] = x
         if (x := _num(res.get("n_pairs"))) is not None:
             m[metric_key(*base, "n_pairs")] = x
         cl = res.get("cost_and_latency") or {}
-        if (x := _num(cl.get("cost_per_judgment_usd"))) is not None:
-            m[metric_key(*base, "cost_per_judgment_usd")] = x
+        cpj = cl.get("cost_per_valid_judgment_usd", cl.get("cost_per_judgment_usd"))
+        if (x := _num(cpj)) is not None:
+            m[metric_key(*base, "cost_per_valid_judgment_usd")] = x
         for k, v in (cl.get("latency_ms") or {}).items():
             if (x := _num(v)) is not None:
                 m[metric_key(*base, "latency_ms", k)] = x
