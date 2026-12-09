@@ -98,7 +98,7 @@ class OpenAIJudge:
         self._client = client or AsyncOpenAI(api_key=api_key)
 
     async def judge(self, system: str, user: str) -> JudgeResponse:
-        from git_affinity.embeddings.openai import map_openai_error  # type: ignore[import-untyped]
+        from git_affinity.embeddings.openai_provider import map_openai_error  # type: ignore[import-untyped]
 
         start = time.perf_counter()
         try:
