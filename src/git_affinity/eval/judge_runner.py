@@ -52,6 +52,7 @@ from git_affinity.search.benchmark import Recorder, environment
 log = logging.getLogger(__name__)
 CANCEL_KEY = "control|cancel"
 ESTIMATE_MARGIN = 1.3
+FAIL_FAST_PAIRS = 3
 
 
 class RunBusyError(GitAffinityError):
@@ -270,6 +271,13 @@ class JudgeRunner:
             except PairFailedError as exc:
                 self.counters.failed += 1
                 self.counters.failures.append({"pair": pair, "error": str(exc)[:200]})
+                if self.counters.judged == 0 and self.counters.failed >= FAIL_FAST_PAIRS:
+                    # Nothing has worked yet: a setup problem, not a bad pair.
+                    self.counters.stop_reason = (
+                        f"stopped: the first {self.counters.failed} pairs all failed"
+                    )
+                    stop.set()
+                    return
 
     async def _reserve(self, estimate: float) -> int:
         task = asyncio.ensure_future(

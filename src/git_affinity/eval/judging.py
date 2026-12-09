@@ -157,6 +157,19 @@ def build_prompt(rubric: Rubric, q: RelevanceQuery, evidence: dict[str, Any]) ->
 def judge_config(
     model: str, *, temperature: float = 0.0, thinking_budget: int = 0
 ) -> dict[str, Any]:
+    if model.startswith("gpt-"):
+        # OpenAI: only the default temperature is accepted; a separate strict schema.
+        # (Gemini configs are unchanged so their cache keys stay valid.)
+        from git_affinity.eval.judge_provider import OPENAI_RESPONSE_FORMAT
+
+        return {
+            "provider": "openai",
+            "model": model,
+            "temperature": 1.0,
+            "response_schema_sha256": hashlib.sha256(
+                json.dumps(OPENAI_RESPONSE_FORMAT, sort_keys=True).encode()
+            ).hexdigest(),
+        }
     return {
         "model": model,
         "temperature": temperature,
@@ -227,12 +240,11 @@ PRICE_SOURCE_GEMINI: Final = (
     "<=200K prompt), read 2026-12-08"
 )
 PRICE_SOURCE_OPENAI: Final = (
-    "OpenAI API pricing page, checked 2026-12-09; exact pricing for GPT-5.6/6.x models "
-    "not published, estimated from observed token counts"
+    "https://developers.openai.com/api/docs/pricing (Standard, short context <=272K), "
+    "read 2026-12-09; reasoning tokens are billed as output"
 )
 # Thinking levels per Google's model pages: 3.1 Flash-Lite accepts MINIMAL..HIGH;
 # 3.8 Flash accepts LOW, MEDIUM (default), HIGH (MINIMAL is rejected).
-# OpenAI models don't have explicit thinking_level in the standard API (not o1/o3 reasoning).
 JUDGE_MODELS: Final = {
     "gemini-3.1-flash-lite": JudgeModel(
         "gemini-3.1-flash-lite", "MINIMAL", 0.25, 1.50, PRICE_SOURCE_GEMINI, 400
@@ -246,8 +258,12 @@ JUDGE_MODELS: Final = {
         1500,
         date(2026, 12, 31),
     ),
-    "gpt-5.6-luna": JudgeModel("gpt-5.6-luna", "standard", 1.50, 6.00, PRICE_SOURCE_OPENAI, 400),
-    "gpt-6-astra": JudgeModel("gpt-6-astra", "standard", 2.50, 10.00, PRICE_SOURCE_OPENAI, 400),
+    # Used only by the failed run m41-judge-pilot-gpt56luna (no judgments); "standard"
+    # keeps its recorded judge id. Not a reference judge.
+    "gpt-5.6-luna": JudgeModel("gpt-5.6-luna", "standard", 0.20, 1.20, PRICE_SOURCE_OPENAI, 600),
+    # OpenAI reference judge. GPT-6 Luna accepts reasoning_effort none|low|medium|high
+    # (minimal is rejected) and only the default temperature (1).
+    "gpt-6-luna": JudgeModel("gpt-6-luna", "MEDIUM", 0.10, 0.50, PRICE_SOURCE_OPENAI, 1500),
 }
 
 

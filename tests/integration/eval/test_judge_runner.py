@@ -261,3 +261,14 @@ async def test_permanent_provider_error_stops_the_whole_run(
     summary = await runner(pg_engine, setup, client, concurrency=1).run(log_fn=lambda *_: None)
     assert len(client.calls) == 1 and "permanent" in summary["counters"]["stop_reason"]
     assert await ledger(pg_engine) == {"released": 1}
+
+
+async def test_run_stops_when_the_first_pairs_all_fail(
+    pg_engine: AsyncEngine, setup: dict[str, Any]
+) -> None:
+    from git_affinity.errors import EmbeddingTransientError
+
+    client = Scripted([EmbeddingTransientError("connection error")] * 40)
+    summary = await runner(pg_engine, setup, client, concurrency=1).run(log_fn=lambda *_: None)
+    assert summary["counters"]["failed"] == 3
+    assert "first 3 pairs all failed" in summary["counters"]["stop_reason"]
