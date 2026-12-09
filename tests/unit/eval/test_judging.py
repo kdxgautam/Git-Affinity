@@ -186,3 +186,11 @@ def test_human_subset_is_blinded_balanced_and_reproducible() -> None:
     import inspect
 
     assert set(inspect.signature(J.human_subset).parameters) == {"ds", "pools", "per_query", "salt"}
+
+
+def test_long_interpretation_is_accepted() -> None:
+    # Seen in the Flash-Lite pilot: a ~400-character interpretation was valid output.
+    raw = '{"grade": 2, "rationale": "fits", "uncertainty": "low", "interpretation": "%s"}' % (
+        "x" * 450
+    )
+    assert J.parse_judgment(raw).interpretation == "x" * 450

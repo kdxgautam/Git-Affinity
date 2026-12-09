@@ -39,7 +39,7 @@ class Judgment(BaseModel):
     grade: int = Field(ge=0, le=3)
     rationale: str = Field(min_length=3, max_length=600)
     uncertainty: Literal["low", "medium", "high"]
-    interpretation: str | None = Field(default=None, max_length=200)
+    interpretation: str | None = Field(default=None, max_length=600)
 
 
 RESPONSE_SCHEMA: Final = {
