@@ -587,6 +587,7 @@ def relevance_review(
     reviewer: Annotated[str, typer.Option(help="Your name; labels are stored as human:<name>")],
     pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
     port: Annotated[int, typer.Option(min=1024, max=65535)] = 8501,
+    tasks: Annotated[str, typer.Option(help="pilot70 (first batch) | pilot (all 140)")] = "pilot70",
 ) -> None:
     """Open the local review app (binds to 127.0.0.1 only; never deployed)."""
     import subprocess
@@ -615,6 +616,8 @@ def relevance_review(
         reviewer,
         "--pool-run",
         pool_run,
+        "--tasks",
+        tasks,
     ]
     typer.echo(f"review app: http://127.0.0.1:{port}  (Ctrl-C to stop; progress is saved)")
     raise typer.Exit(subprocess.call(cmd))  # noqa: S603 - fixed argv, no shell

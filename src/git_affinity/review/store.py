@@ -42,12 +42,15 @@ def build_tasks(
     pools: dict[str, Any],
     evidence: dict[int, Any],
     query_ids: dict[str, int],
-    task_set: str = "pilot",
+    task_set: str = "pilot70",
 ) -> list[Task]:
-    if task_set != "pilot":
-        raise ValueError("only the pilot task set is reviewable in stage 2")
+    if task_set == "pilot":
+        pairs = J.presentation_order(J.select_pilot(ds, pools))
+    elif task_set == "pilot70":
+        pairs = J.human_subset(ds, pools)
+    else:
+        raise ValueError("task set must be 'pilot70' or 'pilot'")
     queries = ds.by_id()
-    pairs = J.presentation_order(J.select_pilot(ds, pools))
     tasks = []
     for i, (qid, rid) in enumerate(pairs, start=1):
         q = queries[qid]

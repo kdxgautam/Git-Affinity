@@ -163,3 +163,26 @@ def test_pilot_query_selection_is_pinned() -> None:
         "ty09",
         "ty10",
     ]
+
+
+def test_human_subset_is_blinded_balanced_and_reproducible() -> None:
+    pools = {q.id: _pool(q.id) for q in DS.queries}
+    sub = J.human_subset(DS, pools)
+    assert len(sub) == 70 and sub == J.human_subset(DS, pools)
+    per_query: dict[str, int] = {}
+    for q, _ in sub:
+        per_query[q] = per_query.get(q, 0) + 1
+    assert set(per_query.values()) == {5} and len(per_query) == 14
+    cats = [DS.by_id()[q].category for q, _ in sub]
+    assert {c: cats.count(c) for c in set(cats)} == dict.fromkeys(set(cats), 10)
+    pilot = J.presentation_order(J.select_pilot(DS, pools))
+    assert [p for p in pilot if p in set(sub)] == sub  # same order as the pilot
+    # Known-item targets named by the dataset are always kept.
+    for q, _ in sub:
+        for k in DS.by_id()[q].known_items:
+            if (q, k.repository_id) in set(pilot):
+                assert (q, k.repository_id) in set(sub)
+    # The signature takes no model output at all.
+    import inspect
+
+    assert set(inspect.signature(J.human_subset).parameters) == {"ds", "pools", "per_query", "salt"}

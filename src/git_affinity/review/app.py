@@ -218,7 +218,7 @@ class PostgresReviewStore:
         return dict(self.loop.run(load_models(self.engine, pairs)))
 
 
-def _bootstrap(pool_run: str) -> tuple[PostgresReviewStore, list[Task]]:
+def _bootstrap(pool_run: str, task_set: str) -> tuple[PostgresReviewStore, list[Task]]:
     from pathlib import Path
 
     from git_affinity.cli.relevance import _load_pool
@@ -238,7 +238,7 @@ def _bootstrap(pool_run: str) -> tuple[PostgresReviewStore, list[Task]]:
 
         pools, evidence = await _load_pool(engine, pool_run, [q.id for q in pilot_queries(ds)])
         ids = await ensure_query_set(engine, ds)
-        return build_tasks(ds, pools, evidence, ids)
+        return build_tasks(ds, pools, evidence, ids, task_set)
 
     return PostgresReviewStore(engine, loop), loop.run(load())
 
@@ -249,12 +249,13 @@ def main() -> None:  # pragma: no cover - exercised through `streamlit run`
     args = dict(zip(sys.argv[1::2], sys.argv[2::2], strict=False))
     reviewer = args.get("--reviewer", "")
     pool_run = args.get("--pool-run", "m41-pool-v1")
+    task_set = args.get("--tasks", "pilot70")
 
     @st.cache_resource
-    def boot(run: str) -> tuple[PostgresReviewStore, list[Task]]:
-        return _bootstrap(run)
+    def boot(run: str, tasks_: str) -> tuple[PostgresReviewStore, list[Task]]:
+        return _bootstrap(run, tasks_)
 
-    store, tasks = boot(pool_run)
+    store, tasks = boot(pool_run, task_set)
     render(st, store, tasks, reviewer)
 
 

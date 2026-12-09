@@ -62,6 +62,11 @@ class PairFailedError(GitAffinityError):
     pass
 
 
+class RunStoppedError(PairFailedError):
+    """A permanent provider rejection (bad model name, unsupported setting, auth):
+    every other pair would fail the same way, so the whole run stops."""
+
+
 @dataclass
 class JudgePlan:
     run_name: str
@@ -256,6 +261,12 @@ class JudgeRunner:
                 self.counters.stop_reason = str(exc)
                 stop.set()
                 return
+            except RunStoppedError as exc:
+                self.counters.failed += 1
+                self.counters.stop_reason = f"stopped: {exc}"
+                self.counters.failures.append({"pair": pair, "error": str(exc)[:200]})
+                stop.set()
+                return
             except PairFailedError as exc:
                 self.counters.failed += 1
                 self.counters.failures.append({"pair": pair, "error": str(exc)[:200]})
@@ -338,6 +349,10 @@ class JudgeRunner:
                     },
                 )
                 ambiguous += int(exc.billable_unknown)
+                if not exc.retryable and not exc.billable_unknown:
+                    raise RunStoppedError(
+                        f"permanent provider error {type(exc).__name__}: {exc}"[:300]
+                    ) from None
                 if (
                     not exc.retryable
                     or attempts > self.plan.max_retries

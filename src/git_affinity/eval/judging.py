@@ -294,6 +294,40 @@ def select_pilot(
     return pairs
 
 
+HUMAN_SUBSET_SALT: Final = "m41-human70-v1"
+
+
+def human_subset(
+    ds: RelevanceDataset,
+    pools: dict[str, dict[str, Any]],
+    *,
+    per_query: int = 5,
+    salt: str = HUMAN_SUBSET_SALT,
+) -> list[tuple[str, int]]:
+    """The first human-review batch: `per_query` of each pilot query's 10 pairs (14
+    queries x 5 = 70; 2 queries x 5 = 10 per category), in pilot presentation order.
+
+    Blinded by construction: the choice depends only on the dataset, the frozen pilot
+    and a salted hash of (query, repository). It never reads model judgments, model
+    uncertainty or retrieval scores. Known-item targets named in the dataset are always
+    included, so the known-item categories contain their only expected grade-3 pair;
+    the other pairs are the lowest salted hashes."""
+    pilot = presentation_order(select_pilot(ds, pools))
+    queries = ds.by_id()
+    by_query: dict[str, list[int]] = {}
+    for qid, rid in pilot:
+        by_query.setdefault(qid, []).append(rid)
+    chosen: set[tuple[str, int]] = set()
+    for qid, rids in by_query.items():
+        targets = [k.repository_id for k in queries[qid].known_items if k.repository_id in rids]
+        rest = sorted(
+            (r for r in rids if r not in targets),
+            key=lambda r: hashlib.sha256(f"{salt}|{qid}|{r}".encode()).hexdigest(),
+        )
+        chosen.update((qid, r) for r in (targets + rest)[:per_query])
+    return [p for p in pilot if p in chosen]
+
+
 # --- workload / cost ----------------------------------------------------------------------
 
 

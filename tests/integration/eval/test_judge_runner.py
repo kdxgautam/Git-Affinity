@@ -250,3 +250,14 @@ async def test_refuses_without_budget_or_with_an_expired_price(
     with pytest.raises(ConfigurationError, match="expired"):
         await r.run(today=date(2027, 1, 1), log_fn=lambda *_: None)
     assert await ledger(pg_engine) == {}
+
+
+async def test_permanent_provider_error_stops_the_whole_run(
+    pg_engine: AsyncEngine, setup: dict[str, Any]
+) -> None:
+    from git_affinity.errors import EmbeddingPermanentError
+
+    client = Scripted([EmbeddingPermanentError("400 thinking level not supported")] * 8)
+    summary = await runner(pg_engine, setup, client, concurrency=1).run(log_fn=lambda *_: None)
+    assert len(client.calls) == 1 and "permanent" in summary["counters"]["stop_reason"]
+    assert await ledger(pg_engine) == {"released": 1}

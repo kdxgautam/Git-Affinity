@@ -1,0 +1,422 @@
+[
+ {
+  "n": 1,
+  "query_id": "co08",
+  "repository_id": 1270727180,
+  "full_name": "ToolGits/ToolCL"
+ },
+ {
+  "n": 2,
+  "query_id": "me03",
+  "repository_id": 263721211,
+  "full_name": "altostra/type-validations"
+ },
+ {
+  "n": 3,
+  "query_id": "te17",
+  "repository_id": 138308561,
+  "full_name": "adobe/aio-cli"
+ },
+ {
+  "n": 4,
+  "query_id": "me03",
+  "repository_id": 144780846,
+  "full_name": "StacLabs/stac-validator"
+ },
+ {
+  "n": 5,
+  "query_id": "me08",
+  "repository_id": 301972332,
+  "full_name": "journy-io/http"
+ },
+ {
+  "n": 6,
+  "query_id": "te07",
+  "repository_id": 271565383,
+  "full_name": "quisl-framework/QuISL-framework-java"
+ },
+ {
+  "n": 7,
+  "query_id": "co13",
+  "repository_id": 1452116763,
+  "full_name": "axisvela/praxo-core-java"
+ },
+ {
+  "n": 8,
+  "query_id": "am04",
+  "repository_id": 434434416,
+  "full_name": "black-software-Com/Black-Server"
+ },
+ {
+  "n": 9,
+  "query_id": "ki10",
+  "repository_id": 376897832,
+  "full_name": "stdlib-js/math-iter-ops-multiply"
+ },
+ {
+  "n": 10,
+  "query_id": "me08",
+  "repository_id": 1296523265,
+  "full_name": "kaycxx/cli"
+ },
+ {
+  "n": 11,
+  "query_id": "ty10",
+  "repository_id": 1374693924,
+  "full_name": "rustasea/livewire-starter-kit"
+ },
+ {
+  "n": 12,
+  "query_id": "am04",
+  "repository_id": 730728120,
+  "full_name": "Lightning-AI/LitServe"
+ },
+ {
+  "n": 13,
+  "query_id": "te17",
+  "repository_id": 212152900,
+  "full_name": "wasm3/wasm3"
+ },
+ {
+  "n": 14,
+  "query_id": "ty09",
+  "repository_id": 1402535162,
+  "full_name": "fusor-rs/sql-bomb"
+ },
+ {
+  "n": 15,
+  "query_id": "ty09",
+  "repository_id": 1194180957,
+  "full_name": "askable-ui/askable"
+ },
+ {
+  "n": 16,
+  "query_id": "ty10",
+  "repository_id": 1159938129,
+  "full_name": "ZSeven-W/openpencil"
+ },
+ {
+  "n": 17,
+  "query_id": "nl19",
+  "repository_id": 1386585494,
+  "full_name": "nimeshbuilds/cloudseed"
+ },
+ {
+  "n": 18,
+  "query_id": "nl09",
+  "repository_id": 437073864,
+  "full_name": "scribe-org/Scribe-Data"
+ },
+ {
+  "n": 19,
+  "query_id": "ki10",
+  "repository_id": 54614238,
+  "full_name": "stdlib-js/stdlib"
+ },
+ {
+  "n": 20,
+  "query_id": "am04",
+  "repository_id": 858071192,
+  "full_name": "drumee/server-team"
+ },
+ {
+  "n": 21,
+  "query_id": "nl09",
+  "repository_id": 1387732994,
+  "full_name": "cleanroom-ai/screenshot-redactor"
+ },
+ {
+  "n": 22,
+  "query_id": "te17",
+  "repository_id": 1288001931,
+  "full_name": "pocket-nexus/pocketjs"
+ },
+ {
+  "n": 23,
+  "query_id": "te07",
+  "repository_id": 508632074,
+  "full_name": "casdoor/casdoor-rust-example"
+ },
+ {
+  "n": 24,
+  "query_id": "te17",
+  "repository_id": 1319497738,
+  "full_name": "quantarahq/quantara-toolkit"
+ },
+ {
+  "n": 25,
+  "query_id": "me08",
+  "repository_id": 500338009,
+  "full_name": "alibaba/PhotonLibOS"
+ },
+ {
+  "n": 26,
+  "query_id": "ty09",
+  "repository_id": 552248218,
+  "full_name": "maryoku-ui/maryoku-ui"
+ },
+ {
+  "n": 27,
+  "query_id": "co13",
+  "repository_id": 262286167,
+  "full_name": "masesgroup/JCOReflector"
+ },
+ {
+  "n": 28,
+  "query_id": "te07",
+  "repository_id": 285281777,
+  "full_name": "jmix-framework/jmix"
+ },
+ {
+  "n": 29,
+  "query_id": "me03",
+  "repository_id": 1417895249,
+  "full_name": "dooservice/kernel"
+ },
+ {
+  "n": 30,
+  "query_id": "ty10",
+  "repository_id": 531720965,
+  "full_name": "oxydb/rustbase-web"
+ },
+ {
+  "n": 31,
+  "query_id": "me08",
+  "repository_id": 1301007636,
+  "full_name": "CLIuno/CLIuno-Drogon-template"
+ },
+ {
+  "n": 32,
+  "query_id": "ki05",
+  "repository_id": 1449663218,
+  "full_name": "MogRex-Limited/wardn"
+ },
+ {
+  "n": 33,
+  "query_id": "ki05",
+  "repository_id": 1161778523,
+  "full_name": "FlowToolsOrg/flowtools"
+ },
+ {
+  "n": 34,
+  "query_id": "ty09",
+  "repository_id": 1048505074,
+  "full_name": "profullstack/ferroframe"
+ },
+ {
+  "n": 35,
+  "query_id": "co08",
+  "repository_id": 1161778523,
+  "full_name": "FlowToolsOrg/flowtools"
+ },
+ {
+  "n": 36,
+  "query_id": "co08",
+  "repository_id": 1458784359,
+  "full_name": "tokeira/dagger-rust-toolchain"
+ },
+ {
+  "n": 37,
+  "query_id": "ki10",
+  "repository_id": 184859245,
+  "full_name": "xibang/node-common"
+ },
+ {
+  "n": 38,
+  "query_id": "nl19",
+  "repository_id": 1083330204,
+  "full_name": "ai-infra-curriculum/ai-infra-engineer-learning"
+ },
+ {
+  "n": 39,
+  "query_id": "nl09",
+  "repository_id": 1480708107,
+  "full_name": "kellan-agents/websnap"
+ },
+ {
+  "n": 40,
+  "query_id": "am01",
+  "repository_id": 1483557500,
+  "full_name": "go-acp/acp"
+ },
+ {
+  "n": 41,
+  "query_id": "nl19",
+  "repository_id": 1312537621,
+  "full_name": "groundhold/groundhold"
+ },
+ {
+  "n": 42,
+  "query_id": "te17",
+  "repository_id": 1093613364,
+  "full_name": "kubewarden/runtime-enforcer"
+ },
+ {
+  "n": 43,
+  "query_id": "am01",
+  "repository_id": 1338093340,
+  "full_name": "nurf-ai/ai"
+ },
+ {
+  "n": 44,
+  "query_id": "co13",
+  "repository_id": 297589894,
+  "full_name": "lisa-analyzer/lisa"
+ },
+ {
+  "n": 45,
+  "query_id": "ki05",
+  "repository_id": 1476232312,
+  "full_name": "MaxoPerf/load-testing-plugins"
+ },
+ {
+  "n": 46,
+  "query_id": "me03",
+  "repository_id": 167359218,
+  "full_name": "WinterFramework/winter"
+ },
+ {
+  "n": 47,
+  "query_id": "nl19",
+  "repository_id": 401050426,
+  "full_name": "bjerkio/google-cloud-logger-slack"
+ },
+ {
+  "n": 48,
+  "query_id": "ki05",
+  "repository_id": 1163713,
+  "full_name": "jenkinsci/role-strategy-plugin"
+ },
+ {
+  "n": 49,
+  "query_id": "am01",
+  "repository_id": 459626926,
+  "full_name": "mailerlite/mailerlite-go"
+ },
+ {
+  "n": 50,
+  "query_id": "co13",
+  "repository_id": 76383371,
+  "full_name": "castle/castle-java"
+ },
+ {
+  "n": 51,
+  "query_id": "co13",
+  "repository_id": 261084831,
+  "full_name": "suk-ws/System-iCee"
+ },
+ {
+  "n": 52,
+  "query_id": "ki10",
+  "repository_id": 175963382,
+  "full_name": "GleapSDK/JavaScript-SDK"
+ },
+ {
+  "n": 53,
+  "query_id": "co08",
+  "repository_id": 1441596189,
+  "full_name": "animu-sphere/usd-gltf-plugins"
+ },
+ {
+  "n": 54,
+  "query_id": "am01",
+  "repository_id": 1384961839,
+  "full_name": "EZXLabs/ezcapsolver-go"
+ },
+ {
+  "n": 55,
+  "query_id": "co08",
+  "repository_id": 210659697,
+  "full_name": "GACWR/OpenUBA"
+ },
+ {
+  "n": 56,
+  "query_id": "ty09",
+  "repository_id": 1237830878,
+  "full_name": "rlxai/term-pcl"
+ },
+ {
+  "n": 57,
+  "query_id": "am04",
+  "repository_id": 1285570057,
+  "full_name": "turfbuild/turf"
+ },
+ {
+  "n": 58,
+  "query_id": "nl09",
+  "repository_id": 1166669678,
+  "full_name": "cerberauth/jwtop"
+ },
+ {
+  "n": 59,
+  "query_id": "me08",
+  "repository_id": 1199665884,
+  "full_name": "vixcpp/requests"
+ },
+ {
+  "n": 60,
+  "query_id": "ki10",
+  "repository_id": 682429911,
+  "full_name": "RightCapitalHQ/frontend-libraries"
+ },
+ {
+  "n": 61,
+  "query_id": "ty10",
+  "repository_id": 1416276259,
+  "full_name": "rust-off-rails/rustoffrails"
+ },
+ {
+  "n": 62,
+  "query_id": "nl09",
+  "repository_id": 1470146400,
+  "full_name": "sunasty-labs/har-sanitizer"
+ },
+ {
+  "n": 63,
+  "query_id": "te07",
+  "repository_id": 1393936917,
+  "full_name": "wyziedevs/wisp"
+ },
+ {
+  "n": 64,
+  "query_id": "ty10",
+  "repository_id": 1471387926,
+  "full_name": "yawn-rs/yawn"
+ },
+ {
+  "n": 65,
+  "query_id": "am01",
+  "repository_id": 1448973966,
+  "full_name": "IncepTools/go"
+ },
+ {
+  "n": 66,
+  "query_id": "am04",
+  "repository_id": 1214579033,
+  "full_name": "mcp2cli/source-code"
+ },
+ {
+  "n": 67,
+  "query_id": "te07",
+  "repository_id": 168453490,
+  "full_name": "totoval/framework"
+ },
+ {
+  "n": 68,
+  "query_id": "me03",
+  "repository_id": 1371580575,
+  "full_name": "SmartFactory-KL/appysetty"
+ },
+ {
+  "n": 69,
+  "query_id": "nl19",
+  "repository_id": 1083333241,
+  "full_name": "ai-infra-curriculum/ai-infra-senior-engineer-learning"
+ },
+ {
+  "n": 70,
+  "query_id": "ki05",
+  "repository_id": 811860144,
+  "full_name": "akamai/akamai-insights-datasource"
+ }
+]
