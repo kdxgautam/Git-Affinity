@@ -1,0 +1,45 @@
+{
+  "run": "m41-judge-pilot-flash38",
+  "judge": "llm:gemini-3.8-flash:low:judge-prompt-v2",
+  "requests": {
+    "ok": 140
+  },
+  "judgments": 140,
+  "grades": {
+    "1": 25,
+    "0": 77,
+    "3": 19,
+    "2": 19
+  },
+  "uncertainty": {
+    "low": 139,
+    "medium": 1
+  },
+  "evidence_flagged": 1,
+  "spend": {
+    "counted": 0.21236025,
+    "committed": 0.21236025,
+    "unknown": 0.0,
+    "reserved": 0.0
+  },
+  "cost_per_judgment_usd": 0.001517,
+  "tokens": {
+    "input_mean": 1688.2,
+    "output_mean": 66.8,
+    "thinking_mean": 0.0
+  },
+  "latency_ms": {
+    "p50": 7335.4,
+    "p95": 41752.8
+  },
+  "pairs_planned": null,
+  "pairs_count": 140,
+  "cancel_requested": false,
+  "judging_budget_total_usd": 0.0,
+  "judging_spend_all_runs": {
+    "counted": 0.28596825,
+    "committed": 0.28596825,
+    "unknown": 0.0,
+    "reserved": 0.0
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "run": "m41-judge-pilot-flashlite",
+  "judge": "llm:gemini-3.1-flash-lite:minimal:judge-prompt-v2",
+  "requests": {
+    "ok": 140,
+    "invalid_output": 2
+  },
+  "judgments": 140,
+  "grades": {
+    "2": 17,
+    "0": 65,
+    "1": 32,
+    "3": 26
+  },
+  "uncertainty": {
+    "low": 137,
+    "medium": 3
+  },
+  "evidence_flagged": 1,
+  "spend": {
+    "counted": 0.073608,
+    "committed": 0.073608,
+    "unknown": 0.0,
+    "reserved": 0.0
+  },
+  "cost_per_judgment_usd": 0.000526,
+  "tokens": {
+    "input_mean": 1688.2,
+    "output_mean": 62.6,
+    "thinking_mean": 0.0
+  },
+  "latency_ms": {
+    "p50": 1144.2,
+    "p95": 10796.0
+  },
+  "pairs_planned": null,
+  "pairs_count": 140,
+  "cancel_requested": false,
+  "judging_budget_total_usd": 0.0,
+  "judging_spend_all_runs": {
+    "counted": 0.073608,
+    "committed": 0.073608,
+    "unknown": 0.0,
+    "reserved": 0.0
+  }
+}
