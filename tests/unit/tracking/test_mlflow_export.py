@@ -181,3 +181,60 @@ def test_export_is_idempotent_retryable_and_verifiable(
     art = Path(run.info.artifact_uri.removeprefix("file://")) / "summary.json"
     art.write_text("{}")
     assert any("hash mismatch" in p for p in verify(client)["problems"])
+
+
+def test_judge_and_calibration_runs_go_to_relevance_baselines() -> None:
+    judge = I.benchmark_item(
+        {
+            "name": "m41-judge-fl",
+            "config": {
+                "kind": "relevance_judge",
+                "judge": "llm:gemini-3.1-flash-lite:minimal:judge-prompt-v2",
+                "judge_config": {"model": "gemini-3.1-flash-lite", "thinking_level": "MINIMAL"},
+                "dataset_sha256": "d" * 64,
+            },
+            "environment": {},
+            "summary": {
+                "requests": {"ok": 140},
+                "spend": {"committed": 0.08},
+                "latency_ms": {"p50": 900.0},
+                "cost_per_judgment_usd": 0.0006,
+            },
+            "created_at": T0,
+            "completed_at": T0,
+        },
+        [],
+    )
+    assert judge.experiment == "relevance"
+    assert judge.params["judge_model"] == "gemini-3.1-flash-lite"
+    assert judge.metrics["judge/requests/ok"] == 140.0
+    assert judge.tags["ga.relevance_labels"].startswith("provisional")
+    cal = I.benchmark_item(
+        {
+            "name": "m41-cal",
+            "config": {"kind": "relevance_calibration", "human_labels": 140},
+            "environment": {},
+            "summary": {
+                "judges": {
+                    "m41-judge-fl": {
+                        "metrics": {"exact": 0.8, "qwk": 0.7},
+                        "ci95": {"exact": [0.7, 0.9]},
+                        "gates": {"exact": {"met": True, "met_with_confidence": False}},
+                        "confusion": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                        "per_category": {"typo": {"n": 20, "exact": 0.9}},
+                        "severe_disagreements": 3,
+                    }
+                }
+            },
+            "created_at": T0,
+            "completed_at": T0,
+        },
+        [],
+    )
+    m = cal.metrics
+    assert m["calibration/m41-judge-fl/exact"] == 0.8
+    assert m["calibration/m41-judge-fl/exact/ci_lo"] == 0.7
+    assert m["calibration/m41-judge-fl/gate/exact/met_with_confidence"] == 0.0
+    assert m["calibration/m41-judge-fl/confusion/human2_model2"] == 1.0
+    assert m["calibration/m41-judge-fl/category/typo/exact"] == 0.9
+    assert cal.experiment == "relevance"

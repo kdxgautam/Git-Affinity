@@ -331,6 +331,10 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
             (summary.get("known_items") or {}).get("retrieved_by_source") or {}
         ).items():
             m[metric_key("pool", "known_items_retrieved", name_)] = float(v)
+    if kind == "relevance_judge":
+        _judge_run_metrics(item, config, summary)
+    if kind == "relevance_calibration":
+        _calibration_metrics(item, config, summary)
     rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
     item.artifacts = {
         "summary.json": _json(summary),
@@ -340,6 +344,98 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         "plans.json": _json([r for r in rows if r["kind"] in ("plan", "selplan")]),
     }
     return item
+
+
+def _num(v: Any) -> float | None:
+    return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else None
+
+
+def _judge_run_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    jc = config.get("judge_config") or {}
+    for k in (
+        "judge",
+        "prompt_version",
+        "rubric_version",
+        "rubric_sha256",
+        "pool_run",
+        "pairs",
+        "pairs_count",
+        "pairs_sha256",
+        "order_seed",
+        "max_cost_usd",
+        "limits",
+        "prices",
+    ):
+        if k in config:
+            p[k] = _param(config[k])
+    p["judge_model"] = _param(jc.get("model"))
+    p["thinking_level"] = _param(jc.get("thinking_level"))
+    p["temperature"] = _param(jc.get("temperature"))
+    t["ga.relevance_labels"] = "provisional LLM judgments (not human-reviewed)"
+    for k, v in (summary.get("requests") or {}).items():
+        m[metric_key("judge", "requests", k)] = float(v)
+    for k, v in (summary.get("grades") or {}).items():
+        m[metric_key("judge", "grade_count", k)] = float(v)
+    for k, v in (summary.get("uncertainty") or {}).items():
+        m[metric_key("judge", "uncertainty_count", k)] = float(v)
+    for k, v in (summary.get("spend") or {}).items():
+        m[metric_key("judge", "spend_usd", k)] = float(v)
+    for group in ("tokens", "latency_ms"):
+        for k, v in (summary.get(group) or {}).items():
+            if (x := _num(v)) is not None:
+                m[metric_key("judge", group, k)] = x
+    for k in ("judgments", "evidence_flagged", "cost_per_judgment_usd"):
+        if (x := _num(summary.get(k))) is not None:
+            m[metric_key("judge", k)] = x
+
+
+def _calibration_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in (
+        "human_judge",
+        "judge_runs",
+        "judges",
+        "human_labels",
+        "human_labels_sha256",
+        "gates",
+    ):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = (
+        f"human first grades ({config.get('human_labels')} pairs) vs provisional LLM judgments"
+    )
+    for run, res in (summary.get("judges") or {}).items():
+        base = ("calibration", run)
+        for k, v in (res.get("metrics") or {}).items():
+            if (x := _num(v)) is not None:
+                m[metric_key(*base, k)] = x
+        for k, ci in (res.get("ci95") or {}).items():
+            if ci:
+                m[metric_key(*base, k, "ci_lo")] = float(ci[0])
+                m[metric_key(*base, k, "ci_hi")] = float(ci[1])
+        for k, g in (res.get("gates") or {}).items():
+            m[metric_key(*base, "gate", k, "met")] = float(bool(g.get("met")))
+            m[metric_key(*base, "gate", k, "met_with_confidence")] = float(
+                bool(g.get("met_with_confidence"))
+            )
+        for i, row in enumerate(res.get("confusion") or []):
+            for j, v in enumerate(row):
+                m[metric_key(*base, "confusion", f"human{i}_model{j}")] = float(v)
+        for cat, v in (res.get("per_category") or {}).items():
+            for k in ("n", "exact", "within_one", "qwk", "mae"):
+                if (x := _num(v.get(k))) is not None:
+                    m[metric_key(*base, "category", cat, k)] = x
+        if (x := _num(res.get("severe_disagreements"))) is not None:
+            m[metric_key(*base, "severe_disagreements")] = x
+        if (x := _num(res.get("n_pairs"))) is not None:
+            m[metric_key(*base, "n_pairs")] = x
+        cl = res.get("cost_and_latency") or {}
+        if (x := _num(cl.get("cost_per_judgment_usd"))) is not None:
+            m[metric_key(*base, "cost_per_judgment_usd")] = x
+        for k, v in (cl.get("latency_ms") or {}).items():
+            if (x := _num(v)) is not None:
+                m[metric_key(*base, "latency_ms", k)] = x
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------
