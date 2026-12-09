@@ -400,7 +400,9 @@ class EvalQuerySet(Base):
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, server_default=_now())
 
-    __table_args__ = (CheckConstraint("kind IN ('known_item', 'discovery')", name="kind"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('known_item', 'discovery', 'relevance')", name="kind"),
+    )
 
 
 class EvalQuery(Base):
@@ -433,7 +435,8 @@ class EvalJudgment(Base):
         BigInteger, ForeignKey("repositories.github_id", ondelete="CASCADE"), primary_key=True
     )
     judge: Mapped[str] = mapped_column(Text, primary_key=True)
-    grade: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # NULL only for a skipped human review item (0007).
+    grade: Mapped[int | None] = mapped_column(SmallInteger)
     hard_negative: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=sql_text("false")
     )
@@ -442,8 +445,34 @@ class EvalJudgment(Base):
     )
     rationale: Mapped[str | None] = mapped_column(Text)
     labeled_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, server_default=_now())
+    # 0007 (M4.1): judge provenance, uncertainty and human-review state.
+    uncertainty: Mapped[str | None] = mapped_column(Text)
+    interpretation: Mapped[str | None] = mapped_column(Text)
+    skipped: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sql_text("false"))
+    first_grade: Mapped[int | None] = mapped_column(SmallInteger)
+    revised_after_model: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=sql_text("false")
+    )
+    history: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=sql_text("'[]'::jsonb")
+    )
+    judge_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    prompt_version: Mapped[str | None] = mapped_column(Text)
+    rubric_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    evidence_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    cache_key: Mapped[str | None] = mapped_column(CHAR(64))
+    evidence_flags: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=sql_text("'{}'::text[]")
+    )
 
-    __table_args__ = (CheckConstraint("grade BETWEEN 0 AND 3", name="grade"),)
+    __table_args__ = (
+        CheckConstraint("grade BETWEEN 0 AND 3", name="grade"),
+        CheckConstraint("skipped OR grade IS NOT NULL", name="grade_or_skipped"),
+        CheckConstraint(
+            "uncertainty IS NULL OR uncertainty IN ('low', 'medium', 'high')", name="uncertainty"
+        ),
+        Index("ix_eval_judgments_cache_key", "cache_key"),
+    )
 
 
 class EvalRun(Base):

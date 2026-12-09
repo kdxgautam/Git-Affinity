@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.db.engine import create_engine
+from git_affinity.db.judge_models import JUDGE_TABLES
 from git_affinity.db.migrate import upgrade_to_head
 from git_affinity.db.models import ALL_TABLES
 from git_affinity.db.search_models import BENCHMARK_TABLES, SEARCH_TABLES
@@ -33,7 +34,7 @@ from tests.integration.safety import display_url, resolve_test_database_url, uns
 
 # M3 search tables are listed explicitly: `search_refresh_runs` is not reached by the
 # CASCADE from `repositories`.
-_TRUNCATED = ", ".join((*ALL_TABLES, *SEARCH_TABLES, *BENCHMARK_TABLES))
+_TRUNCATED = ", ".join((*ALL_TABLES, *SEARCH_TABLES, *BENCHMARK_TABLES, *JUDGE_TABLES))
 _TRUNCATE_SQL = f"TRUNCATE {_TRUNCATED} RESTART IDENTITY CASCADE"
 
 

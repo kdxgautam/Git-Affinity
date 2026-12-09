@@ -156,6 +156,10 @@ class Settings(BaseSettings):
     embed_openai_price_per_mtok: float = Field(default=0.13, ge=0)
     embed_max_cost_usd_per_run: float = Field(default=1.00, ge=0)
     embed_max_cost_usd_total: float = Field(default=5.00, ge=0)
+    # M4.1 LLM judging: a separate budget (judge_spend_ledger). The total defaults to 0
+    # so that no paid judging happens until a budget is set explicitly.
+    judge_max_cost_usd_total: float = Field(default=0.0, ge=0, le=100)
+    judge_location: str = "global"
     embed_gemini_concurrency: int = Field(default=4, ge=1, le=32)
     embed_openai_concurrency: int = Field(default=4, ge=1, le=32)
     embed_gemini_batch_size: int = Field(default=32, ge=1, le=250)  # API max 250

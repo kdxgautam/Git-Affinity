@@ -155,7 +155,8 @@ async def load_judgments(
     sql = """
     SELECT q.query_key, j.repository_id, j.grade, j.hard_negative, j.judge, j.provisional
     FROM eval_judgments j JOIN eval_queries q ON q.id = j.query_id
-    WHERE q.query_set = :s ORDER BY q.query_key, j.repository_id, j.provisional DESC, j.judge
+    WHERE q.query_set = :s AND NOT j.skipped
+    ORDER BY q.query_key, j.repository_id, j.provisional DESC, j.judge
     """
     async with engine.connect() as conn:
         rows = (await conn.execute(text(sql), {"s": query_set})).all()

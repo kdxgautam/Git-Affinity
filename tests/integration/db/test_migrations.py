@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.db.embedding_models import EMBEDDING_TABLES, TOKEN_COUNT_TABLES
 from git_affinity.db.engine import create_engine
+from git_affinity.db.judge_models import JUDGE_TABLES
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
 from git_affinity.db.models import ALL_TABLES, Base
 from git_affinity.db.search_models import BENCHMARK_TABLES, SEARCH_TABLES
@@ -45,8 +46,9 @@ EXPECTED_TABLES = {
     *M3_TABLES,
     *TOKEN_COUNT_TABLES,
     *BENCHMARK_TABLES,
+    *JUDGE_TABLES,
 }
-HEAD = "0006_search_benchmarks"
+HEAD = "0007_relevance_judging"
 
 
 def _load_initial_migration() -> ModuleType:
