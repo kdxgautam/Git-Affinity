@@ -218,7 +218,9 @@ class PostgresReviewStore:
         return dict(self.loop.run(load_models(self.engine, pairs)))
 
 
-def _bootstrap(pool_run: str, task_set: str) -> tuple[PostgresReviewStore, list[Task]]:
+def _bootstrap(
+    pool_run: str, task_set: str, consensus_run: str
+) -> tuple[PostgresReviewStore, list[Task]]:
     from pathlib import Path
 
     from git_affinity.cli.relevance import _load_pool
@@ -226,7 +228,7 @@ def _bootstrap(pool_run: str, task_set: str) -> tuple[PostgresReviewStore, list[
     from git_affinity.db.engine import create_engine
     from git_affinity.eval.judge_runner import ensure_query_set
     from git_affinity.eval.relevance import load_dataset
-    from git_affinity.review.store import build_tasks
+    from git_affinity.review.store import build_tasks, load_queue
 
     settings = get_settings()
     loop = _Loop()
@@ -238,7 +240,8 @@ def _bootstrap(pool_run: str, task_set: str) -> tuple[PostgresReviewStore, list[
 
         pools, evidence = await _load_pool(engine, pool_run, [q.id for q in pilot_queries(ds)])
         ids = await ensure_query_set(engine, ds)
-        return build_tasks(ds, pools, evidence, ids, task_set)
+        queue = await load_queue(engine, consensus_run) if task_set == "adjudicate" else None
+        return build_tasks(ds, pools, evidence, ids, task_set, queue)
 
     return PostgresReviewStore(engine, loop), loop.run(load())
 
@@ -249,13 +252,14 @@ def main() -> None:  # pragma: no cover - exercised through `streamlit run`
     args = dict(zip(sys.argv[1::2], sys.argv[2::2], strict=False))
     reviewer = args.get("--reviewer", "")
     pool_run = args.get("--pool-run", "m41-pool-v1")
-    task_set = args.get("--tasks", "pilot70")
+    task_set = args.get("--tasks", "adjudicate")
+    consensus_run = args.get("--consensus-run", "m41-consensus-v1")
 
     @st.cache_resource
-    def boot(run: str, tasks_: str) -> tuple[PostgresReviewStore, list[Task]]:
-        return _bootstrap(run, tasks_)
+    def boot(run: str, tasks_: str, cons: str) -> tuple[PostgresReviewStore, list[Task]]:
+        return _bootstrap(run, tasks_, cons)
 
-    store, tasks = boot(pool_run, task_set)
+    store, tasks = boot(pool_run, task_set, consensus_run)
     render(st, store, tasks, reviewer)
 
 

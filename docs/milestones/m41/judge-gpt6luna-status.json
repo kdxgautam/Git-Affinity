@@ -1,0 +1,46 @@
+{
+  "run": "m41-judge-pilot-gpt6luna",
+  "judge": "llm:gpt-6-luna:medium:judge-prompt-v2",
+  "requests": {
+    "ok": 140
+  },
+  "judgments": 140,
+  "grades": {
+    "3": 32,
+    "0": 59,
+    "1": 34,
+    "2": 15
+  },
+  "uncertainty": {
+    "low": 118,
+    "medium": 20,
+    "high": 2
+  },
+  "evidence_flagged": 1,
+  "spend": {
+    "counted": 0.0334726,
+    "committed": 0.0334726,
+    "unknown": 0.0,
+    "reserved": 0.0
+  },
+  "cost_per_judgment_usd": 0.000239,
+  "tokens": {
+    "input_mean": 1535.2,
+    "output_mean": 171.1,
+    "thinking_mean": 95.5
+  },
+  "latency_ms": {
+    "p50": 2025.3,
+    "p95": 3698.7
+  },
+  "pairs_planned": null,
+  "pairs_count": 140,
+  "cancel_requested": false,
+  "judging_budget_total_usd": 0.0,
+  "judging_spend_all_runs": {
+    "counted": 1.32155715,
+    "committed": 0.3221217,
+    "unknown": 0.99943545,
+    "reserved": 0.0
+  }
+}

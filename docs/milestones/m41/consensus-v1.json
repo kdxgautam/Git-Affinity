@@ -1,0 +1,186 @@
+{
+  "rules_version": "consensus-v1",
+  "pairs": 140,
+  "patterns": {
+    "majority_within_one": 38,
+    "unanimous": 88,
+    "no_majority": 10,
+    "majority_spread2plus": 4
+  },
+  "decisions": {
+    "ai_reference": 117,
+    "adjudicate": 23
+  },
+  "adjudication_reasons": {
+    "no_majority": 10,
+    "spread_2_or_more": 4,
+    "high_uncertainty": 2,
+    "dissent_crosses_relevance_threshold": 7,
+    "evidence_flagged": 1
+  },
+  "audit_pairs": 14,
+  "human_queue": 37,
+  "per_category": {
+    "ambiguous": {
+      "ai_reference": 11,
+      "adjudicate": 9
+    },
+    "contribution": {
+      "ai_reference": 15,
+      "adjudicate": 5
+    },
+    "known_item": {
+      "ai_reference": 20
+    },
+    "metadata": {
+      "ai_reference": 16,
+      "adjudicate": 4
+    },
+    "nl_discovery": {
+      "ai_reference": 18,
+      "adjudicate": 2
+    },
+    "tech_discovery": {
+      "ai_reference": 19,
+      "adjudicate": 1
+    },
+    "typo": {
+      "ai_reference": 18,
+      "adjudicate": 2
+    }
+  },
+  "ai_reference_grade_distribution": {
+    "2": 10,
+    "0": 63,
+    "3": 22,
+    "1": 22
+  },
+  "pairwise_agreement": {
+    "llm:gemini-3.1-flash-lite:minimal:judge-prompt-v2 | llm:gemini-3.8-flash:low:judge-prompt-v2": {
+      "n": 140,
+      "metrics": {
+        "exact": 0.7214285714285714,
+        "within_one": 0.9642857142857143,
+        "qwk": 0.8217979315831345,
+        "mae": 0.32857142857142857,
+        "binary_precision": 0.868421052631579,
+        "binary_recall": 0.7674418604651163,
+        "binary_f1": 0.8148148148148148
+      },
+      "ci95": {
+        "exact": [
+          0.5642857142857143,
+          0.8571428571428571
+        ],
+        "within_one": [
+          0.9357142857142857,
+          0.9857142857142858
+        ],
+        "qwk": [
+          0.7055192281311444,
+          0.9111880046136102
+        ],
+        "mae": [
+          0.17142857142857143,
+          0.5
+        ],
+        "binary_precision": [
+          0.7674418604651163,
+          1.0
+        ],
+        "binary_recall": [
+          0.6666666666666666,
+          0.8928571428571429
+        ],
+        "binary_f1": [
+          0.7636363636363637,
+          0.8846153846153846
+        ]
+      }
+    },
+    "llm:gemini-3.1-flash-lite:minimal:judge-prompt-v2 | llm:gpt-6-luna:medium:judge-prompt-v2": {
+      "n": 140,
+      "metrics": {
+        "exact": 0.7571428571428571,
+        "within_one": 0.9571428571428572,
+        "qwk": 0.8397341211225997,
+        "mae": 0.3,
+        "binary_precision": 0.8085106382978723,
+        "binary_recall": 0.8837209302325582,
+        "binary_f1": 0.8444444444444444
+      },
+      "ci95": {
+        "exact": [
+          0.6428571428571429,
+          0.8642857142857143
+        ],
+        "within_one": [
+          0.9214285714285714,
+          0.9857142857142858
+        ],
+        "qwk": [
+          0.7230056830141023,
+          0.9182467710909591
+        ],
+        "mae": [
+          0.17142857142857143,
+          0.4357142857142857
+        ],
+        "binary_precision": [
+          0.6595744680851063,
+          0.9444444444444444
+        ],
+        "binary_recall": [
+          0.8,
+          0.972972972972973
+        ],
+        "binary_f1": [
+          0.7551020408163266,
+          0.9230769230769231
+        ]
+      }
+    },
+    "llm:gemini-3.8-flash:low:judge-prompt-v2 | llm:gpt-6-luna:medium:judge-prompt-v2": {
+      "n": 140,
+      "metrics": {
+        "exact": 0.7071428571428572,
+        "within_one": 0.95,
+        "qwk": 0.836719337848006,
+        "mae": 0.34285714285714286,
+        "binary_precision": 0.7659574468085106,
+        "binary_recall": 0.9473684210526315,
+        "binary_f1": 0.8470588235294116
+      },
+      "ci95": {
+        "exact": [
+          0.55,
+          0.8571428571428571
+        ],
+        "within_one": [
+          0.8714285714285714,
+          1.0
+        ],
+        "qwk": [
+          0.7105816398037841,
+          0.9384885764499121
+        ],
+        "mae": [
+          0.15,
+          0.5714285714285714
+        ],
+        "binary_precision": [
+          0.5970149253731343,
+          0.9411764705882353
+        ],
+        "binary_recall": [
+          0.8666666666666667,
+          1.0
+        ],
+        "binary_f1": [
+          0.7407407407407408,
+          0.9444444444444444
+        ]
+      }
+    }
+  }
+}

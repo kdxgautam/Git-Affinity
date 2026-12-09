@@ -42,14 +42,22 @@ def build_tasks(
     pools: dict[str, Any],
     evidence: dict[int, Any],
     query_ids: dict[str, int],
-    task_set: str = "pilot70",
+    task_set: str = "adjudicate",
+    queue: dict[tuple[str, int], str] | None = None,
 ) -> list[Task]:
+    """Task sets: `adjudicate` (the consensus run's human queue: disagreements and the
+    audit sample, mixed in pilot presentation order so the reason is not revealed),
+    `pilot70` (the earlier balanced batch) and `pilot` (all 140)."""
     if task_set == "pilot":
         pairs = J.presentation_order(J.select_pilot(ds, pools))
     elif task_set == "pilot70":
         pairs = J.human_subset(ds, pools)
+    elif task_set == "adjudicate":
+        if not queue:
+            raise ValueError("no human queue: run `git-affinity relevance consensus` first")
+        pairs = [p for p in J.presentation_order(J.select_pilot(ds, pools)) if p in queue]
     else:
-        raise ValueError("task set must be 'pilot70' or 'pilot'")
+        raise ValueError("task set must be 'adjudicate', 'pilot70' or 'pilot'")
     queries = ds.by_id()
     tasks = []
     for i, (qid, rid) in enumerate(pairs, start=1):
@@ -173,3 +181,13 @@ async def load_models(
     for r in rows:
         out.setdefault((int(r["query_id"]), int(r["repository_id"])), []).append(dict(r))
     return out
+
+
+async def load_queue(engine: AsyncEngine, consensus_run: str) -> dict[tuple[str, int], str]:
+    """The human queue recorded by a consensus run: pair -> "adjudicate" | "audit"."""
+    from git_affinity.search.benchmark import Recorder
+
+    rows = await Recorder(engine, consensus_run).load("consensus_pair")
+    return {
+        (r["query"], int(r["repository_id"])): r["human_queue"] for r in rows if r["human_queue"]
+    }

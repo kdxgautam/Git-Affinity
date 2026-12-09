@@ -595,7 +595,10 @@ def relevance_review(
     reviewer: Annotated[str, typer.Option(help="Your name; labels are stored as human:<name>")],
     pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
     port: Annotated[int, typer.Option(min=1024, max=65535)] = 8501,
-    tasks: Annotated[str, typer.Option(help="pilot70 (first batch) | pilot (all 140)")] = "pilot70",
+    tasks: Annotated[
+        str, typer.Option(help="adjudicate (consensus queue) | pilot70 | pilot (all 140)")
+    ] = "adjudicate",
+    consensus_run: Annotated[str, typer.Option()] = "m41-consensus-v1",
 ) -> None:
     """Open the local review app (binds to 127.0.0.1 only; never deployed)."""
     import subprocess
@@ -626,6 +629,8 @@ def relevance_review(
         pool_run,
         "--tasks",
         tasks,
+        "--consensus-run",
+        consensus_run,
     ]
     typer.echo(f"review app: http://127.0.0.1:{port}  (Ctrl-C to stop; progress is saved)")
     raise typer.Exit(subprocess.call(cmd))  # noqa: S603 - fixed argv, no shell
@@ -646,6 +651,47 @@ def relevance_calibrate(
         async with _engine(_settings()) as engine:
             return await run_calibration(
                 engine, run_name, human_judge=human_judge(human), judge_runs=judge_run
+            )
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+PILOT_JUDGE_RUNS = [
+    "m41-judge-pilot-flashlite",
+    "m41-judge-pilot-flash38",
+    "m41-judge-pilot-gpt6luna",
+]
+
+
+@relevance_app.command("consensus")
+def relevance_consensus(
+    run_name: Annotated[str, typer.Option()] = "m41-consensus-v1",
+    judge_run: Annotated[list[str] | None, typer.Option("--judge-run")] = None,
+    human: Annotated[str | None, typer.Option(help="Reviewer name, once grades exist")] = None,
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Cross-model AI reference labels on the pilot pairs, the human adjudication queue
+    (disagreements + a blinded audit sample) and, with --human, audit accuracy."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval import judging as J
+    from git_affinity.eval.consensus import run_consensus
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+
+    ds = load_dataset(path)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, _ = await _load_pool(engine, pool_run, [q.id for q in J.pilot_queries(ds)])
+            return await run_consensus(
+                engine,
+                run_name,
+                query_set=ds.name,
+                judge_runs=judge_run or PILOT_JUDGE_RUNS,
+                categories={q.id: q.category.value for q in ds.queries},
+                pairs=J.select_pilot(ds, pools),
+                human_judge=human_judge(human) if human else None,
             )
 
     typer.echo(json.dumps(_run(go), indent=2, default=str))

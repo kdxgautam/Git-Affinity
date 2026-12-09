@@ -335,6 +335,8 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _judge_run_metrics(item, config, summary)
     if kind == "relevance_calibration":
         _calibration_metrics(item, config, summary)
+    if kind == "relevance_consensus":
+        _consensus_metrics(item, config, summary)
     rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
     item.artifacts = {
         "summary.json": _json(summary),
@@ -464,6 +466,56 @@ def _calibration_metrics(item: ExportItem, config: dict[str, Any], summary: dict
         for k, v in (cl.get("latency_ms") or {}).items():
             if (x := _num(v)) is not None:
                 m[metric_key(*base, "latency_ms", k)] = x
+
+
+def _consensus_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in (
+        "rules_version",
+        "audit_salt",
+        "judge_runs",
+        "judges",
+        "pairs",
+        "votes_sha256",
+        "human_judge",
+    ):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = (
+        "AI reference labels (cross-model consensus, provisional); human adjudication "
+        "separate (human:<name>)"
+    )
+    for group in (
+        "patterns",
+        "decisions",
+        "adjudication_reasons",
+        "effective_labels",
+        "human_graded",
+    ):
+        for k, v in (summary.get(group) or {}).items():
+            if (x := _num(v)) is not None:
+                m[metric_key("consensus", group, k)] = x
+    for k in ("pairs", "audit_pairs", "human_queue"):
+        if (x := _num(summary.get(k))) is not None:
+            m[metric_key("consensus", k)] = x
+    for g, v in (summary.get("ai_reference_grade_distribution") or {}).items():
+        m[metric_key("consensus", "ai_reference_grade", str(g))] = float(v)
+    for pair, res in (summary.get("pairwise_agreement") or {}).items():
+        a, b = (x.split(":")[1] for x in pair.split(" | "))
+        for k, v in (res.get("metrics") or {}).items():
+            if (x := _num(v)) is not None:
+                m[metric_key("consensus", "agreement", f"{a}_vs_{b}", k)] = x
+        for k in ("exact", "qwk"):
+            ci = (res.get("ci95") or {}).get(k)
+            if ci:
+                m[metric_key("consensus", "agreement", f"{a}_vs_{b}", k, "ci_lo")] = float(ci[0])
+                m[metric_key("consensus", "agreement", f"{a}_vs_{b}", k, "ci_hi")] = float(ci[1])
+    audit = summary.get("audit_accuracy") or {}
+    for k, v in (audit.get("metrics") or {}).items():
+        if (x := _num(v)) is not None:
+            m[metric_key("consensus", "audit", k)] = x
+    if (x := _num(audit.get("n"))) is not None:
+        m[metric_key("consensus", "audit", "n")] = x
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------
