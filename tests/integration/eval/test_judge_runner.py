@@ -272,3 +272,33 @@ async def test_run_stops_when_the_first_pairs_all_fail(
     summary = await runner(pg_engine, setup, client, concurrency=1).run(log_fn=lambda *_: None)
     assert summary["counters"]["failed"] == 3
     assert "first 3 pairs all failed" in summary["counters"]["stop_reason"]
+
+
+async def test_spend_adjustment_is_append_only_and_counts_in_budgets(
+    pg_engine: AsyncEngine, setup: dict[str, Any]
+) -> None:
+    from git_affinity.errors import EmbeddingTransientError
+
+    client = Scripted([EmbeddingTransientError("connection error")] * 40)
+    await runner(pg_engine, setup, client, concurrency=1).run(log_fn=lambda *_: None)
+    before = await S.judge_spend(pg_engine, "j1")
+    assert before["unknown"] > 0 and before["counted"] == before["unknown"]
+    out = await S.apply_adjustment(
+        pg_engine,
+        run_name="j1",
+        batch="test-batch",
+        reason="client-side failure, no request reached the provider",
+        evidence={"provider_usage": "none"},
+        approved_by="tester",
+    )
+    assert out["adjusted"] == out["candidates"] > 0
+    after = await S.judge_spend(pg_engine, "j1")
+    assert after["counted"] == 0.0
+    assert after["unknown"] == before["unknown"]  # ledger rows untouched
+    assert after["counted_before_adjustments"] == before["counted"]
+    again = await S.apply_adjustment(
+        pg_engine, run_name="j1", batch="b2", reason="x", evidence={}, approved_by="t"
+    )
+    assert again["adjusted"] == 0  # idempotent
+    # A budget check now sees the adjusted amount.
+    await S.reserve(pg_engine, "j1", "m", 0.001, run_limit_usd=0.002, total_limit_usd=0.002)

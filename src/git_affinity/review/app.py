@@ -37,6 +37,11 @@ def render(st: Any, store: ReviewStore, tasks: list[Task], reviewer: str) -> Non
     st.sidebar.write(f"Reviewer: **{judge}**")
     st.sidebar.progress(len(labeled) / len(tasks) if tasks else 1.0)
     st.sidebar.write(f"{len(labeled)} graded · {len(skipped)} skipped · {len(tasks)} pairs")
+    assisted = sum(1 for t in labeled if _assisted(done[key_of[t.n]]))
+    st.sidebar.write(
+        f"{len(labeled) - assisted} independent · {assisted} changed after seeing models "
+        "(model evaluation uses only your first, independent grade)"
+    )
     view = st.sidebar.radio("View", ["Annotate", "Compare with models"], key="view")
 
     if view == "Compare with models":
@@ -148,6 +153,11 @@ def _next_open(
     return next((t.n for t in order if key_of[t.n] not in done), n)
 
 
+def _assisted(h: dict[str, Any]) -> bool:
+    """A grade changed after the model judgments were shown."""
+    return bool(h.get("revised_after_model")) and h.get("grade") != h.get("first_grade")
+
+
 def _compare(
     st: Any,
     store: ReviewStore,
@@ -167,6 +177,8 @@ def _compare(
             "category": t.category,
             "repository": t.evidence["full_name"],
             "human (first)": h["first_grade"],
+            "human (current)": h["grade"],
+            "label": "AI-assisted" if _assisted(h) else "independent",
         }
         for m in models.get(key_of[t.n], []):
             row[m["judge"].split(":")[1]] = m["grade"]
@@ -179,7 +191,7 @@ def _compare(
             if any(
                 isinstance(v, int) and abs(v - r["human (first)"]) >= 2
                 for k, v in r.items()
-                if k not in ("#", "human (first)")
+                if k not in ("#", "human (first)", "human (current)")
             )
         ]
     st.dataframe(rows, use_container_width=True)

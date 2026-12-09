@@ -1,0 +1,20 @@
+{
+  "run": "m41-judge-pilot-gpt56luna",
+  "ledger_entries": 169,
+  "groups": [
+    {
+      "execution": "git-affinity-bench-965df",
+      "ledger_entries": 2,
+      "request_status": "cancelled",
+      "cause": "ModuleNotFoundError: git_affinity.embeddings.openai, raised inside OpenAIJudge.judge before the SDK was called"
+    },
+    {
+      "execution": "git-affinity-bench-b9clr",
+      "ledger_entries": 167,
+      "request_status": "provider_error (EmbeddingTransientError)",
+      "cause": "secret git-affinity-openai-key version 1 ended with a newline; httpx/h11 rejects the Authorization header (LocalProtocolError: Illegal header value) before any HTTP request is written; reproduced locally"
+    }
+  ],
+  "request_log": "no input/output tokens, no response body on any of the 169 entries",
+  "provider_usage_records": "PENDING: the project API key lacks api.usage.read; confirm on the OpenAI usage dashboard for 2026-12-09 11:44-11:54 UTC, model gpt-5.6-luna, that no requests were recorded"
+}

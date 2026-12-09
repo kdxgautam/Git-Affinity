@@ -144,17 +144,38 @@ def human_queue(
     return queue
 
 
+@dataclass(frozen=True)
+class HumanLabel:
+    """`first_grade` was given before any model judgment was shown (independent);
+    `grade` is the current grade, which may have been revised after seeing the models."""
+
+    first_grade: int
+    grade: int
+    revised_after_model: bool
+
+    @property
+    def source(self) -> str:
+        if self.revised_after_model and self.grade != self.first_grade:
+            return "human_ai_assisted"
+        return "human_independent"
+
+
 def effective_labels(
-    outcomes: Sequence[Outcome], human: Mapping[tuple[str, int], int]
+    outcomes: Sequence[Outcome], human: Mapping[tuple[str, int], HumanLabel]
 ) -> dict[tuple[str, int], dict[str, Any]]:
-    """Per pair: the human grade if one exists (source "human"), else the AI reference
-    grade (source "ai_reference"); adjudication pairs without a human grade are
-    "pending" and carry no label."""
+    """Per pair, with provenance:
+    - `human_independent`: the reviewer's grade, given blind and never changed;
+    - `human_ai_assisted`: the reviewer changed the grade after seeing the models
+      (the final grade is used as the label; the independent grade is kept alongside);
+    - `ai_reference`: the cross-model consensus grade (no human grade exists);
+    - `pending`: an adjudication pair without a human grade (no label).
+    Model evaluation always uses `independent_grade`, never AI-assisted grades."""
     out: dict[tuple[str, int], dict[str, Any]] = {}
     for o in outcomes:
         key = (o.query, o.repository_id)
         if key in human:
-            out[key] = {"grade": human[key], "source": "human"}
+            h = human[key]
+            out[key] = {"grade": h.grade, "source": h.source, "independent_grade": h.first_grade}
         elif o.ai_grade is not None:
             out[key] = {"grade": o.ai_grade, "source": "ai_reference"}
         else:
@@ -253,23 +274,24 @@ async def load_votes(
     return votes
 
 
-async def load_human_first_grades(
+async def load_human_labels(
     engine: Any, query_set: str, human_judge: str
-) -> dict[tuple[str, int], int]:
+) -> dict[tuple[str, int], HumanLabel]:
     from sqlalchemy import text
 
     async with engine.connect() as conn:
         rows = (
             await conn.execute(
                 text(
-                    "SELECT q.query_key, j.repository_id, j.first_grade FROM eval_judgments j "
+                    "SELECT q.query_key, j.repository_id, j.first_grade, j.grade, "
+                    "j.revised_after_model FROM eval_judgments j "
                     "JOIN eval_queries q ON q.id = j.query_id WHERE q.query_set = :s "
                     "AND j.judge = :h AND NOT j.skipped AND j.first_grade IS NOT NULL"
                 ),
                 {"s": query_set, "h": human_judge},
             )
         ).all()
-    return {(str(q), int(r)): int(g) for q, r, g in rows}
+    return {(str(q), int(r)): HumanLabel(int(f), int(g), bool(rev)) for q, r, f, g, rev in rows}
 
 
 async def run_consensus(
@@ -350,13 +372,14 @@ async def run_consensus(
     summary = summarise(outcomes, audit)
     summary["pairwise_agreement"] = pairwise_agreement(outcomes, judges)
     if human_judge:
-        human = await load_human_first_grades(engine, query_set, human_judge)
+        labels_h = await load_human_labels(engine, query_set, human_judge)
+        human = {k: v.first_grade for k, v in labels_h.items()}  # independent grades only
         summary["human_graded"] = {
             "adjudicate": sum(1 for p, why in queue.items() if why == "adjudicate" and p in human),
             "audit": sum(1 for p, why in queue.items() if why == "audit" and p in human),
         }
         summary["audit_accuracy"] = audit_accuracy(outcomes, audit, human)
-        labels = effective_labels(outcomes, human)
+        labels = effective_labels(outcomes, labels_h)
         summary["effective_labels"] = dict(Counter(v["source"] for v in labels.values()))
         summary["judges_vs_human_on_adjudicated"] = _judges_vs_human(
             outcomes, human, judges, {p for p, w in queue.items() if w == "adjudicate"}

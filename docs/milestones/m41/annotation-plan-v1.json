@@ -1,0 +1,278 @@
+{
+  "pilot_runs": {
+    "gemini-3.1-flash-lite": {
+      "requests": 142,
+      "valid_judgments": 140,
+      "cost_usd": 0.073608,
+      "cost_per_valid_judgment_usd": 0.0005257714285714286,
+      "invalid_overhead": 0.01891572018853438
+    },
+    "gemini-3.8-flash": {
+      "requests": 140,
+      "valid_judgments": 140,
+      "cost_usd": 0.21236025,
+      "cost_per_valid_judgment_usd": 0.0015168589285714286,
+      "invalid_overhead": 0.0
+    },
+    "gpt-6-luna": {
+      "requests": 140,
+      "valid_judgments": 140,
+      "cost_usd": 0.0334726,
+      "cost_per_valid_judgment_usd": 0.00023909,
+      "invalid_overhead": 0.0
+    }
+  },
+  "token_scaling": {
+    "gemini-3.1-flash-lite": {
+      "actual_over_local_prompt_tokens": 1.1636,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 73.9,
+        "contribution": 68.2,
+        "known_item": 54.8,
+        "metadata": 63.9,
+        "nl_discovery": 61.4,
+        "tech_discovery": 55.9,
+        "typo": 60.5
+      }
+    },
+    "gemini-3.8-flash": {
+      "actual_over_local_prompt_tokens": 1.1636,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 77.8,
+        "contribution": 68.0,
+        "known_item": 62.4,
+        "metadata": 64.7,
+        "nl_discovery": 66.8,
+        "tech_discovery": 62.0,
+        "typo": 66.2
+      }
+    },
+    "gpt-6-luna": {
+      "actual_over_local_prompt_tokens": 1.0583,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 173.6,
+        "contribution": 228.3,
+        "known_item": 117.9,
+        "metadata": 178.6,
+        "nl_discovery": 168.2,
+        "tech_discovery": 179.9,
+        "typo": 151.4
+      }
+    }
+  },
+  "remaining_pairs": 4976,
+  "remaining_by_split": {
+    "dev": 2709,
+    "test": 1129,
+    "validation": 1138
+  },
+  "projection": {
+    "gemini-3.1-flash-lite": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4596808,
+        "output_tokens": 166748,
+        "cost_usd": 1.4258,
+        "cost_usd_output_plus_50pct": 1.5532
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1909021,
+        "output_tokens": 69317,
+        "cost_usd": 0.5922,
+        "cost_usd_output_plus_50pct": 0.6452
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1917217,
+        "output_tokens": 69129,
+        "cost_usd": 0.594,
+        "cost_usd_output_plus_50pct": 0.6469
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 8423046,
+        "output_tokens": 305194,
+        "cost_usd": 2.612,
+        "cost_usd_output_plus_50pct": 2.8453
+      }
+    },
+    "gemini-3.8-flash": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4596808,
+        "output_tokens": 178655,
+        "cost_usd": 4.1176,
+        "cost_usd_output_plus_50pct": 4.4525
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1909021,
+        "output_tokens": 74424,
+        "cost_usd": 1.7109,
+        "cost_usd_output_plus_50pct": 1.8504
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1917217,
+        "output_tokens": 74433,
+        "cost_usd": 1.717,
+        "cost_usd_output_plus_50pct": 1.8566
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 8423046,
+        "output_tokens": 327512,
+        "cost_usd": 7.5455,
+        "cost_usd_output_plus_50pct": 8.1595
+      }
+    },
+    "gpt-6-luna": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4181025,
+        "output_tokens": 474820,
+        "cost_usd": 0.6555,
+        "cost_usd_output_plus_50pct": 0.7742
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1736349,
+        "output_tokens": 194866,
+        "cost_usd": 0.2711,
+        "cost_usd_output_plus_50pct": 0.3198
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1743804,
+        "output_tokens": 194413,
+        "cost_usd": 0.2716,
+        "cost_usd_output_plus_50pct": 0.3202
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 7661178,
+        "output_tokens": 864099,
+        "cost_usd": 1.1982,
+        "cost_usd_output_plus_50pct": 1.4142
+      }
+    }
+  },
+  "projection_gemini_3_8_flash_after_2026": {
+    "dev": {
+      "pairs": 2709,
+      "input_tokens": 4596808,
+      "output_tokens": 178655,
+      "cost_usd": 8.2351,
+      "cost_usd_output_plus_50pct": 8.9051
+    },
+    "test": {
+      "pairs": 1129,
+      "input_tokens": 1909021,
+      "output_tokens": 74424,
+      "cost_usd": 3.4217,
+      "cost_usd_output_plus_50pct": 3.7008
+    },
+    "validation": {
+      "pairs": 1138,
+      "input_tokens": 1917217,
+      "output_tokens": 74433,
+      "cost_usd": 3.4341,
+      "cost_usd_output_plus_50pct": 3.7132
+    },
+    "all": {
+      "pairs": 4976,
+      "input_tokens": 8423046,
+      "output_tokens": 327512,
+      "cost_usd": 15.0909,
+      "cost_usd_output_plus_50pct": 16.3191
+    }
+  },
+  "strategies": {
+    "gpt6_luna_alone": {
+      "description": "GPT-6 Luna on every pair; human review when Luna's uncertainty is not low or the evidence is flagged.",
+      "pilot_cost_per_pair_usd": 0.000239,
+      "calls_per_pair": {
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 23,
+      "pilot_routed_rate": 0.164,
+      "full_remaining_cost_usd": 1.2,
+      "full_remaining_cost_usd_after_2026": 1.2,
+      "full_expected_human_pairs": 817,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 107,
+        "exact": 0.9252336448598131,
+        "within_one": 1.0,
+        "qwk": 0.9736874462068118,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "flashlite_alone": {
+      "description": "Flash-Lite on every pair; human review when its uncertainty is not low or the evidence is flagged.",
+      "pilot_cost_per_pair_usd": 0.000526,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0
+      },
+      "pilot_routed_to_human": 4,
+      "pilot_routed_rate": 0.029,
+      "full_remaining_cost_usd": 2.61,
+      "full_remaining_cost_usd_after_2026": 2.61,
+      "full_expected_human_pairs": 142,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 0.9572649572649573,
+        "within_one": 1.0,
+        "qwk": 0.9844757582994984,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "dual_flashlite_luna_escalate_flash38": {
+      "description": "Flash-Lite + Luna on every pair; exact agreement accepted; otherwise Gemini 3.8 Flash is added and consensus-v1 decides; high uncertainty or flagged evidence goes to a human.",
+      "pilot_cost_per_pair_usd": 0.001122,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0,
+        "gemini-3.8-flash": 0.236,
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 20,
+      "pilot_routed_rate": 0.143,
+      "full_remaining_cost_usd": 5.59,
+      "full_remaining_cost_usd_after_2026": 7.37,
+      "full_expected_human_pairs": 711,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 1.0,
+        "within_one": 1.0,
+        "qwk": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "three_judge_consensus": {
+      "description": "All three judges on every pair; consensus-v1 decides.",
+      "pilot_cost_per_pair_usd": 0.002282,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0,
+        "gemini-3.8-flash": 1.0,
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 23,
+      "pilot_routed_rate": 0.164,
+      "full_remaining_cost_usd": 11.36,
+      "full_remaining_cost_usd_after_2026": 18.9,
+      "full_expected_human_pairs": 817,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 1.0,
+        "within_one": 1.0,
+        "qwk": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    }
+  },
+  "human": null
+}

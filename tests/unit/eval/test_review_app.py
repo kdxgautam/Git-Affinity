@@ -115,6 +115,8 @@ def test_models_hidden_until_graded_then_revealed() -> None:
     at.button[0].click().run()  # "Correct grade"
     assert STORE.saves[-1]["revised_after_model"] is True
     assert STORE.rows[(1, 101)]["first_grade"] == 2 and STORE.rows[(1, 101)]["grade"] == 3
+    side = " ".join(str(m.value) for m in at.sidebar.markdown)
+    assert "0 independent · 1 changed after seeing models" in side
 
 
 def test_skip_is_saved_without_a_grade() -> None:

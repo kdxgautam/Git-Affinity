@@ -47,7 +47,25 @@ def test_audit_sample_is_blinded_and_per_category() -> None:
 def test_human_overrides_ai_and_pending_has_no_label() -> None:
     out = outcomes()
     some = next(o for o in out if o.decision == "ai_reference")
-    labels = C.effective_labels(out, {(some.query, some.repository_id): 1})
-    assert labels[(some.query, some.repository_id)] == {"grade": 1, "source": "human"}
+    other = next(o for o in out if o.decision == "ai_reference" and o is not some)
+    labels = C.effective_labels(
+        out,
+        {
+            (some.query, some.repository_id): C.HumanLabel(1, 1, False),
+            (other.query, other.repository_id): C.HumanLabel(0, 2, True),
+        },
+    )
+    assert labels[(some.query, some.repository_id)] == {
+        "grade": 1,
+        "source": "human_independent",
+        "independent_grade": 1,
+    }
+    assert labels[(other.query, other.repository_id)] == {
+        "grade": 2,
+        "source": "human_ai_assisted",
+        "independent_grade": 0,
+    }
+    # Revised but unchanged still counts as independent.
+    assert C.HumanLabel(2, 2, True).source == "human_independent"
     assert labels[("q0", 999)] == {"grade": None, "source": "pending"}
-    assert sum(v["source"] == "ai_reference" for v in labels.values()) == 69
+    assert sum(v["source"] == "ai_reference" for v in labels.values()) == 68

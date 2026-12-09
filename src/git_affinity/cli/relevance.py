@@ -665,7 +665,9 @@ PILOT_JUDGE_RUNS = [
 
 @relevance_app.command("consensus")
 def relevance_consensus(
-    run_name: Annotated[str, typer.Option()] = "m41-consensus-v1",
+    run_name: Annotated[
+        str | None, typer.Option(help="Default m41-consensus-v1, or ...-<reviewer> with --human")
+    ] = None,
     judge_run: Annotated[list[str] | None, typer.Option("--judge-run")] = None,
     human: Annotated[str | None, typer.Option(help="Reviewer name, once grades exist")] = None,
     pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
@@ -684,9 +686,14 @@ def relevance_consensus(
     async def go() -> dict[str, Any]:
         async with _engine(_settings()) as engine:
             pools, _ = await _load_pool(engine, pool_run, [q.id for q in J.pilot_queries(ds)])
+            name = run_name or (
+                f"m41-consensus-v1-{human_judge(human).split(':')[1]}"
+                if human
+                else "m41-consensus-v1"
+            )
             return await run_consensus(
                 engine,
-                run_name,
+                name,
                 query_set=ds.name,
                 judge_runs=judge_run or PILOT_JUDGE_RUNS,
                 categories={q.id: q.category.value for q in ds.queries},
@@ -695,3 +702,79 @@ def relevance_consensus(
             )
 
     typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@judge_app.command("adjust")
+def judge_adjust(
+    run_name: Annotated[str, typer.Option()],
+    batch: Annotated[str, typer.Option(help="Adjustment batch id")],
+    reason: Annotated[str, typer.Option()],
+    evidence_file: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    approved_by: Annotated[str, typer.Option()],
+    apply: Annotated[bool, typer.Option("--apply", help="Write it (default: dry run)")] = False,
+) -> None:
+    """Reconcile `unknown` judging spend of a run whose requests never reached the
+    provider: records an append-only adjustment per ledger entry (ledger untouched).
+    Only entries without tokens or a response body are eligible."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.db import judge_store as S
+
+    evidence = json.loads(evidence_file.read_text(encoding="utf-8"))
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            before = await S.judge_spend(engine, run_name)
+            if not apply:
+                cands = await S.adjustment_candidates(engine, run_name)
+                eligible = [c for c in cands if not c["has_response"] and c["input_tokens"] is None]
+                return {
+                    "dry_run": True,
+                    "candidates": len(cands),
+                    "eligible": len(eligible),
+                    "would_release_usd": float(sum(c["counted"] for c in eligible)),
+                    "spend_now": before,
+                }
+            out = await S.apply_adjustment(
+                engine,
+                run_name=run_name,
+                batch=batch,
+                reason=reason,
+                evidence=evidence,
+                approved_by=approved_by,
+            )
+            return out | {
+                "spend_before": before,
+                "spend_after": await S.judge_spend(engine, run_name),
+            }
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@relevance_app.command("plan")
+def relevance_plan(
+    human: Annotated[str | None, typer.Option(help="Reviewer name, once grades exist")] = None,
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+    out: Annotated[Path | None, typer.Option(help="Also write the JSON here")] = None,
+) -> None:
+    """Full-annotation cost projection from actual pilot usage, and an offline
+    comparison of annotation strategies (with --human: against independent human
+    grades). No model is called."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.annotation_plan import build_plan
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+
+    ds = load_dataset(path)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, evidence = await _load_pool(engine, pool_run)
+            return await build_plan(
+                engine, ds, pools, evidence, human_judge=human_judge(human) if human else None
+            )
+
+    result = json.dumps(_run(go), indent=2, default=str)
+    if out:
+        out.write_text(result + "\n", encoding="utf-8")
+    typer.echo(result)

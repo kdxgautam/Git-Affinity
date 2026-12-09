@@ -18,10 +18,17 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from git_affinity.errors import SpendLimitExceededError
 from git_affinity.schemas.embeddings import LedgerStatus
 
-_SPENT = (
+_RAW = (
     "CASE WHEN status = 'committed' THEN actual_usd "
     "WHEN status IN ('reserved', 'unknown') THEN estimated_usd ELSE 0 END"
 )
+# What a ledger entry counts against budgets: its raw amount, unless an approved
+# adjustment (judge_spend_adjustments, append-only) says otherwise.
+_ADJ = (
+    "(SELECT a.adjusted_counted_usd FROM judge_spend_adjustments a "
+    "WHERE a.ledger_id = judge_spend_ledger.id)"
+)
+_SPENT = "COALESCE(" + _ADJ + ", " + _RAW + ")"
 _Q = Decimal("0.00000001")
 
 
@@ -34,7 +41,8 @@ async def judge_spend(engine: AsyncEngine, run_name: str | None = None) -> dict[
         f"SELECT COALESCE(SUM({_SPENT}), 0) AS counted, "  # noqa: S608 - constant
         "COALESCE(SUM(actual_usd) FILTER (WHERE status = 'committed'), 0) AS committed, "
         "COALESCE(SUM(estimated_usd) FILTER (WHERE status = 'unknown'), 0) AS unknown, "
-        "COALESCE(SUM(estimated_usd) FILTER (WHERE status = 'reserved'), 0) AS reserved "
+        "COALESCE(SUM(estimated_usd) FILTER (WHERE status = 'reserved'), 0) AS reserved, "
+        f"COALESCE(SUM({_RAW}), 0) AS counted_before_adjustments "
         "FROM judge_spend_ledger" + (" WHERE run_name = :r" if run_name else "")
     )
     async with engine.connect() as conn:
@@ -199,3 +207,71 @@ ON CONFLICT (query_id, repository_id, judge) DO UPDATE SET
         | row
         | {"judge_config": json.dumps(row.get("judge_config"))},
     )
+
+
+async def adjustment_candidates(engine: AsyncEngine, run_name: str) -> list[dict[str, Any]]:
+    """Unadjusted `unknown` entries of a run, with their request log (for review)."""
+    sql = (
+        "SELECT l.id, l.status, l.estimated_usd AS counted, l.created_at, "
+        "r.status AS request_status, r.error_type, r.input_tokens, r.output_tokens, "
+        "r.raw_response IS NOT NULL AS has_response "
+        "FROM judge_spend_ledger l LEFT JOIN judge_requests r ON r.ledger_id = l.id "
+        "WHERE l.run_name = :r AND l.status = 'unknown' AND NOT EXISTS "
+        "(SELECT 1 FROM judge_spend_adjustments a WHERE a.ledger_id = l.id) ORDER BY l.id"
+    )  # an `unknown` entry counts its estimate
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text(sql), {"r": run_name})).mappings().all()
+    return [dict(r) for r in rows]
+
+
+async def apply_adjustment(
+    engine: AsyncEngine,
+    *,
+    run_name: str,
+    batch: str,
+    reason: str,
+    evidence: dict[str, Any],
+    approved_by: str,
+    adjusted_usd: float = 0.0,
+) -> dict[str, Any]:
+    """Record an adjustment for every unadjusted `unknown` entry of `run_name` whose
+    request reached no provider response (no tokens, no response body). Ledger and
+    request rows are left untouched. Idempotent per ledger entry."""
+    import json
+
+    candidates = await adjustment_candidates(engine, run_name)
+    eligible = [
+        c
+        for c in candidates
+        if not c["has_response"] and c["input_tokens"] is None and c["output_tokens"] is None
+    ]
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext('git_affinity.judge_spend'))")
+        )
+        for c in eligible:
+            await conn.execute(
+                text(
+                    "INSERT INTO judge_spend_adjustments (ledger_id, batch, previous_status, "
+                    "previous_counted_usd, adjusted_counted_usd, reason, evidence, approved_by) "
+                    "VALUES (:l, :b, :s, :p, :a, :r, CAST(:e AS jsonb), :by) "
+                    "ON CONFLICT (ledger_id) DO NOTHING"
+                ),
+                {
+                    "l": c["id"],
+                    "b": batch,
+                    "s": c["status"],
+                    "p": c["counted"],
+                    "a": _usd(adjusted_usd),
+                    "r": reason,
+                    "e": json.dumps(evidence),
+                    "by": approved_by,
+                },
+            )
+    return {
+        "candidates": len(candidates),
+        "adjusted": len(eligible),
+        "skipped_with_provider_response": len(candidates) - len(eligible),
+        "previous_counted_usd": float(sum(c["counted"] for c in eligible)),
+        "adjusted_counted_usd": adjusted_usd * len(eligible),
+    }

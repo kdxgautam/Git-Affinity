@@ -48,7 +48,7 @@ EXPECTED_TABLES = {
     *BENCHMARK_TABLES,
     *JUDGE_TABLES,
 }
-HEAD = "0007_relevance_judging"
+HEAD = "0008_judge_spend_adjustments"
 
 
 def _load_initial_migration() -> ModuleType:

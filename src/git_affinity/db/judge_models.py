@@ -9,8 +9,19 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, Float, ForeignKey, Index, Integer, Text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from git_affinity.db.embedding_models import UsdNumeric, _in_enum, _now
@@ -76,4 +87,29 @@ class JudgeRequest(Base):
     )
 
 
-JUDGE_TABLES: tuple[str, ...] = ("judge_spend_ledger", "judge_requests")
+class JudgeSpendAdjustment(Base):
+    """Append-only correction of one ledger entry (Alembic `0008`)."""
+
+    __tablename__ = "judge_spend_adjustments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ledger_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("judge_spend_ledger.id", ondelete="RESTRICT"), nullable=False
+    )
+    batch: Mapped[str] = mapped_column(Text, nullable=False)
+    previous_status: Mapped[str] = mapped_column(Text, nullable=False)
+    previous_counted_usd: Mapped[Decimal] = mapped_column(UsdNumeric, nullable=False)
+    adjusted_counted_usd: Mapped[Decimal] = mapped_column(UsdNumeric, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    approved_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, nullable=False, server_default=_now())
+
+    __table_args__ = (
+        CheckConstraint("adjusted_counted_usd >= 0", name="adjusted_non_negative"),
+        UniqueConstraint("ledger_id"),
+        Index("ix_judge_spend_adjustments_batch", "batch"),
+    )
+
+
+JUDGE_TABLES: tuple[str, ...] = ("judge_spend_ledger", "judge_requests", "judge_spend_adjustments")
