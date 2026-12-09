@@ -385,7 +385,7 @@ def judge_estimate(
 
     from git_affinity.cli.search import _engine, _run, _settings
     from git_affinity.eval import judging as J
-    from git_affinity.eval.judge_provider import GeminiJudge
+    from git_affinity.eval.judge_provider import GeminiJudge, OpenAIJudge
 
     settings = _settings()
 
@@ -401,9 +401,13 @@ def judge_estimate(
         out: dict[str, Any] = {"pairs": pairs, "pair_count": len(plan), "models": {}}
         for name in models or sorted(J.JUDGE_MODELS):
             m = _judge_model(name)
-            client = GeminiJudge(
-                m, project=settings.require_google_project(), location=settings.judge_location
-            )
+            client: GeminiJudge | OpenAIJudge
+            if name.startswith("gpt-"):
+                client = OpenAIJudge(m, api_key=settings.require_openai_key())
+            else:
+                client = GeminiJudge(
+                    m, project=settings.require_google_project(), location=settings.judge_location
+                )
             tokens = await _count_all(client, prompts)
             total_in = sum(tokens)
             scenarios = {
@@ -439,7 +443,7 @@ def _run_judge(
     path: Path,
 ) -> None:
     from git_affinity.cli.search import _engine, _run, _settings
-    from git_affinity.eval.judge_provider import GeminiJudge
+    from git_affinity.eval.judge_provider import GeminiJudge, OpenAIJudge
     from git_affinity.eval.judge_runner import JudgePlan, JudgeRunner, clear_cancel
 
     settings = _settings()
@@ -458,9 +462,13 @@ def _run_judge(
                 max_cost_usd=max_cost,
                 concurrency=concurrency,
             )
-            client = GeminiJudge(
-                m, project=settings.require_google_project(), location=settings.judge_location
-            )
+            client: GeminiJudge | OpenAIJudge
+            if model.startswith("gpt-"):
+                client = OpenAIJudge(m, api_key=settings.require_openai_key())
+            else:
+                client = GeminiJudge(
+                    m, project=settings.require_google_project(), location=settings.judge_location
+                )
             runner = JudgeRunner(
                 engine,
                 client,

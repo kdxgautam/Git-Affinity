@@ -222,25 +222,32 @@ class JudgeModel:
         return (input_tokens * self.input_per_mtok + output_tokens * self.output_per_mtok) / 1e6
 
 
-PRICE_SOURCE: Final = (
+PRICE_SOURCE_GEMINI: Final = (
     "https://cloud.google.com/vertex-ai/generative-ai/pricing (global endpoint, "
     "<=200K prompt), read 2026-12-08"
 )
+PRICE_SOURCE_OPENAI: Final = (
+    "OpenAI API pricing page, checked 2026-12-09; exact pricing for GPT-5.6/6.x models "
+    "not published, estimated from observed token counts"
+)
 # Thinking levels per Google's model pages: 3.1 Flash-Lite accepts MINIMAL..HIGH;
 # 3.8 Flash accepts LOW, MEDIUM (default), HIGH (MINIMAL is rejected).
+# OpenAI models don't have explicit thinking_level in the standard API (not o1/o3 reasoning).
 JUDGE_MODELS: Final = {
     "gemini-3.1-flash-lite": JudgeModel(
-        "gemini-3.1-flash-lite", "MINIMAL", 0.25, 1.50, PRICE_SOURCE, 400
+        "gemini-3.1-flash-lite", "MINIMAL", 0.25, 1.50, PRICE_SOURCE_GEMINI, 400
     ),
     "gemini-3.8-flash": JudgeModel(
         "gemini-3.8-flash",
         "LOW",
         0.75,
         3.75,
-        PRICE_SOURCE + "; introductory price through 2026-12-31",
+        PRICE_SOURCE_GEMINI + "; introductory price through 2026-12-31",
         1500,
         date(2026, 12, 31),
     ),
+    "gpt-5.6-luna": JudgeModel("gpt-5.6-luna", "standard", 1.50, 6.00, PRICE_SOURCE_OPENAI, 400),
+    "gpt-6-astra": JudgeModel("gpt-6-astra", "standard", 2.50, 10.00, PRICE_SOURCE_OPENAI, 400),
 }
 
 
