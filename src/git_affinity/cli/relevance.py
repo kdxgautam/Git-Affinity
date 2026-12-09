@@ -116,13 +116,36 @@ def relevance_status(run_name: Annotated[str, typer.Option()]) -> None:
     typer.echo(json.dumps(_run(go), indent=2))
 
 
-async def _load_pool(engine: Any, run_name: str) -> tuple[dict[str, Any], dict[int, Any]]:
+async def _load_pool(
+    engine: Any, run_name: str, query_ids: list[str] | None = None
+) -> tuple[dict[str, Any], dict[int, Any]]:
+    """Pool rows (all, or only `query_ids`) and the evidence their candidates need."""
+    from sqlalchemy import bindparam, text
+
     from git_affinity.search.benchmark import Recorder
 
-    rec = Recorder(engine, run_name)
-    pools = {p["query"]: p for p in await rec.load("pool")}
-    evidence = {e["repository_id"]: e for e in await rec.load("evidence")}
-    return pools, evidence
+    if query_ids is None:
+        rec = Recorder(engine, run_name)
+        pools = {p["query"]: p for p in await rec.load("pool")}
+        evidence = {e["repository_id"]: e for e in await rec.load("evidence")}
+        return pools, evidence
+    sql = text(
+        "SELECT payload FROM search_benchmark_measurements WHERE run_name = :r AND key IN :k"
+    ).bindparams(bindparam("k", expanding=True))
+    async with engine.connect() as conn:
+        rows = (
+            (await conn.execute(sql, {"r": run_name, "k": [f"pool|{q}" for q in query_ids]}))
+            .scalars()
+            .all()
+        )
+        pools = {p["query"]: p for p in rows}
+        ids = sorted({c["repository_id"] for p in pools.values() for c in p["candidates"]})
+        ev_rows = (
+            (await conn.execute(sql, {"r": run_name, "k": [f"evidence|{i}" for i in ids]}))
+            .scalars()
+            .all()
+        )
+    return pools, {e["repository_id"]: e for e in ev_rows}
 
 
 PRICES_2026_12 = [
@@ -295,3 +318,303 @@ def relevance_pilot(
     }
     (output / "estimate.json").write_text(json.dumps(estimate, indent=2), encoding="utf-8")
     typer.echo(json.dumps(estimate, indent=2))
+
+
+# --- LLM judging ---------------------------------------------------------------------------
+
+judge_app = typer.Typer(help="LLM relevance judging (paid; separate judging budget).")
+relevance_app.add_typer(judge_app, name="judge")
+
+
+def _pairs(ds: Any, pools: dict[str, Any], label: str) -> list[tuple[str, int]]:
+    from git_affinity.eval import judging as J
+
+    if label == "pilot":
+        return J.presentation_order(J.select_pilot(ds, pools))
+    if label == "all":
+        return J.presentation_order(
+            [(qid, c["repository_id"]) for qid, p in pools.items() for c in p["candidates"]]
+        )
+    raise typer.BadParameter("pairs must be 'pilot' or 'all'")
+
+
+def _judge_model(name: str) -> Any:
+    from git_affinity.eval import judging as J
+
+    if name not in J.JUDGE_MODELS:
+        raise typer.BadParameter(f"unknown judge model; choose from {sorted(J.JUDGE_MODELS)}")
+    return J.JUDGE_MODELS[name]
+
+
+async def _judge_inputs(engine: Any, path: Path, pool_run: str) -> dict[str, Any]:
+    from git_affinity.eval import judging as J
+    from git_affinity.eval.judge_runner import ensure_query_set
+    from git_affinity.eval.relevance import load_dataset
+
+    ds = load_dataset(path)
+    pools, evidence = await _load_pool(engine, pool_run)
+    return {
+        "ds": ds,
+        "rubric": J.load_rubric(),
+        "pools": pools,
+        "evidence": evidence,
+        "query_ids": await ensure_query_set(engine, ds),
+    }
+
+
+async def _count_all(client: Any, prompts: list[tuple[str, str]]) -> list[int]:
+    import asyncio
+
+    sem = asyncio.Semaphore(8)
+
+    async def count(p: tuple[str, str]) -> int:
+        async with sem:
+            return int(await client.count_tokens(*p))
+
+    return list(await asyncio.gather(*(count(p) for p in prompts)))
+
+
+@judge_app.command("estimate")
+def judge_estimate(
+    models: Annotated[list[str] | None, typer.Option("--model")] = None,
+    pairs: Annotated[str, typer.Option()] = "pilot",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Exact prompt tokens from Vertex CountTokens (no charge) and the cost range."""
+
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval import judging as J
+    from git_affinity.eval.judge_provider import GeminiJudge
+
+    settings = _settings()
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            inp = await _judge_inputs(engine, path, pool_run)
+        plan = _pairs(inp["ds"], inp["pools"], pairs)
+        queries = inp["ds"].by_id()
+        prompts = [
+            J.build_prompt(inp["rubric"], queries[q], inp["evidence"][r]["judge_visible"])
+            for q, r in plan
+        ]
+        out: dict[str, Any] = {"pairs": pairs, "pair_count": len(plan), "models": {}}
+        for name in models or sorted(J.JUDGE_MODELS):
+            m = _judge_model(name)
+            client = GeminiJudge(
+                m, project=settings.require_google_project(), location=settings.judge_location
+            )
+            tokens = await _count_all(client, prompts)
+            total_in = sum(tokens)
+            scenarios = {
+                f"output_{n}_tokens_per_pair": round(m.cost(total_in, n * len(plan)), 4)
+                for n in (100, 300, 800, 1500)
+            }
+            out["models"][name] = {
+                "thinking_level": m.thinking_level,
+                "price_per_mtok": [m.input_per_mtok, m.output_per_mtok],
+                "price_source": m.price_source,
+                "price_valid_until": str(m.price_valid_until) if m.price_valid_until else None,
+                "input_tokens_total": total_in,
+                "input_tokens_per_pair_mean": round(total_in / len(tokens), 1),
+                "input_tokens_per_pair_max": max(tokens),
+                "input_cost_usd": round(m.cost(total_in, 0), 4),
+                "total_cost_usd_by_output_assumption": scenarios,
+                "reservation_estimate_per_pair_usd": round(
+                    m.cost(round(total_in / len(tokens)), m.expected_output_tokens) * 1.3, 6
+                ),
+            }
+        return out
+
+    typer.echo(json.dumps(_run(go), indent=2))
+
+
+def _run_judge(
+    run_name: str,
+    model: str,
+    pairs: str,
+    pool_run: str,
+    max_cost: float,
+    concurrency: int,
+    path: Path,
+) -> None:
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.judge_provider import GeminiJudge
+    from git_affinity.eval.judge_runner import JudgePlan, JudgeRunner, clear_cancel
+
+    settings = _settings()
+    m = _judge_model(model)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            inp = await _judge_inputs(engine, path, pool_run)
+            await clear_cancel(engine, run_name)
+            plan = JudgePlan(
+                run_name=run_name,
+                model=m,
+                pairs=_pairs(inp["ds"], inp["pools"], pairs),
+                pairs_label=pairs,
+                pool_run=pool_run,
+                max_cost_usd=max_cost,
+                concurrency=concurrency,
+            )
+            client = GeminiJudge(
+                m, project=settings.require_google_project(), location=settings.judge_location
+            )
+            runner = JudgeRunner(
+                engine,
+                client,
+                plan,
+                inp["ds"],
+                inp["rubric"],
+                inp["evidence"],
+                inp["query_ids"],
+                total_limit_usd=settings.judge_max_cost_usd_total,
+            )
+            return await runner.run(log_fn=typer.echo)
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+async def _run_config(engine: Any, run_name: str) -> dict[str, Any] | None:
+    from sqlalchemy import text
+
+    async with engine.connect() as conn:
+        row = await conn.scalar(
+            text("SELECT config FROM search_benchmark_runs WHERE name = :n"), {"n": run_name}
+        )
+    return None if row is None else dict(row)
+
+
+@judge_app.command("start")
+def judge_start(
+    run_name: Annotated[str, typer.Option()],
+    model: Annotated[str, typer.Option()],
+    max_cost_usd: Annotated[float, typer.Option(min=0.0, max=50.0, help="Per-run budget")],
+    pairs: Annotated[str, typer.Option(help="pilot | all")] = "pilot",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    concurrency: Annotated[int, typer.Option(min=1, max=8)] = 2,
+    confirm_full_run: Annotated[bool, typer.Option("--confirm-full-run")] = False,
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Start a new judging run (paid). Needs JUDGE_MAX_COST_USD_TOTAL > 0; `--pairs all`
+    also needs --confirm-full-run."""
+    from git_affinity.cli.search import _engine, _run, _settings
+
+    if pairs == "all" and not confirm_full_run:
+        raise typer.BadParameter("the full annotation run needs --confirm-full-run")
+
+    async def exists() -> bool:
+        async with _engine(_settings()) as engine:
+            return await _run_config(engine, run_name) is not None
+
+    if _run(exists):
+        typer.echo(f"run {run_name!r} exists; use `relevance judge resume`")
+        raise typer.Exit(1)
+    _run_judge(run_name, model, pairs, pool_run, max_cost_usd, concurrency, path)
+
+
+@judge_app.command("resume")
+def judge_resume(
+    run_name: Annotated[str, typer.Option()],
+    concurrency: Annotated[int, typer.Option(min=1, max=8)] = 2,
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Resume an interrupted or cancelled run with its recorded configuration."""
+    from git_affinity.cli.search import _engine, _run, _settings
+
+    async def cfg() -> dict[str, Any] | None:
+        async with _engine(_settings()) as engine:
+            return await _run_config(engine, run_name)
+
+    config = _run(cfg)
+    if config is None or config.get("kind") != "relevance_judge":
+        typer.echo(f"no judging run {run_name!r}")
+        raise typer.Exit(1)
+    model = config["judge_config"]["model"]
+    _run_judge(
+        run_name,
+        model,
+        config["pairs"],
+        config["pool_run"],
+        config["max_cost_usd"],
+        concurrency,
+        path,
+    )
+
+
+@judge_app.command("cancel")
+def judge_cancel(run_name: Annotated[str, typer.Option()]) -> None:
+    """Ask a running judge to stop after the pairs in flight (resumable)."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.judge_runner import request_cancel
+
+    async def go() -> None:
+        async with _engine(_settings()) as engine:
+            await request_cancel(engine, run_name)
+
+    _run(go)
+    typer.echo(f"cancel requested for {run_name}")
+
+
+@judge_app.command("status")
+def judge_status(run_name: Annotated[str, typer.Option()]) -> None:
+    """Progress, spend and request outcomes of a judging run."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.db.judge_store import judge_spend
+    from git_affinity.eval.judge_runner import cancel_requested, summarise_run
+
+    settings = _settings()
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            config = await _run_config(engine, run_name)
+            if config is None:
+                return {"run": run_name, "exists": False}
+            s = await summarise_run(engine, run_name, config["judge"])
+            return s | {
+                "pairs_count": config["pairs_count"],
+                "cancel_requested": await cancel_requested(engine, run_name),
+                "judging_budget_total_usd": settings.judge_max_cost_usd_total,
+                "judging_spend_all_runs": await judge_spend(engine),
+            }
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@relevance_app.command("review")
+def relevance_review(
+    reviewer: Annotated[str, typer.Option(help="Your name; labels are stored as human:<name>")],
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    port: Annotated[int, typer.Option(min=1024, max=65535)] = 8501,
+) -> None:
+    """Open the local review app (binds to 127.0.0.1 only; never deployed)."""
+    import subprocess
+    import sys
+
+    from git_affinity.review import app as review_app
+    from git_affinity.review.store import human_judge
+
+    human_judge(reviewer)  # validate before starting the server
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        review_app.__file__,
+        "--server.address",
+        "127.0.0.1",
+        "--server.port",
+        str(port),
+        "--server.headless",
+        "true",
+        "--browser.gatherUsageStats",
+        "false",
+        "--",
+        "--reviewer",
+        reviewer,
+        "--pool-run",
+        pool_run,
+    ]
+    typer.echo(f"review app: http://127.0.0.1:{port}  (Ctrl-C to stop; progress is saved)")
+    raise typer.Exit(subprocess.call(cmd))  # noqa: S603 - fixed argv, no shell

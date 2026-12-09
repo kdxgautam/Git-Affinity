@@ -481,6 +481,20 @@ async def ensure_query_set(engine: AsyncEngine, ds: RelevanceDataset) -> dict[st
     query ids judgments refer to."""
     from git_affinity.eval.harness import EvalQuery, save_query_set
 
+    marker = f"sha256={ds.content_sha256}"
+    async with engine.connect() as conn:
+        current = await conn.scalar(
+            text("SELECT description FROM eval_query_sets WHERE name = :n"), {"n": ds.name}
+        )
+        if current is not None and current.endswith(marker):
+            rows = (
+                await conn.execute(
+                    text("SELECT query_key, id FROM eval_queries WHERE query_set = :n"),
+                    {"n": ds.name},
+                )
+            ).all()
+            if len(rows) == len(ds.queries):
+                return {str(k): int(i) for k, i in rows}
     queries = [
         EvalQuery(
             key=q.id,
@@ -492,6 +506,6 @@ async def ensure_query_set(engine: AsyncEngine, ds: RelevanceDataset) -> dict[st
         for q in ds.queries
     ]
     _, ids = await save_query_set(
-        engine, ds.name, "relevance", queries, f"{ds.description} sha256={ds.content_sha256}"
+        engine, ds.name, "relevance", queries, f"{ds.description} {marker}"
     )
     return ids

@@ -143,3 +143,23 @@ def test_review_routing() -> None:
     assert J.needs_review(J.Judgment(grade=3, rationale="ok ok", uncertainty="medium"))
     assert not J.needs_review(J.Judgment(grade=3, rationale="ok ok", uncertainty="low"))
     assert not J.needs_review(J.Judgment(grade=0, rationale="ok ok", uncertainty="low"))
+
+
+def test_pilot_query_selection_is_pinned() -> None:
+    # The stage 1 pilot (docs/milestones/m41/pilot.jsonl) used exactly these queries.
+    assert [q.id for q in J.pilot_queries(DS)] == [
+        "am01",
+        "am04",
+        "co08",
+        "co13",
+        "ki05",
+        "ki10",
+        "me03",
+        "me08",
+        "nl09",
+        "nl19",
+        "te07",
+        "te17",
+        "ty09",
+        "ty10",
+    ]

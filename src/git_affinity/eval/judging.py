@@ -247,6 +247,26 @@ JUDGE_MODELS: Final = {
 # --- pilot selection --------------------------------------------------------------------
 
 
+def _pilot_choice(
+    ds: RelevanceDataset, rng: random.Random, per_category: int
+) -> list[RelevanceQuery]:
+    chosen: list[RelevanceQuery] = []
+    for cat in Category:
+        dev = sorted(
+            (q for q in ds.queries if q.category is cat and q.split == "dev"), key=lambda q: q.id
+        )
+        rng.shuffle(dev)
+        chosen.extend(dev[:per_category])
+    return sorted(chosen, key=lambda q: q.id)
+
+
+def pilot_queries(
+    ds: RelevanceDataset, *, per_category: int = 2, seed: int = ORDER_SEED
+) -> list[RelevanceQuery]:
+    """Dev-split queries only (validation/test stay untouched), `per_category` each."""
+    return _pilot_choice(ds, random.Random(seed), per_category)
+
+
 def select_pilot(
     ds: RelevanceDataset,
     pools: dict[str, dict[str, Any]],
@@ -255,19 +275,13 @@ def select_pilot(
     per_query: int = 10,
     seed: int = ORDER_SEED,
 ) -> list[tuple[str, int]]:
-    """Dev-split queries only (validation/test stay untouched). Per query: the top 2 of
-    each source that ran, every known-item target and constraint negative, then random
-    pool members up to `per_query`, so the pilot covers each source's top ranks."""
+    """Per pilot query: every known-item target, the top 2 of each source that ran,
+    up to 2 constraint negatives, then random pool members up to `per_query`, so the
+    pilot covers each source's top ranks. `pools` needs only the pilot queries.
+    One RNG drives both steps, so the frozen pilot (stage 1) is reproduced exactly."""
     rng = random.Random(seed)
-    chosen: list[RelevanceQuery] = []
-    for cat in Category:
-        dev = sorted(
-            (q for q in ds.queries if q.category is cat and q.split == "dev"), key=lambda q: q.id
-        )
-        rng.shuffle(dev)
-        chosen.extend(dev[:per_category])
     pairs: list[tuple[str, int]] = []
-    for q in sorted(chosen, key=lambda q: q.id):
+    for q in _pilot_choice(ds, rng, per_category):
         pool = pools[q.id]
         seeds: list[int] = [k["repository_id"] for k in pool["auxiliary"]["known_item"]]
         for name in ("semantic", "lexical", "exact_name", "fuzzy_name"):
