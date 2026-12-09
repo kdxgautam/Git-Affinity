@@ -618,3 +618,23 @@ def relevance_review(
     ]
     typer.echo(f"review app: http://127.0.0.1:{port}  (Ctrl-C to stop; progress is saved)")
     raise typer.Exit(subprocess.call(cmd))  # noqa: S603 - fixed argv, no shell
+
+
+@relevance_app.command("calibrate")
+def relevance_calibrate(
+    run_name: Annotated[str, typer.Option(help="Name for this calibration result")],
+    human: Annotated[str, typer.Option(help="Reviewer name used in the review app")],
+    judge_run: Annotated[list[str], typer.Option("--judge-run")],
+) -> None:
+    """Agreement of each judging run with the human's independent first grades."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.calibration import run_calibration
+    from git_affinity.review.store import human_judge
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            return await run_calibration(
+                engine, run_name, human_judge=human_judge(human), judge_runs=judge_run
+            )
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
