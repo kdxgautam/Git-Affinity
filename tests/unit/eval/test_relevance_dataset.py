@@ -160,3 +160,15 @@ def test_hard_constraints_are_checked_deterministically() -> None:
     assert recent.violations({"github_pushed_at": "2026-09-01T00:00:00+00:00"}) == []
     f = hc.to_filters("prod-x")
     assert f.languages == ["Go"] and f.stars_min == 100 and f.in_manifest == "prod-x"
+
+
+def test_held_out_test_split_needs_an_explicit_final_flag(ds: RelevanceDataset) -> None:
+    from git_affinity.eval.relevance import select_queries
+
+    dev_val = select_queries(ds, ["dev", "validation"])
+    assert {q.split for q in dev_val} == {"dev", "validation"} and len(dev_val) == 78
+    with pytest.raises(ValueError, match="held-out"):
+        select_queries(ds, ["dev", "test"])
+    assert len(select_queries(ds, ["test"], allow_test=True)) == 22
+    with pytest.raises(ValueError, match="unknown"):
+        select_queries(ds, ["train"])

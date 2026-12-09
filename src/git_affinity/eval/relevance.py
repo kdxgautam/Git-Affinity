@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
@@ -246,3 +247,19 @@ def dataset_report(ds: RelevanceDataset) -> dict[str, Any]:
         "reused": sum(1 for q in ds.queries if q.provenance.source != "new"),
         "tags": dict(Counter(t for q in ds.queries for t in q.tags)),
     }
+
+
+def select_queries(
+    ds: RelevanceDataset, splits: Sequence[str], *, allow_test: bool = False
+) -> list[RelevanceQuery]:
+    """Queries of the given splits. The held-out `test` split is refused unless the
+    caller states this is final reporting (`allow_test=True`), so it cannot be used
+    while choosing ranking configurations."""
+    unknown = set(splits) - {"dev", "validation", "test"}
+    if unknown:
+        raise ValueError(f"unknown splits {sorted(unknown)}")
+    if "test" in splits and not allow_test:
+        raise ValueError(
+            "the held-out test split is only for final reporting (pass allow_test=True)"
+        )
+    return [q for q in ds.queries if q.split in set(splits)]

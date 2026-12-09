@@ -1,6 +1,6 @@
 # M4.1 annotation pilot (for review; no model has been called)
 
-Dataset `relevance-v1` 1.0.0 (`508487ce57dbdff74de21521c7d05d6841e763df19c59e236c158da46a9493c2`), pool run `m41-pool-v1`, rubric `rubric-v1` (`b9a48c1b3c48`), prompt `judge-prompt-v1`, order seed 20261208. Pairs are shown in the judge's request order. Retrieval source, rank and score are hidden from the judge; they are listed here only under 'audit' for your review.
+Dataset `relevance-v1` 1.0.0 (`508487ce57dbdff74de21521c7d05d6841e763df19c59e236c158da46a9493c2`), pool run `m41-pool-v1`, rubric `rubric-v1` (`b9a48c1b3c48`), prompt `judge-prompt-v2`, order seed 20261208. Pairs are shown in the judge's request order. Retrieval source, rank and score are hidden from the judge; they are listed here only under 'audit' for your review.
 
 ## 1. [te17 · tech_discovery] WebAssembly runtime
 

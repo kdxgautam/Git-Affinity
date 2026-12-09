@@ -8,9 +8,16 @@ can be cross-checked against `pytrec_eval` (via `ir-measures`, a dev dependency)
   judged relevant documents.
 
 Incomplete judgments: unjudged documents count as non-relevant in the standard
-variants, which makes them lower bounds. `condensed=True` removes unjudged documents
-from the ranking first (Sakai's condensed lists), which estimates the metric as if the
-judged set were complete; both are reported, together with judged@k (coverage).
+variants. Assuming the existing judgments are correct, that makes P@k, RR@k and
+Success@k lower bounds of their complete-judgment values, but NOT nDCG, R@k or AP: a
+relevant document missing from the judgments lowers both the run's DCG and the ideal
+DCG (and enlarges the recall/AP denominator), so the reported value can be higher or
+lower than the complete-judgment value. R@k and AP are relative to the judged relevant
+pool, not to every relevant repository in the catalogue (absolute recall is not
+established). R@k is only meaningful for k up to the depth to which a source's results
+were pooled; beyond it the source's own deeper results are unjudged. `condensed=True`
+removes unjudged documents first (Sakai's condensed lists), another estimate, not a
+bound; both are reported, together with judged@k (coverage).
 
 Queries with no judged relevant document make recall/AP/nDCG undefined; they are
 returned as None and excluded from means (and counted separately).
