@@ -339,6 +339,10 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _consensus_metrics(item, config, summary)
     if kind == "relevance_pilot_analysis":
         _pilot_analysis_metrics(item, config, summary)
+    if kind == "relevance_strategy_labels":
+        _strategy_label_metrics(item, config, summary)
+    if kind == "relevance_baselines":
+        _baseline_metrics(item, config, summary)
     if kind == "relevance_label_provenance":
         item.params["assistance"] = _param(config.get("assistance"))
         item.tags["ga.relevance_labels"] = "provenance declaration (AI-assisted human labels)"
@@ -590,6 +594,58 @@ def _pilot_analysis_metrics(
     wf = h.get("without_flagged_queries") or {}
     for j, r in (wf.get("judges_stratified") or {}).items():
         _put(m, ("vs_human_without_flagged", j), r.get("metrics"))
+
+
+def _strategy_label_metrics(
+    item: ExportItem, config: dict[str, Any], summary: dict[str, Any]
+) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in (
+        "strategy",
+        "judges",
+        "stage_runs",
+        "audit_salt",
+        "audit_per_cell",
+        "votes_sha256",
+        "human_judge",
+    ):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = (
+        "strategy labels (AI reference, provisional); human grades separate (AI-assisted)"
+    )
+    for k in ("pairs", "audit_pairs", "human_graded_pairs", "spend_total_usd"):
+        if (x := _num(summary.get(k))) is not None:
+            m[metric_key("labels", k)] = x
+    _put(m, ("labels", "rate"), summary.get("rates"))
+    _put(m, ("labels", "luna_vs_flashlite"), summary.get("luna_vs_flashlite"))
+    _put(m, ("labels", "path"), summary.get("paths"))
+    _put(m, ("labels", "human_queue"), summary.get("human_queue"))
+    for run, sp in (summary.get("spend_by_stage") or {}).items():
+        _put(m, ("labels", "spend", run), sp)
+    for group in (
+        "coverage_by_split",
+        "paths_by_split",
+        "paths_by_category",
+        "grade_distribution_by_split",
+        "human_queue_by_split",
+    ):
+        for key, vals in (summary.get(group) or {}).items():
+            _put(m, ("labels", group, key), vals)
+
+
+def _baseline_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in ("labels_run", "human_judge", "labels_sha256", "status", "pool_depth", "split_policy"):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = f"effective labels ({config.get('status')})"
+    t["ga.result_status"] = str(config.get("status"))
+    _put(m, ("baseline", "label_source"), summary.get("label_sources"))
+    for key, vals in (summary.get("by_split_source") or {}).items():
+        _put(m, ("baseline", *key.split("/")), vals)
+    for key, vals in (summary.get("by_split_category_source") or {}).items():
+        _put(m, ("baseline_category", *key.split("/")), vals)
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------

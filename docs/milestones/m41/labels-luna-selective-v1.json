@@ -1,0 +1,199 @@
+{
+  "pairs": 5116,
+  "paths": {
+    "verified_agree": 1285,
+    "verified_lower": 677,
+    "third_unresolved": 60,
+    "flagged_evidence": 50,
+    "third_majority": 227,
+    "high_uncertainty": 39,
+    "luna_only": 2778
+  },
+  "rates": {
+    "verified_by_flashlite": 0.45699765441751367,
+    "escalated_to_flash38": 0.056098514464425334,
+    "routed_to_human": 0.029124315871774824
+  },
+  "luna_vs_flashlite": {
+    "pairs": 2364,
+    "exact": 0.5833333333333334,
+    "within_one": 0.9796954314720813,
+    "cross_threshold": 0.1281725888324873
+  },
+  "coverage_by_split": {
+    "dev": {
+      "pairs": 2849,
+      "ai_reference": 2765,
+      "adjudicate": 84,
+      "missing_judgment": 0
+    },
+    "test": {
+      "pairs": 1129,
+      "ai_reference": 1101,
+      "adjudicate": 28,
+      "missing_judgment": 0
+    },
+    "validation": {
+      "pairs": 1138,
+      "ai_reference": 1101,
+      "adjudicate": 37,
+      "missing_judgment": 0
+    }
+  },
+  "paths_by_split": {
+    "dev": {
+      "verified_agree": 767,
+      "verified_lower": 416,
+      "third_unresolved": 36,
+      "third_majority": 132,
+      "high_uncertainty": 21,
+      "luna_only": 1450,
+      "flagged_evidence": 27
+    },
+    "test": {
+      "verified_agree": 239,
+      "flagged_evidence": 12,
+      "verified_lower": 147,
+      "third_majority": 41,
+      "luna_only": 674,
+      "third_unresolved": 9,
+      "high_uncertainty": 7
+    },
+    "validation": {
+      "verified_agree": 279,
+      "third_majority": 54,
+      "high_uncertainty": 11,
+      "verified_lower": 114,
+      "third_unresolved": 15,
+      "luna_only": 654,
+      "flagged_evidence": 11
+    }
+  },
+  "paths_by_category": {
+    "ambiguous": {
+      "verified_agree": 195,
+      "verified_lower": 82,
+      "third_unresolved": 13,
+      "flagged_evidence": 1,
+      "third_majority": 9,
+      "high_uncertainty": 2
+    },
+    "contribution": {
+      "third_unresolved": 18,
+      "verified_agree": 156,
+      "luna_only": 476,
+      "verified_lower": 69,
+      "third_majority": 70,
+      "flagged_evidence": 13,
+      "high_uncertainty": 12
+    },
+    "known_item": {
+      "luna_only": 553,
+      "flagged_evidence": 3,
+      "verified_lower": 3,
+      "verified_agree": 86,
+      "third_unresolved": 5,
+      "high_uncertainty": 1
+    },
+    "metadata": {
+      "third_majority": 26,
+      "verified_lower": 65,
+      "verified_agree": 116,
+      "luna_only": 249,
+      "high_uncertainty": 4,
+      "third_unresolved": 7,
+      "flagged_evidence": 6
+    },
+    "nl_discovery": {
+      "luna_only": 721,
+      "verified_lower": 210,
+      "verified_agree": 340,
+      "third_majority": 68,
+      "high_uncertainty": 8,
+      "flagged_evidence": 15,
+      "third_unresolved": 4
+    },
+    "tech_discovery": {
+      "verified_lower": 222,
+      "luna_only": 482,
+      "verified_agree": 284,
+      "third_majority": 42,
+      "third_unresolved": 8,
+      "flagged_evidence": 11,
+      "high_uncertainty": 10
+    },
+    "typo": {
+      "luna_only": 297,
+      "verified_agree": 108,
+      "verified_lower": 26,
+      "third_majority": 12,
+      "high_uncertainty": 2,
+      "third_unresolved": 5,
+      "flagged_evidence": 1
+    }
+  },
+  "grade_distribution_by_split": {
+    "dev": {
+      "2": 376,
+      "3": 376,
+      "0": 1467,
+      "1": 546
+    },
+    "test": {
+      "3": 149,
+      "2": 123,
+      "1": 175,
+      "0": 654
+    },
+    "validation": {
+      "0": 598,
+      "3": 164,
+      "1": 211,
+      "2": 128
+    }
+  },
+  "human_queue": {
+    "adjudicate": 141,
+    "audit": 93
+  },
+  "human_queue_by_split": {
+    "dev": {
+      "adjudicate": 76,
+      "audit": 32
+    },
+    "test": {
+      "adjudicate": 28,
+      "audit": 29
+    },
+    "validation": {
+      "adjudicate": 37,
+      "audit": 32
+    }
+  },
+  "spend_by_stage": {
+    "m41-judge-full-gpt6luna": {
+      "counted": 1.2002683,
+      "committed": 1.2002683,
+      "unknown": 0.0,
+      "reserved": 0.0,
+      "counted_before_adjustments": 1.2002683
+    },
+    "m41-judge-full-flashlite-verify": {
+      "counted": 1.18277583,
+      "committed": 1.17649325,
+      "unknown": 0.00628258,
+      "reserved": 0.0,
+      "counted_before_adjustments": 1.18277583
+    },
+    "m41-judge-full-flash38-third": {
+      "counted": 0.43286175,
+      "committed": 0.43286175,
+      "unknown": 0.0,
+      "reserved": 0.0,
+      "counted_before_adjustments": 0.43286175
+    }
+  },
+  "spend_total_usd": 2.81590588,
+  "audit_pairs": 93,
+  "human_graded_pairs": 39
+}
