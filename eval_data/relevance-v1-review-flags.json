@@ -1,0 +1,16 @@
+{
+  "dataset": "relevance-v1",
+  "dataset_file_sha256": "ede7169087feac46ebab1c286f061dcad51067255b6b65f29527aa257648797b",
+  "note": "Review flags are kept outside the frozen dataset; relevance-v1.json is unchanged. A flagged query stays in the dataset and in every metric unless a report states otherwise.",
+  "flags": [
+    {
+      "query": "co08",
+      "flag": "intent_review",
+      "raised_by": "gautam",
+      "raised_at": "2026-12-10",
+      "reason": "The wording ('how to build from source and run the tests for a C++ graphics plugin') asks for procedural help, not repository discovery; the recorded intent is contribution discovery. Graders and judges may read it either way.",
+      "proposed_action": "Decide in the next dataset version (relevance-v2): reword to a discovery query, or keep it as a deliberately procedural query with explicit criteria. Report pilot results with and without co08 meanwhile.",
+      "status": "open"
+    }
+  ]
+}

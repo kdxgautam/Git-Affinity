@@ -152,30 +152,43 @@ class HumanLabel:
     first_grade: int
     grade: int
     revised_after_model: bool
+    external_assistance: dict[str, Any] | None = None  # declared after the fact
+
+    @property
+    def independent(self) -> bool:
+        """No AI influence at all: not revised after seeing the judges, and no external
+        AI assistance declared."""
+        return not self.external_assistance and not (
+            self.revised_after_model and self.grade != self.first_grade
+        )
 
     @property
     def source(self) -> str:
-        if self.revised_after_model and self.grade != self.first_grade:
-            return "human_ai_assisted"
-        return "human_independent"
+        return "human_independent" if self.independent else "human_ai_assisted"
 
 
 def effective_labels(
     outcomes: Sequence[Outcome], human: Mapping[tuple[str, int], HumanLabel]
 ) -> dict[tuple[str, int], dict[str, Any]]:
     """Per pair, with provenance:
-    - `human_independent`: the reviewer's grade, given blind and never changed;
-    - `human_ai_assisted`: the reviewer changed the grade after seeing the models
-      (the final grade is used as the label; the independent grade is kept alongside);
+    - `human_independent`: the reviewer's own blind grade, no AI involvement;
+    - `human_ai_assisted`: the reviewer graded with AI help (declared external
+      assistance, or a change after seeing the judges); the final grade is the label;
     - `ai_reference`: the cross-model consensus grade (no human grade exists);
     - `pending`: an adjudication pair without a human grade (no label).
-    Model evaluation always uses `independent_grade`, never AI-assisted grades."""
+    `first_grade` (given before the judges were shown) is kept alongside; it is free
+    of the judges' influence but, with external assistance, not of all AI influence."""
     out: dict[tuple[str, int], dict[str, Any]] = {}
     for o in outcomes:
         key = (o.query, o.repository_id)
         if key in human:
             h = human[key]
-            out[key] = {"grade": h.grade, "source": h.source, "independent_grade": h.first_grade}
+            out[key] = {
+                "grade": h.grade,
+                "source": h.source,
+                "first_grade": h.first_grade,
+                "assistance": h.external_assistance,
+            }
         elif o.ai_grade is not None:
             out[key] = {"grade": o.ai_grade, "source": "ai_reference"}
         else:
@@ -284,14 +297,17 @@ async def load_human_labels(
             await conn.execute(
                 text(
                     "SELECT q.query_key, j.repository_id, j.first_grade, j.grade, "
-                    "j.revised_after_model FROM eval_judgments j "
+                    "j.revised_after_model, j.judge_config -> 'assistance' "
+                    "FROM eval_judgments j "
                     "JOIN eval_queries q ON q.id = j.query_id WHERE q.query_set = :s "
                     "AND j.judge = :h AND NOT j.skipped AND j.first_grade IS NOT NULL"
                 ),
                 {"s": query_set, "h": human_judge},
             )
         ).all()
-    return {(str(q), int(r)): HumanLabel(int(f), int(g), bool(rev)) for q, r, f, g, rev in rows}
+    return {
+        (str(q), int(r)): HumanLabel(int(f), int(g), bool(rev), a) for q, r, f, g, rev, a in rows
+    }
 
 
 async def run_consensus(

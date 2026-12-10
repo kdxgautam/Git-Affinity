@@ -20,6 +20,7 @@ are used.
 
 from __future__ import annotations
 
+import json
 import random
 import statistics
 from collections import defaultdict
@@ -117,7 +118,19 @@ def _weighted(rows: Sequence[tuple[float, int, int]]) -> dict[str, float | None]
     """rows: (weight, human, model). Weighted exact/within-one/QWK/binary/severe."""
     tw = sum(w for w, _, _ in rows)
     if tw == 0:
-        return dict.fromkeys(("exact", "within_one", "qwk", "binary_f1", "severe_rate"), None)
+        return dict.fromkeys(
+            (
+                "exact",
+                "within_one",
+                "qwk",
+                "mae",
+                "binary_precision",
+                "binary_recall",
+                "binary_f1",
+                "severe_rate",
+            ),
+            None,
+        )
     obs = [[0.0] * K for _ in range(K)]
     for w, h, m in rows:
         obs[h][m] += w
@@ -137,6 +150,9 @@ def _weighted(rows: Sequence[tuple[float, int, int]]) -> dict[str, float | None]
         "exact": sum(w for w, h, m in rows if h == m) / tw,
         "within_one": sum(w for w, h, m in rows if abs(h - m) <= 1) / tw,
         "qwk": None if den == 0 else 1 - num / den,
+        "mae": sum(w * abs(h - m) for w, h, m in rows) / tw,
+        "binary_precision": tp / (tp + fp) if tp + fp else None,
+        "binary_recall": tp / (tp + fn) if tp + fn else None,
         "binary_f1": f1,
         "severe_rate": sum(w for w, h, m in rows if abs(h - m) >= 2) / tw,
     }
@@ -194,14 +210,26 @@ def _bootstrap(
     }
 
 
+def _confusion(
+    pairs: Sequence[tuple[int, int]], weights: Sequence[float] | None = None
+) -> list[list[float]]:
+    m = [[0.0] * K for _ in range(K)]
+    for i, (h, g) in enumerate(pairs):
+        m[h][g] += weights[i] if weights else 1.0
+    return [[round(x, 2) for x in row] for row in m]
+
+
 def judges_vs_human(
     votes: Mapping[tuple[str, int], Mapping[str, C.Vote]],
     strata: Mapping[tuple[str, int], str],
     human: Mapping[tuple[str, int], int],
     judges: Sequence[str],
+    categories: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Each judge against independent human grades: on the audit subset, on the
-    disagreement (adjudication) subset, and stratified over the whole pilot."""
+    """Each judge against human grades: on the audit subset, on the disagreement
+    (adjudication) subset, and stratified over the whole pilot. Per-category figures
+    are unweighted over graded pairs (mixed strata; a handful of pairs each)."""
+    categories = categories or {}
     graded = [k for k in strata if k in human]
 
     def pair_value(j: str) -> Callable[[tuple[str, int]], tuple[int, int]]:
@@ -229,6 +257,7 @@ def judges_vs_human(
             keys = [k for k in graded if strata[k] == stratum and j in votes[k]]
             res[subset] = {
                 "n": len(keys),
+                "confusion_human_rows_model_cols": _confusion([pair_value(j)(k) for k in keys]),
                 "metrics": unweighted(j)(keys),
                 "ci95": _bootstrap(keys, strata, unweighted(j)),
                 "severe": [
@@ -247,6 +276,21 @@ def judges_vs_human(
             "n": len(keys),
             "metrics": stratified(j)(keys),
             "ci95": _bootstrap(keys, strata, stratified(j)),
+            "confusion_weighted_to_140_pairs": _confusion(
+                [(h, m) for _, h, m in _stratified(keys, strata, pair_value(j))],
+                [w * len(strata) for w, _, _ in _stratified(keys, strata, pair_value(j))],
+            ),
+        }
+        cats: dict[str, list[tuple[str, int]]] = defaultdict(list)
+        for k in keys:
+            cats[categories.get(k[0], "unknown")].append(k)
+        res["per_category_unweighted"] = {
+            c: {
+                "n": len(ks),
+                "audit": sum(strata[k] == "ai_reference" for k in ks),
+                **unweighted(j)(ks),
+            }
+            for c, ks in sorted(cats.items())
         }
         out[j] = res
     return out
@@ -374,6 +418,7 @@ async def build_plan(
     evidence: Mapping[int, Any],
     *,
     human_judge: str | None,
+    exclude_queries: Sequence[str] = (),
 ) -> dict[str, Any]:
     import tiktoken
     from sqlalchemy import text
@@ -382,6 +427,7 @@ async def build_plan(
 
     rubric = J.load_rubric()
     queries = ds.by_id()
+    cats = {q.id: q.category.value for q in ds.queries}
     pilot = J.select_pilot(ds, pools)
     pilot_set = set(pilot)
     enc = tiktoken.get_encoding("o200k_base")
@@ -510,20 +556,55 @@ async def build_plan(
     }
     if human_judge:
         labels = await C.load_human_labels(engine, ds.name, human_judge)
+        # The grade given before the judges were shown (first_grade) is compared.
         human = {k: v.first_grade for k, v in labels.items() if k in pilot_set}
+        assisted = sum(1 for k, v in labels.items() if k in pilot_set and not v.independent)
         plan["human"] = {
             "judge": human_judge,
-            "independent_grades": len(human),
-            "ai_assisted_revisions": sum(
-                1 for k, v in labels.items() if k in pilot_set and v.source == "human_ai_assisted"
+            "graded_pairs": len(human),
+            "fully_independent": len(human) - assisted,
+            "ai_assisted": assisted,
+            "reference_type": (
+                "independent human ground truth"
+                if assisted == 0
+                else "AI-assisted human reference (not independent ground truth): "
+                f"{assisted} of {len(human)} grades had AI assistance"
+            ),
+            "external_assistance": sorted(
+                {
+                    json.dumps(v.external_assistance, sort_keys=True)
+                    for k, v in labels.items()
+                    if k in pilot_set and v.external_assistance
+                }
             ),
             "graded_by_stratum": dict(_count(strata[k] for k in human)),
             "judges_vs_human": {
                 j.split(":")[1]: v
-                for j, v in judges_vs_human(votes, strata, human, [FL, F38, LUNA]).items()
+                for j, v in judges_vs_human(votes, strata, human, [FL, F38, LUNA], cats).items()
             },
             "strategies_vs_human": strategies_vs_human(replayed, strata, human),
         }
+        if exclude_queries:
+            keep = {k for k in strata if k[0] not in exclude_queries}
+            s2 = {k: strata[k] for k in keep}
+            v2 = {k: votes[k] for k in keep}
+            h2 = {k: g for k, g in human.items() if k in keep}
+            r2 = {
+                n: x | {"decisions": {k: d for k, d in x["decisions"].items() if k in keep}}
+                for n, x in replayed.items()
+            }
+            plan["human"]["without_flagged_queries"] = {
+                "excluded": sorted(exclude_queries),
+                "pairs": len(keep),
+                "judges_stratified": {
+                    j.split(":")[1]: {
+                        "metrics": v["stratified_overall"]["metrics"],
+                        "ci95": v["stratified_overall"]["ci95"],
+                    }
+                    for j, v in judges_vs_human(v2, s2, h2, [FL, F38, LUNA], cats).items()
+                },
+                "strategies": strategies_vs_human(r2, s2, h2),
+            }
     return plan
 
 
@@ -544,3 +625,30 @@ def _vs_consensus(
         if k in ref and d.grade is not None
     ]
     return {"n": len(both), **_weighted(both)}
+
+
+async def persist_plan(
+    engine: Any, run_name: str, plan: dict[str, Any], dataset_sha: str | None
+) -> None:
+    """Store the analysis as a durable run (kind `relevance_pilot_analysis`): the full
+    JSON as a measurement (MLflow artifact) and the plan as the run summary."""
+    import hashlib
+
+    from git_affinity.search.benchmark import Recorder, environment
+
+    blob = json.dumps(plan, sort_keys=True, default=str)
+    h = plan.get("human") or {}
+    rec = Recorder(engine, run_name)
+    await rec.start(
+        {
+            "kind": "relevance_pilot_analysis",
+            "dataset_sha256": dataset_sha,
+            "pilot_runs": PILOT_RUNS,
+            "human_judge": h.get("judge"),
+            "reference_type": h.get("reference_type"),
+            "analysis_sha256": hashlib.sha256(blob.encode()).hexdigest(),
+        },
+        environment(),
+    )
+    await rec.record([("analysis", "pilot_analysis", json.loads(blob))])
+    await rec.finish(json.loads(blob))

@@ -172,3 +172,17 @@ def test_held_out_test_split_needs_an_explicit_final_flag(ds: RelevanceDataset) 
     assert len(select_queries(ds, ["test"], allow_test=True)) == 22
     with pytest.raises(ValueError, match="unknown"):
         select_queries(ds, ["train"])
+
+
+def test_review_flags_are_outside_the_frozen_dataset() -> None:
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from git_affinity.eval.relevance import load_review_flags
+
+    flags = load_review_flags()
+    assert [f["flag"] for f in flags["co08"]] == ["intent_review"]
+    raw = json.loads(Path("eval_data/relevance-v1-review-flags.json").read_text())
+    actual = hashlib.sha256(Path("eval_data/relevance-v1.json").read_bytes()).hexdigest()
+    assert raw["dataset_file_sha256"] == actual  # the dataset itself is unchanged

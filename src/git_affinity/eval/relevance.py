@@ -263,3 +263,18 @@ def select_queries(
             "the held-out test split is only for final reporting (pass allow_test=True)"
         )
     return [q for q in ds.queries if q.split in set(splits)]
+
+
+REVIEW_FLAGS_PATH: Final = Path("eval_data/relevance-v1-review-flags.json")
+
+
+def load_review_flags(path: Path = REVIEW_FLAGS_PATH) -> dict[str, list[dict[str, Any]]]:
+    """Open review flags per query id. Flags live outside the frozen dataset file."""
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out: dict[str, list[dict[str, Any]]] = {}
+    for f in raw.get("flags", []):
+        if f.get("status") == "open":
+            out.setdefault(f["query"], []).append(f)
+    return out

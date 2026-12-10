@@ -191,3 +191,66 @@ async def load_queue(engine: AsyncEngine, consensus_run: str) -> dict[tuple[str,
     return {
         (r["query"], int(r["repository_id"])): r["human_queue"] for r in rows if r["human_queue"]
     }
+
+
+async def declare_assistance(
+    engine: AsyncEngine,
+    judge: str,
+    assistance: dict[str, Any],
+    *,
+    audit_run: str,
+) -> dict[str, Any]:
+    """Mark a reviewer's existing labels as AI-assisted (external assistance the app
+    could not see). Grades, first grades and history are untouched: the declaration is
+    merged into `judge_config.assistance`, and the before/after of every row is kept
+    in an audit run."""
+    import json
+
+    from git_affinity.search.benchmark import Recorder, environment
+
+    async with engine.begin() as conn:
+        rows = (
+            (
+                await conn.execute(
+                    text(
+                        "SELECT query_id, repository_id, judge_config, grade, first_grade "
+                        "FROM eval_judgments WHERE judge = :j ORDER BY query_id, repository_id"
+                    ),
+                    {"j": judge},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        await conn.execute(
+            text(
+                "UPDATE eval_judgments SET judge_config = COALESCE(judge_config, '{}'::jsonb) "
+                "|| jsonb_build_object('assistance', CAST(:a AS jsonb)) WHERE judge = :j"
+            ),
+            {"j": judge, "a": json.dumps(assistance)},
+        )
+    rec = Recorder(engine, audit_run)
+    await rec.start(
+        {"kind": "relevance_label_provenance", "judge": judge, "assistance": assistance},
+        environment(),
+    )
+    await rec.record(
+        [
+            (
+                f"label|{r['query_id']}|{r['repository_id']}",
+                "provenance_change",
+                {
+                    "query_id": r["query_id"],
+                    "repository_id": r["repository_id"],
+                    "grade": r["grade"],
+                    "first_grade": r["first_grade"],
+                    "judge_config_before": r["judge_config"],
+                    "assistance_added": assistance,
+                },
+            )
+            for r in rows
+        ]
+    )
+    summary = {"judge": judge, "rows_marked": len(rows)}
+    await rec.finish(summary)
+    return summary

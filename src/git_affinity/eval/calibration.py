@@ -183,7 +183,9 @@ async def run_calibration(
             (
                 await conn.execute(
                     text(
-                        "SELECT j.query_id, q.query_key, j.repository_id, j.first_grade, q.tags "
+                        "SELECT j.query_id, q.query_key, j.repository_id, j.first_grade, q.tags, "
+                        "j.judge_config -> 'assistance' AS assistance, j.revised_after_model, "
+                        "j.grade "
                         "FROM eval_judgments j JOIN eval_queries q ON q.id = j.query_id "
                         "WHERE j.judge = :h AND j.first_grade IS NOT NULL"
                     ),
@@ -211,6 +213,11 @@ async def run_calibration(
             "judge_runs": list(judge_runs),
             "judges": {r: c["judge"] for r, c in configs.items()},
             "human_labels": len(snapshot),
+            "human_labels_ai_assisted": sum(
+                1
+                for v in human.values()
+                if v["assistance"] or (v["revised_after_model"] and v["grade"] != v["first_grade"])
+            ),
             "human_labels_sha256": hashlib.sha256(json.dumps(snapshot).encode()).hexdigest(),
             "gates": GATES,
             "dataset_sha256": next(iter(configs.values()))["dataset_sha256"] if configs else None,

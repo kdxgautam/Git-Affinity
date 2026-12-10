@@ -101,3 +101,34 @@ async def test_model_judgments_are_fetched_per_pair(
     models = await load_models(pg_engine, [(qid, 1), (qid, 2)])
     assert [m["judge"] for m in models[(qid, 1)]] == ["llm:a:low:v", "llm:b:low:v"]
     assert (qid, 2) not in models and await load_models(pg_engine, []) == {}
+
+
+async def test_declared_assistance_keeps_grades_and_is_audited(
+    pg_engine: AsyncEngine, pg_store: PostgresIngestionStore
+) -> None:
+    from git_affinity.eval.consensus import load_human_labels
+    from git_affinity.review.store import declare_assistance
+    from git_affinity.search.benchmark import Recorder
+
+    await seed(pg_store, [Repo(i, f"r{i}") for i in (1, 2)])
+    ids = await ensure_query_set(pg_engine, dataset())
+    judge = human_judge("carol")
+    kw: dict[str, Any] = {"rationale": None, "uncertainty": "low", "skipped": False}
+    await save_human(
+        pg_engine, judge, task(ids["nl01"], 1), grade=2, revised_after_model=False, **kw
+    )
+    before = await load_human(pg_engine, judge)
+    out = await declare_assistance(pg_engine, judge, {"tool": "ChatGPT"}, audit_run="prov-1")
+    assert out["rows_marked"] == 1
+    after = await load_human(pg_engine, judge)
+    row_b, row_a = before[(ids["nl01"], 1)], after[(ids["nl01"], 1)]
+    assert (row_a["grade"], row_a["first_grade"], row_a["history"]) == (
+        row_b["grade"],
+        row_b["first_grade"],
+        row_b["history"],
+    )
+    labels = await load_human_labels(pg_engine, "rel-test", judge)
+    lab = labels[("nl01", 1)]
+    assert lab.source == "human_ai_assisted" and lab.external_assistance == {"tool": "ChatGPT"}
+    audit = await Recorder(pg_engine, "prov-1").load("provenance_change")
+    assert audit[0]["judge_config_before"] == {"kind": "human"}

@@ -337,6 +337,11 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _calibration_metrics(item, config, summary)
     if kind == "relevance_consensus":
         _consensus_metrics(item, config, summary)
+    if kind == "relevance_pilot_analysis":
+        _pilot_analysis_metrics(item, config, summary)
+    if kind == "relevance_label_provenance":
+        item.params["assistance"] = _param(config.get("assistance"))
+        item.tags["ga.relevance_labels"] = "provenance declaration (AI-assisted human labels)"
     rows = [{"key": x["key"], "kind": x["kind"], "payload": x["payload"]} for x in measurements]
     item.artifacts = {
         "summary.json": _json(summary),
@@ -423,13 +428,21 @@ def _calibration_metrics(item: ExportItem, config: dict[str, Any], summary: dict
         "judge_runs",
         "judges",
         "human_labels",
+        "human_labels_ai_assisted",
         "human_labels_sha256",
         "gates",
     ):
         if k in config:
             p[k] = _param(config[k])
+    assisted = config.get("human_labels_ai_assisted")
+    kind = (
+        "provenance not recorded"
+        if assisted is None
+        else ("independent" if assisted == 0 else f"{assisted} AI-assisted")
+    )
     t["ga.relevance_labels"] = (
-        f"human first grades ({config.get('human_labels')} pairs) vs provisional LLM judgments"
+        f"human first grades ({config.get('human_labels')} pairs; {kind}) "
+        "vs provisional LLM judgments"
     )
     for run, res in (summary.get("judges") or {}).items():
         base = ("calibration", run)
@@ -516,6 +529,67 @@ def _consensus_metrics(item: ExportItem, config: dict[str, Any], summary: dict[s
             m[metric_key("consensus", "audit", k)] = x
     if (x := _num(audit.get("n"))) is not None:
         m[metric_key("consensus", "audit", "n")] = x
+
+
+def _short(judge: str) -> str:
+    return judge.split(":")[1] if ":" in judge else judge
+
+
+def _put(m: dict[str, float], base: tuple[str, ...], metrics: dict[str, Any] | None) -> None:
+    for k, v in (metrics or {}).items():
+        if (x := _num(v)) is not None:
+            m[metric_key(*base, k)] = x
+
+
+def _put_ci(m: dict[str, float], base: tuple[str, ...], ci: dict[str, Any] | None) -> None:
+    for k, v in (ci or {}).items():
+        if v:
+            m[metric_key(*base, k, "ci_lo")] = float(v[0])
+            m[metric_key(*base, k, "ci_hi")] = float(v[1])
+
+
+def _pilot_analysis_metrics(
+    item: ExportItem, config: dict[str, Any], summary: dict[str, Any]
+) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in ("human_judge", "reference_type", "analysis_sha256", "pilot_runs"):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = str(config.get("reference_type") or "no human labels")
+    for name, s in (summary.get("strategies") or {}).items():
+        for k in (
+            "pilot_cost_per_pair_usd",
+            "pilot_routed_rate",
+            "full_remaining_cost_usd",
+            "full_remaining_cost_usd_after_2026",
+            "full_expected_human_pairs",
+        ):
+            if (x := _num(s.get(k))) is not None:
+                m[metric_key("strategy", name, k)] = x
+    for j, proj in (summary.get("projection") or {}).items():
+        for split, v in proj.items():
+            if (x := _num(v.get("cost_usd"))) is not None:
+                m[metric_key("projection", j, split, "cost_usd")] = x
+    h = summary.get("human") or {}
+    for k in ("graded_pairs", "fully_independent", "ai_assisted"):
+        if (x := _num(h.get(k))) is not None:
+            m[metric_key("human", k)] = x
+    for j, res in (h.get("judges_vs_human") or {}).items():
+        for subset in ("audit", "disagreement", "stratified_overall"):
+            r = res.get(subset) or {}
+            _put(m, ("vs_human", j, subset), r.get("metrics"))
+            _put_ci(m, ("vs_human", j, subset), r.get("ci95"))
+            if "n" in r:
+                m[metric_key("vs_human", j, subset, "n")] = float(r["n"])
+            if "severe" in r:
+                m[metric_key("vs_human", j, subset, "severe_count")] = float(len(r["severe"]))
+    for name, r in (h.get("strategies_vs_human") or {}).items():
+        _put(m, ("strategy_vs_human", name, "auto"), r.get("auto_accepted_labels"))
+        _put(m, ("strategy_vs_human", name, "final"), r.get("final_labels"))
+        _put_ci(m, ("strategy_vs_human", name), r.get("ci95"))
+    wf = h.get("without_flagged_queries") or {}
+    for j, r in (wf.get("judges_stratified") or {}).items():
+        _put(m, ("vs_human_without_flagged", j), r.get("metrics"))
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------

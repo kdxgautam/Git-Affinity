@@ -58,13 +58,13 @@ def test_human_overrides_ai_and_pending_has_no_label() -> None:
     assert labels[(some.query, some.repository_id)] == {
         "grade": 1,
         "source": "human_independent",
-        "independent_grade": 1,
+        "first_grade": 1,
+        "assistance": None,
     }
-    assert labels[(other.query, other.repository_id)] == {
-        "grade": 2,
-        "source": "human_ai_assisted",
-        "independent_grade": 0,
-    }
+    assert labels[(other.query, other.repository_id)]["source"] == "human_ai_assisted"
+    assert labels[(other.query, other.repository_id)]["first_grade"] == 0
+    # Declared external assistance makes even an unrevised grade AI-assisted.
+    assert C.HumanLabel(1, 1, False, {"tool": "ChatGPT"}).source == "human_ai_assisted"
     # Revised but unchanged still counts as independent.
     assert C.HumanLabel(2, 2, True).source == "human_independent"
     assert labels[("q0", 999)] == {"grade": None, "source": "pending"}

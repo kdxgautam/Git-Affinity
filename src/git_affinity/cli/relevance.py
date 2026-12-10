@@ -756,6 +756,9 @@ def relevance_plan(
     pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
     path: Annotated[Path, DATASET] = DEFAULT_DATASET,
     out: Annotated[Path | None, typer.Option(help="Also write the JSON here")] = None,
+    run_name: Annotated[
+        str | None, typer.Option(help="Persist as a durable run (exported to MLflow)")
+    ] = None,
 ) -> None:
     """Full-annotation cost projection from actual pilot usage, and an offline
     comparison of annotation strategies (with --human: against independent human
@@ -770,11 +773,56 @@ def relevance_plan(
     async def go() -> dict[str, Any]:
         async with _engine(_settings()) as engine:
             pools, evidence = await _load_pool(engine, pool_run)
-            return await build_plan(
-                engine, ds, pools, evidence, human_judge=human_judge(human) if human else None
+            from git_affinity.eval.relevance import load_review_flags
+
+            plan = await build_plan(
+                engine,
+                ds,
+                pools,
+                evidence,
+                human_judge=human_judge(human) if human else None,
+                exclude_queries=sorted(load_review_flags()),
             )
+            if run_name:
+                from git_affinity.eval.annotation_plan import persist_plan
+
+                await persist_plan(engine, run_name, plan, ds.content_sha256)
+            return plan
 
     result = json.dumps(_run(go), indent=2, default=str)
     if out:
         out.write_text(result + "\n", encoding="utf-8")
     typer.echo(result)
+
+
+@relevance_app.command("declare-assistance")
+def relevance_declare_assistance(
+    reviewer: Annotated[str, typer.Option()],
+    tool: Annotated[str, typer.Option(help="e.g. ChatGPT")],
+    use: Annotated[str, typer.Option(help="What the assistant was used for")],
+    model: Annotated[str, typer.Option(help="Assistant model, if known")] = "not recorded",
+) -> None:
+    """Mark all of a reviewer's labels as AI-assisted human annotations. Grades, first
+    grades and history are untouched; the before/after is kept in an audit run."""
+    from datetime import UTC, datetime
+
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.review.store import declare_assistance, human_judge
+
+    judge = human_judge(reviewer)
+    assistance = {
+        "tool": tool,
+        "model": model,
+        "use": use,
+        "declared_by": reviewer,
+        "declared_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "independent_of_ai": False,
+    }
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            return await declare_assistance(
+                engine, judge, assistance, audit_run=f"m41-provenance-{judge.split(':')[1]}"
+            )
+
+    typer.echo(json.dumps(_run(go), indent=2))

@@ -1,0 +1,672 @@
+{
+  "human_judge": "human:gautam",
+  "common_pairs": 39,
+  "common_queries": 13,
+  "judges": {
+    "m41-judge-pilot-flashlite": {
+      "judge": "llm:gemini-3.1-flash-lite:minimal:judge-prompt-v2",
+      "n_pairs": 39,
+      "metrics": {
+        "exact": 0.5384615384615384,
+        "within_one": 0.8717948717948718,
+        "qwk": 0.541743970315399,
+        "mae": 0.6153846153846154,
+        "binary_precision": 0.6666666666666666,
+        "binary_recall": 0.5263157894736842,
+        "binary_f1": 0.5882352941176471
+      },
+      "ci95": {
+        "exact": [
+          0.3888888888888889,
+          0.7
+        ],
+        "within_one": [
+          0.7272727272727273,
+          0.975609756097561
+        ],
+        "qwk": [
+          0.2761394101876675,
+          0.7567567567567568
+        ],
+        "mae": [
+          0.3939393939393939,
+          0.8387096774193549
+        ],
+        "binary_precision": [
+          0.4,
+          0.8461538461538461
+        ],
+        "binary_recall": [
+          0.2222222222222222,
+          0.8
+        ],
+        "binary_f1": [
+          0.2962962962962963,
+          0.7755102040816326
+        ]
+      },
+      "gates": {
+        "exact": {
+          "target": 0.8,
+          "value": 0.5384615384615384,
+          "ci95": [
+            0.3888888888888889,
+            0.7
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "within_one": {
+          "target": 0.95,
+          "value": 0.8717948717948718,
+          "ci95": [
+            0.7272727272727273,
+            0.975609756097561
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "qwk": {
+          "target": 0.75,
+          "value": 0.541743970315399,
+          "ci95": [
+            0.2761394101876675,
+            0.7567567567567568
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "binary_f1": {
+          "target": 0.85,
+          "value": 0.5882352941176471,
+          "ci95": [
+            0.2962962962962963,
+            0.7755102040816326
+          ],
+          "met": false,
+          "met_with_confidence": false
+        }
+      },
+      "confusion": [
+        [
+          9,
+          2,
+          1,
+          0
+        ],
+        [
+          0,
+          4,
+          3,
+          1
+        ],
+        [
+          2,
+          6,
+          5,
+          2
+        ],
+        [
+          1,
+          0,
+          0,
+          3
+        ]
+      ],
+      "per_category": {
+        "ambiguous": {
+          "n": 11,
+          "exact": 0.36363636363636365,
+          "within_one": 1.0,
+          "qwk": 0.4122137404580153,
+          "mae": 0.6363636363636364
+        },
+        "contribution": {
+          "n": 7,
+          "exact": 0.5714285714285714,
+          "within_one": 0.8571428571428571,
+          "qwk": 0.4166666666666665,
+          "mae": 0.5714285714285714
+        },
+        "known_item": {
+          "n": 2,
+          "exact": 1.0,
+          "within_one": 1.0,
+          "qwk": null,
+          "mae": 0.0
+        },
+        "metadata": {
+          "n": 6,
+          "exact": 0.3333333333333333,
+          "within_one": 0.5,
+          "qwk": 0.24999999999999978,
+          "mae": 1.3333333333333333
+        },
+        "nl_discovery": {
+          "n": 4,
+          "exact": 0.5,
+          "within_one": 1.0,
+          "qwk": 0.4285714285714286,
+          "mae": 0.5
+        },
+        "tech_discovery": {
+          "n": 5,
+          "exact": 0.8,
+          "within_one": 1.0,
+          "qwk": 0.9333333333333333,
+          "mae": 0.2
+        },
+        "typo": {
+          "n": 4,
+          "exact": 0.75,
+          "within_one": 0.75,
+          "qwk": 0.6799999999999999,
+          "mae": 0.5
+        }
+      },
+      "agreement_by_model_uncertainty": {
+        "low": {
+          "n": 36,
+          "exact": 0.5833333333333334
+        },
+        "medium": {
+          "n": 3,
+          "exact": 0.0
+        }
+      },
+      "severe_disagreements": [
+        {
+          "query": "ty10",
+          "repository_id": 1374693924,
+          "category": "typo",
+          "human": 1,
+          "model": 3,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "co08",
+          "repository_id": 1270727180,
+          "category": "contribution",
+          "human": 0,
+          "model": 2,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "me03",
+          "repository_id": 263721211,
+          "category": "metadata",
+          "human": 2,
+          "model": 0,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "me03",
+          "repository_id": 1131000062,
+          "category": "metadata",
+          "human": 2,
+          "model": 0,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "me08",
+          "repository_id": 301972332,
+          "category": "metadata",
+          "human": 3,
+          "model": 0,
+          "model_uncertainty": "low"
+        }
+      ],
+      "cost_and_latency": {
+        "cost_per_valid_judgment_usd": 0.000526,
+        "spend": {
+          "counted": 0.073608,
+          "committed": 0.073608,
+          "unknown": 0.0,
+          "reserved": 0.0,
+          "counted_before_adjustments": 0.073608
+        },
+        "latency_ms": {
+          "p50": 1144.2,
+          "p95": 10796.0
+        },
+        "tokens": {
+          "input_mean": 1688.2,
+          "output_mean": 62.6,
+          "thinking_mean": 0.0
+        },
+        "requests": {
+          "ok": 140,
+          "invalid_output": 2
+        }
+      }
+    },
+    "m41-judge-pilot-flash38": {
+      "judge": "llm:gemini-3.8-flash:low:judge-prompt-v2",
+      "n_pairs": 39,
+      "metrics": {
+        "exact": 0.6153846153846154,
+        "within_one": 0.9487179487179487,
+        "qwk": 0.7469879518072289,
+        "mae": 0.4358974358974359,
+        "binary_precision": 0.9,
+        "binary_recall": 0.47368421052631576,
+        "binary_f1": 0.6206896551724138
+      },
+      "ci95": {
+        "exact": [
+          0.42,
+          0.8048780487804879
+        ],
+        "within_one": [
+          0.8571428571428571,
+          1.0
+        ],
+        "qwk": [
+          0.484029484029484,
+          0.9165261382799326
+        ],
+        "mae": [
+          0.21212121212121213,
+          0.6486486486486487
+        ],
+        "binary_precision": [
+          0.75,
+          1.0
+        ],
+        "binary_recall": [
+          0.2,
+          0.7777777777777778
+        ],
+        "binary_f1": [
+          0.33333333333333337,
+          0.8333333333333334
+        ]
+      },
+      "gates": {
+        "exact": {
+          "target": 0.8,
+          "value": 0.6153846153846154,
+          "ci95": [
+            0.42,
+            0.8048780487804879
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "within_one": {
+          "target": 0.95,
+          "value": 0.9487179487179487,
+          "ci95": [
+            0.8571428571428571,
+            1.0
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "qwk": {
+          "target": 0.75,
+          "value": 0.7469879518072289,
+          "ci95": [
+            0.484029484029484,
+            0.9165261382799326
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "binary_f1": {
+          "target": 0.85,
+          "value": 0.6206896551724138,
+          "ci95": [
+            0.33333333333333337,
+            0.8333333333333334
+          ],
+          "met": false,
+          "met_with_confidence": false
+        }
+      },
+      "confusion": [
+        [
+          11,
+          1,
+          0,
+          0
+        ],
+        [
+          2,
+          5,
+          1,
+          0
+        ],
+        [
+          2,
+          8,
+          4,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          4
+        ]
+      ],
+      "per_category": {
+        "ambiguous": {
+          "n": 11,
+          "exact": 0.45454545454545453,
+          "within_one": 0.8181818181818182,
+          "qwk": 0.29032258064516125,
+          "mae": 0.7272727272727273
+        },
+        "contribution": {
+          "n": 7,
+          "exact": 0.7142857142857143,
+          "within_one": 1.0,
+          "qwk": 0.8055555555555556,
+          "mae": 0.2857142857142857
+        },
+        "known_item": {
+          "n": 2,
+          "exact": 1.0,
+          "within_one": 1.0,
+          "qwk": null,
+          "mae": 0.0
+        },
+        "metadata": {
+          "n": 6,
+          "exact": 0.6666666666666666,
+          "within_one": 1.0,
+          "qwk": 0.8571428571428571,
+          "mae": 0.3333333333333333
+        },
+        "nl_discovery": {
+          "n": 4,
+          "exact": 0.0,
+          "within_one": 1.0,
+          "qwk": 0.2727272727272728,
+          "mae": 1.0
+        },
+        "tech_discovery": {
+          "n": 5,
+          "exact": 0.8,
+          "within_one": 1.0,
+          "qwk": 0.9333333333333333,
+          "mae": 0.2
+        },
+        "typo": {
+          "n": 4,
+          "exact": 1.0,
+          "within_one": 1.0,
+          "qwk": 1.0,
+          "mae": 0.0
+        }
+      },
+      "agreement_by_model_uncertainty": {
+        "low": {
+          "n": 38,
+          "exact": 0.6052631578947368
+        },
+        "medium": {
+          "n": 1,
+          "exact": 1.0
+        }
+      },
+      "severe_disagreements": [
+        {
+          "query": "am04",
+          "repository_id": 1038196191,
+          "category": "ambiguous",
+          "human": 2,
+          "model": 0,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "am04",
+          "repository_id": 1270846706,
+          "category": "ambiguous",
+          "human": 2,
+          "model": 0,
+          "model_uncertainty": "low"
+        }
+      ],
+      "cost_and_latency": {
+        "cost_per_valid_judgment_usd": 0.001517,
+        "spend": {
+          "counted": 0.21236025,
+          "committed": 0.21236025,
+          "unknown": 0.0,
+          "reserved": 0.0,
+          "counted_before_adjustments": 0.21236025
+        },
+        "latency_ms": {
+          "p50": 7335.4,
+          "p95": 41752.8
+        },
+        "tokens": {
+          "input_mean": 1688.2,
+          "output_mean": 66.8,
+          "thinking_mean": 0.0
+        },
+        "requests": {
+          "ok": 140
+        }
+      }
+    },
+    "m41-judge-pilot-gpt6luna": {
+      "judge": "llm:gpt-6-luna:medium:judge-prompt-v2",
+      "n_pairs": 39,
+      "metrics": {
+        "exact": 0.6153846153846154,
+        "within_one": 0.9487179487179487,
+        "qwk": 0.775923392612859,
+        "mae": 0.4358974358974359,
+        "binary_precision": 0.7894736842105263,
+        "binary_recall": 0.7894736842105263,
+        "binary_f1": 0.7894736842105263
+      },
+      "ci95": {
+        "exact": [
+          0.3902439024390244,
+          0.84375
+        ],
+        "within_one": [
+          0.8823529411764706,
+          1.0
+        ],
+        "qwk": [
+          0.531812725090036,
+          0.9332220367278798
+        ],
+        "mae": [
+          0.15789473684210525,
+          0.7169811320754716
+        ],
+        "binary_precision": [
+          0.6,
+          1.0
+        ],
+        "binary_recall": [
+          0.5,
+          1.0
+        ],
+        "binary_f1": [
+          0.5555555555555556,
+          0.9333333333333333
+        ]
+      },
+      "gates": {
+        "exact": {
+          "target": 0.8,
+          "value": 0.6153846153846154,
+          "ci95": [
+            0.3902439024390244,
+            0.84375
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "within_one": {
+          "target": 0.95,
+          "value": 0.9487179487179487,
+          "ci95": [
+            0.8823529411764706,
+            1.0
+          ],
+          "met": false,
+          "met_with_confidence": false
+        },
+        "qwk": {
+          "target": 0.75,
+          "value": 0.775923392612859,
+          "ci95": [
+            0.531812725090036,
+            0.9332220367278798
+          ],
+          "met": true,
+          "met_with_confidence": false
+        },
+        "binary_f1": {
+          "target": 0.85,
+          "value": 0.7894736842105263,
+          "ci95": [
+            0.5555555555555556,
+            0.9333333333333333
+          ],
+          "met": false,
+          "met_with_confidence": false
+        }
+      },
+      "confusion": [
+        [
+          10,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          2,
+          2
+        ],
+        [
+          0,
+          4,
+          6,
+          5
+        ],
+        [
+          0,
+          0,
+          0,
+          4
+        ]
+      ],
+      "per_category": {
+        "ambiguous": {
+          "n": 11,
+          "exact": 0.2727272727272727,
+          "within_one": 0.9090909090909091,
+          "qwk": 0.5328185328185329,
+          "mae": 0.8181818181818182
+        },
+        "contribution": {
+          "n": 7,
+          "exact": 0.5714285714285714,
+          "within_one": 0.8571428571428571,
+          "qwk": 0.4878048780487805,
+          "mae": 0.5714285714285714
+        },
+        "known_item": {
+          "n": 2,
+          "exact": 1.0,
+          "within_one": 1.0,
+          "qwk": null,
+          "mae": 0.0
+        },
+        "metadata": {
+          "n": 6,
+          "exact": 0.8333333333333334,
+          "within_one": 1.0,
+          "qwk": 0.9230769230769231,
+          "mae": 0.16666666666666666
+        },
+        "nl_discovery": {
+          "n": 4,
+          "exact": 0.5,
+          "within_one": 1.0,
+          "qwk": 0.20000000000000007,
+          "mae": 0.5
+        },
+        "tech_discovery": {
+          "n": 5,
+          "exact": 0.8,
+          "within_one": 1.0,
+          "qwk": 0.9333333333333333,
+          "mae": 0.2
+        },
+        "typo": {
+          "n": 4,
+          "exact": 1.0,
+          "within_one": 1.0,
+          "qwk": 1.0,
+          "mae": 0.0
+        }
+      },
+      "agreement_by_model_uncertainty": {
+        "high": {
+          "n": 2,
+          "exact": 0.0
+        },
+        "low": {
+          "n": 26,
+          "exact": 0.6538461538461539
+        },
+        "medium": {
+          "n": 11,
+          "exact": 0.6363636363636364
+        }
+      },
+      "severe_disagreements": [
+        {
+          "query": "co13",
+          "repository_id": 74436222,
+          "category": "contribution",
+          "human": 1,
+          "model": 3,
+          "model_uncertainty": "low"
+        },
+        {
+          "query": "am01",
+          "repository_id": 1428706006,
+          "category": "ambiguous",
+          "human": 1,
+          "model": 3,
+          "model_uncertainty": "low"
+        }
+      ],
+      "cost_and_latency": {
+        "cost_per_valid_judgment_usd": 0.000239,
+        "spend": {
+          "counted": 0.0334726,
+          "committed": 0.0334726,
+          "unknown": 0.0,
+          "reserved": 0.0,
+          "counted_before_adjustments": 0.0334726
+        },
+        "latency_ms": {
+          "p50": 2025.3,
+          "p95": 3698.7
+        },
+        "tokens": {
+          "input_mean": 1535.2,
+          "output_mean": 171.1,
+          "thinking_mean": 95.5
+        },
+        "requests": {
+          "ok": 140
+        }
+      }
+    }
+  }
+}

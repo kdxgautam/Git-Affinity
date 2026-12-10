@@ -1,0 +1,1767 @@
+{
+  "pilot_runs": {
+    "gemini-3.1-flash-lite": {
+      "requests": 142,
+      "valid_judgments": 140,
+      "cost_usd": 0.073608,
+      "cost_per_valid_judgment_usd": 0.0005257714285714286,
+      "invalid_overhead": 0.01891572018853438
+    },
+    "gemini-3.8-flash": {
+      "requests": 140,
+      "valid_judgments": 140,
+      "cost_usd": 0.21236025,
+      "cost_per_valid_judgment_usd": 0.0015168589285714286,
+      "invalid_overhead": 0.0
+    },
+    "gpt-6-luna": {
+      "requests": 140,
+      "valid_judgments": 140,
+      "cost_usd": 0.0334726,
+      "cost_per_valid_judgment_usd": 0.00023909,
+      "invalid_overhead": 0.0
+    }
+  },
+  "token_scaling": {
+    "gemini-3.1-flash-lite": {
+      "actual_over_local_prompt_tokens": 1.1636,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 73.9,
+        "contribution": 68.2,
+        "known_item": 54.8,
+        "metadata": 63.9,
+        "nl_discovery": 61.4,
+        "tech_discovery": 55.9,
+        "typo": 60.5
+      }
+    },
+    "gemini-3.8-flash": {
+      "actual_over_local_prompt_tokens": 1.1636,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 77.8,
+        "contribution": 68.0,
+        "known_item": 62.4,
+        "metadata": 64.7,
+        "nl_discovery": 66.8,
+        "tech_discovery": 62.0,
+        "typo": 66.2
+      }
+    },
+    "gpt-6-luna": {
+      "actual_over_local_prompt_tokens": 1.0583,
+      "output_tokens_mean_by_category": {
+        "ambiguous": 173.6,
+        "contribution": 228.3,
+        "known_item": 117.9,
+        "metadata": 178.6,
+        "nl_discovery": 168.2,
+        "tech_discovery": 179.9,
+        "typo": 151.4
+      }
+    }
+  },
+  "remaining_pairs": 4976,
+  "remaining_by_split": {
+    "dev": 2709,
+    "test": 1129,
+    "validation": 1138
+  },
+  "projection": {
+    "gemini-3.1-flash-lite": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4596808,
+        "output_tokens": 166748,
+        "cost_usd": 1.4258,
+        "cost_usd_output_plus_50pct": 1.5532
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1909021,
+        "output_tokens": 69317,
+        "cost_usd": 0.5922,
+        "cost_usd_output_plus_50pct": 0.6452
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1917217,
+        "output_tokens": 69129,
+        "cost_usd": 0.594,
+        "cost_usd_output_plus_50pct": 0.6469
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 8423046,
+        "output_tokens": 305194,
+        "cost_usd": 2.612,
+        "cost_usd_output_plus_50pct": 2.8453
+      }
+    },
+    "gemini-3.8-flash": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4596808,
+        "output_tokens": 178655,
+        "cost_usd": 4.1176,
+        "cost_usd_output_plus_50pct": 4.4525
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1909021,
+        "output_tokens": 74424,
+        "cost_usd": 1.7109,
+        "cost_usd_output_plus_50pct": 1.8504
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1917217,
+        "output_tokens": 74433,
+        "cost_usd": 1.717,
+        "cost_usd_output_plus_50pct": 1.8566
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 8423046,
+        "output_tokens": 327512,
+        "cost_usd": 7.5455,
+        "cost_usd_output_plus_50pct": 8.1595
+      }
+    },
+    "gpt-6-luna": {
+      "dev": {
+        "pairs": 2709,
+        "input_tokens": 4181025,
+        "output_tokens": 474820,
+        "cost_usd": 0.6555,
+        "cost_usd_output_plus_50pct": 0.7742
+      },
+      "test": {
+        "pairs": 1129,
+        "input_tokens": 1736349,
+        "output_tokens": 194866,
+        "cost_usd": 0.2711,
+        "cost_usd_output_plus_50pct": 0.3198
+      },
+      "validation": {
+        "pairs": 1138,
+        "input_tokens": 1743804,
+        "output_tokens": 194413,
+        "cost_usd": 0.2716,
+        "cost_usd_output_plus_50pct": 0.3202
+      },
+      "all": {
+        "pairs": 4976,
+        "input_tokens": 7661178,
+        "output_tokens": 864099,
+        "cost_usd": 1.1982,
+        "cost_usd_output_plus_50pct": 1.4142
+      }
+    }
+  },
+  "projection_gemini_3_8_flash_after_2026": {
+    "dev": {
+      "pairs": 2709,
+      "input_tokens": 4596808,
+      "output_tokens": 178655,
+      "cost_usd": 8.2351,
+      "cost_usd_output_plus_50pct": 8.9051
+    },
+    "test": {
+      "pairs": 1129,
+      "input_tokens": 1909021,
+      "output_tokens": 74424,
+      "cost_usd": 3.4217,
+      "cost_usd_output_plus_50pct": 3.7008
+    },
+    "validation": {
+      "pairs": 1138,
+      "input_tokens": 1917217,
+      "output_tokens": 74433,
+      "cost_usd": 3.4341,
+      "cost_usd_output_plus_50pct": 3.7132
+    },
+    "all": {
+      "pairs": 4976,
+      "input_tokens": 8423046,
+      "output_tokens": 327512,
+      "cost_usd": 15.0909,
+      "cost_usd_output_plus_50pct": 16.3191
+    }
+  },
+  "strategies": {
+    "gpt6_luna_alone": {
+      "description": "GPT-6 Luna on every pair; human review when Luna's uncertainty is not low or the evidence is flagged.",
+      "pilot_cost_per_pair_usd": 0.000239,
+      "calls_per_pair": {
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 23,
+      "pilot_routed_rate": 0.164,
+      "full_remaining_cost_usd": 1.2,
+      "full_remaining_cost_usd_after_2026": 1.2,
+      "full_expected_human_pairs": 817,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 107,
+        "exact": 0.9252336448598131,
+        "within_one": 1.0,
+        "qwk": 0.9736874462068118,
+        "mae": 0.07476635514018691,
+        "binary_precision": 1.0,
+        "binary_recall": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "flashlite_alone": {
+      "description": "Flash-Lite on every pair; human review when its uncertainty is not low or the evidence is flagged.",
+      "pilot_cost_per_pair_usd": 0.000526,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0
+      },
+      "pilot_routed_to_human": 4,
+      "pilot_routed_rate": 0.029,
+      "full_remaining_cost_usd": 2.61,
+      "full_remaining_cost_usd_after_2026": 2.61,
+      "full_expected_human_pairs": 142,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 0.9572649572649573,
+        "within_one": 1.0,
+        "qwk": 0.9844757582994984,
+        "mae": 0.042735042735042736,
+        "binary_precision": 1.0,
+        "binary_recall": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "dual_flashlite_luna_escalate_flash38": {
+      "description": "Flash-Lite + Luna on every pair; exact agreement accepted; otherwise Gemini 3.8 Flash is added and consensus-v1 decides; high uncertainty or flagged evidence goes to a human.",
+      "pilot_cost_per_pair_usd": 0.001122,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0,
+        "gemini-3.8-flash": 0.236,
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 20,
+      "pilot_routed_rate": 0.143,
+      "full_remaining_cost_usd": 5.59,
+      "full_remaining_cost_usd_after_2026": 7.37,
+      "full_expected_human_pairs": 711,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 1.0,
+        "within_one": 1.0,
+        "qwk": 1.0,
+        "mae": 0.0,
+        "binary_precision": 1.0,
+        "binary_recall": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    },
+    "three_judge_consensus": {
+      "description": "All three judges on every pair; consensus-v1 decides.",
+      "pilot_cost_per_pair_usd": 0.002282,
+      "calls_per_pair": {
+        "gemini-3.1-flash-lite": 1.0,
+        "gemini-3.8-flash": 1.0,
+        "gpt-6-luna": 1.0
+      },
+      "pilot_routed_to_human": 23,
+      "pilot_routed_rate": 0.164,
+      "full_remaining_cost_usd": 11.36,
+      "full_remaining_cost_usd_after_2026": 18.9,
+      "full_expected_human_pairs": 817,
+      "auto_labels_vs_three_judge_consensus": {
+        "n": 117,
+        "exact": 1.0,
+        "within_one": 1.0,
+        "qwk": 1.0,
+        "mae": 0.0,
+        "binary_precision": 1.0,
+        "binary_recall": 1.0,
+        "binary_f1": 1.0,
+        "severe_rate": 0.0
+      }
+    }
+  },
+  "human": {
+    "judge": "human:gautam",
+    "graded_pairs": 39,
+    "fully_independent": 0,
+    "ai_assisted": 39,
+    "reference_type": "AI-assisted human reference (not independent ground truth): 39 of 39 grades had AI assistance",
+    "external_assistance": [
+      "{\"declared_at\": \"2026-12-09T14:38:58+00:00\", \"declared_by\": \"gautam\", \"independent_of_ai\": false, \"model\": \"not recorded\", \"tool\": \"ChatGPT\", \"use\": \"understanding repository functionality and suggested grades, consulted before the final decision; applied conservatively to all of this reviewer's labels\"}"
+    ],
+    "graded_by_stratum": {
+      "ai_reference": 16,
+      "adjudicate": 23
+    },
+    "judges_vs_human": {
+      "gemini-3.1-flash-lite": {
+        "audit": {
+          "n": 16,
+          "confusion_human_rows_model_cols": [
+            [
+              8.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              3.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.875,
+            "within_one": 1.0,
+            "qwk": 0.9544159544159544,
+            "mae": 0.125,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8,
+            "binary_f1": 0.8888888888888888,
+            "severe_rate": 0.0
+          },
+          "ci95": {
+            "exact": [
+              0.6428571428571429,
+              1.0
+            ],
+            "within_one": [
+              1.0,
+              1.0
+            ],
+            "qwk": [
+              0.7931034482758621,
+              1.0
+            ],
+            "mae": [
+              0.0,
+              0.35714285714285715
+            ],
+            "binary_precision": [
+              1.0,
+              1.0
+            ],
+            "binary_recall": [
+              0.3333333333333333,
+              1.0
+            ],
+            "binary_f1": [
+              0.5,
+              1.0
+            ],
+            "severe_rate": [
+              0.0,
+              0.0
+            ]
+          },
+          "severe": []
+        },
+        "disagreement": {
+          "n": 23,
+          "confusion_human_rows_model_cols": [
+            [
+              1.0,
+              1.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0,
+              3.0,
+              1.0
+            ],
+            [
+              2.0,
+              5.0,
+              4.0,
+              2.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.30434782608695654,
+            "within_one": 0.782608695652174,
+            "qwk": -0.07253886010362698,
+            "mae": 0.9565217391304348,
+            "binary_precision": 0.5454545454545454,
+            "binary_recall": 0.42857142857142855,
+            "binary_f1": 0.48,
+            "severe_rate": 0.21739130434782608
+          },
+          "ci95": {
+            "exact": [
+              0.13636363636363635,
+              0.46153846153846156
+            ],
+            "within_one": [
+              0.47619047619047616,
+              0.9615384615384616
+            ],
+            "qwk": [
+              -0.4683195592286502,
+              0.4193548387096774
+            ],
+            "mae": [
+              0.6190476190476191,
+              1.4210526315789473
+            ],
+            "binary_precision": [
+              0.0,
+              0.7777777777777778
+            ],
+            "binary_recall": [
+              0.0,
+              0.7857142857142857
+            ],
+            "binary_f1": [
+              0.0,
+              0.7272727272727273
+            ],
+            "severe_rate": [
+              0.037037037037037035,
+              0.5217391304347826
+            ]
+          },
+          "severe": [
+            {
+              "query": "co08",
+              "repository_id": 1270727180,
+              "human": 0,
+              "model": 2
+            },
+            {
+              "query": "me03",
+              "repository_id": 263721211,
+              "human": 2,
+              "model": 0
+            },
+            {
+              "query": "me03",
+              "repository_id": 1131000062,
+              "human": 2,
+              "model": 0
+            },
+            {
+              "query": "me08",
+              "repository_id": 301972332,
+              "human": 3,
+              "model": 0
+            },
+            {
+              "query": "ty10",
+              "repository_id": 1374693924,
+              "human": 1,
+              "model": 3
+            }
+          ]
+        },
+        "stratified_overall": {
+          "n": 39,
+          "metrics": {
+            "exact": 0.78125,
+            "within_one": 0.9642857142857143,
+            "qwk": 0.8615176426859044,
+            "mae": 0.26160714285714287,
+            "binary_precision": 0.875776397515528,
+            "binary_recall": 0.6971569839307787,
+            "binary_f1": 0.7763248451479697,
+            "severe_rate": 0.03571428571428571
+          },
+          "ci95": {
+            "exact": [
+              0.5942396313364056,
+              0.8948571428571429
+            ],
+            "within_one": [
+              0.9087301587301587,
+              0.9931547619047619
+            ],
+            "qwk": [
+              0.6717817469667264,
+              0.9357895151058157
+            ],
+            "mae": [
+              0.13299319727891157,
+              0.4578231292517007
+            ],
+            "binary_precision": [
+              0.7065390749601277,
+              0.9462746041015424
+            ],
+            "binary_recall": [
+              0.38380700936998496,
+              0.9132075471698113
+            ],
+            "binary_f1": [
+              0.5099563228668708,
+              0.9055787698849058
+            ],
+            "severe_rate": [
+              0.006845238095238095,
+              0.09126984126984128
+            ]
+          },
+          "confusion_weighted_to_140_pairs": [
+            [
+              59.5,
+              8.31,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              16.62,
+              3.0,
+              1.0
+            ],
+            [
+              2.0,
+              12.31,
+              11.31,
+              2.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              21.94
+            ]
+          ]
+        },
+        "per_category_unweighted": {
+          "ambiguous": {
+            "n": 11,
+            "audit": 2,
+            "exact": 0.36363636363636365,
+            "within_one": 1.0,
+            "qwk": 0.4122137404580153,
+            "mae": 0.6363636363636364,
+            "binary_precision": 0.6666666666666666,
+            "binary_recall": 0.6666666666666666,
+            "binary_f1": 0.6666666666666666,
+            "severe_rate": 0.0
+          },
+          "contribution": {
+            "n": 7,
+            "audit": 2,
+            "exact": 0.5714285714285714,
+            "within_one": 0.8571428571428571,
+            "qwk": 0.4166666666666665,
+            "mae": 0.5714285714285714,
+            "binary_precision": 0.3333333333333333,
+            "binary_recall": 0.5,
+            "binary_f1": 0.4,
+            "severe_rate": 0.14285714285714285
+          },
+          "known_item": {
+            "n": 2,
+            "audit": 2,
+            "exact": 1.0,
+            "within_one": 1.0,
+            "qwk": null,
+            "mae": 0.0,
+            "binary_precision": null,
+            "binary_recall": null,
+            "binary_f1": null,
+            "severe_rate": 0.0
+          },
+          "metadata": {
+            "n": 6,
+            "audit": 2,
+            "exact": 0.3333333333333333,
+            "within_one": 0.5,
+            "qwk": 0.24999999999999978,
+            "mae": 1.3333333333333333,
+            "binary_precision": 1.0,
+            "binary_recall": 0.2,
+            "binary_f1": 0.3333333333333333,
+            "severe_rate": 0.5
+          },
+          "nl_discovery": {
+            "n": 4,
+            "audit": 2,
+            "exact": 0.5,
+            "within_one": 1.0,
+            "qwk": 0.4285714285714286,
+            "mae": 0.5,
+            "binary_precision": 1.0,
+            "binary_recall": 0.6666666666666666,
+            "binary_f1": 0.8,
+            "severe_rate": 0.0
+          },
+          "tech_discovery": {
+            "n": 5,
+            "audit": 4,
+            "exact": 0.8,
+            "within_one": 1.0,
+            "qwk": 0.9333333333333333,
+            "mae": 0.2,
+            "binary_precision": 1.0,
+            "binary_recall": 0.5,
+            "binary_f1": 0.6666666666666666,
+            "severe_rate": 0.0
+          },
+          "typo": {
+            "n": 4,
+            "audit": 2,
+            "exact": 0.75,
+            "within_one": 0.75,
+            "qwk": 0.6799999999999999,
+            "mae": 0.5,
+            "binary_precision": 0.5,
+            "binary_recall": 1.0,
+            "binary_f1": 0.6666666666666666,
+            "severe_rate": 0.25
+          }
+        }
+      },
+      "gemini-3.8-flash": {
+        "audit": {
+          "n": 16,
+          "confusion_human_rows_model_cols": [
+            [
+              9.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              3.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.875,
+            "within_one": 1.0,
+            "qwk": 0.9561643835616438,
+            "mae": 0.125,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8,
+            "binary_f1": 0.8888888888888888,
+            "severe_rate": 0.0
+          },
+          "ci95": {
+            "exact": [
+              0.6666666666666666,
+              1.0
+            ],
+            "within_one": [
+              1.0,
+              1.0
+            ],
+            "qwk": [
+              0.8163265306122449,
+              1.0
+            ],
+            "mae": [
+              0.0,
+              0.3333333333333333
+            ],
+            "binary_precision": [
+              1.0,
+              1.0
+            ],
+            "binary_recall": [
+              0.3333333333333333,
+              1.0
+            ],
+            "binary_f1": [
+              0.5,
+              1.0
+            ],
+            "severe_rate": [
+              0.0,
+              0.0
+            ]
+          },
+          "severe": []
+        },
+        "disagreement": {
+          "n": 23,
+          "confusion_human_rows_model_cols": [
+            [
+              2.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              4.0,
+              1.0,
+              0.0
+            ],
+            [
+              2.0,
+              7.0,
+              3.0,
+              1.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.43478260869565216,
+            "within_one": 0.9130434782608695,
+            "qwk": 0.4390243902439026,
+            "mae": 0.6521739130434783,
+            "binary_precision": 0.8333333333333334,
+            "binary_recall": 0.35714285714285715,
+            "binary_f1": 0.5,
+            "severe_rate": 0.08695652173913043
+          },
+          "ci95": {
+            "exact": [
+              0.21739130434782608,
+              0.6470588235294118
+            ],
+            "within_one": [
+              0.7777777777777778,
+              1.0
+            ],
+            "qwk": [
+              0.11304347826086947,
+              0.7241379310344828
+            ],
+            "mae": [
+              0.375,
+              0.8947368421052632
+            ],
+            "binary_precision": [
+              0.6666666666666666,
+              1.0
+            ],
+            "binary_recall": [
+              0.0,
+              0.7142857142857143
+            ],
+            "binary_f1": [
+              0.0,
+              0.7692307692307693
+            ],
+            "severe_rate": [
+              0.0,
+              0.2222222222222222
+            ]
+          },
+          "severe": [
+            {
+              "query": "am04",
+              "repository_id": 1038196191,
+              "human": 2,
+              "model": 0
+            },
+            {
+              "query": "am04",
+              "repository_id": 1270846706,
+              "human": 2,
+              "model": 0
+            }
+          ]
+        },
+        "stratified_overall": {
+          "n": 39,
+          "metrics": {
+            "exact": 0.8026785714285715,
+            "within_one": 0.9857142857142858,
+            "qwk": 0.9102479219435757,
+            "mae": 0.21160714285714285,
+            "binary_precision": 0.9716312056737589,
+            "binary_recall": 0.6773794808405439,
+            "binary_f1": 0.7982520029133285,
+            "severe_rate": 0.014285714285714285
+          },
+          "ci95": {
+            "exact": [
+              0.6240740740740741,
+              0.9211428571428572
+            ],
+            "within_one": [
+              0.9647959183673469,
+              1.0
+            ],
+            "qwk": [
+              0.7811099491995229,
+              0.9645397787304165
+            ],
+            "mae": [
+              0.08961038961038961,
+              0.38720238095238096
+            ],
+            "binary_precision": [
+              0.9055099081681972,
+              1.0
+            ],
+            "binary_recall": [
+              0.3633205339184495,
+              0.9002601908065915
+            ],
+            "binary_f1": [
+              0.5296506904955322,
+              0.9294354838709679
+            ],
+            "severe_rate": [
+              0.0,
+              0.03520408163265306
+            ]
+          },
+          "confusion_weighted_to_140_pairs": [
+            [
+              67.81,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              8.31,
+              11.31,
+              1.0,
+              0.0
+            ],
+            [
+              2.0,
+              14.31,
+              10.31,
+              1.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              22.94
+            ]
+          ]
+        },
+        "per_category_unweighted": {
+          "ambiguous": {
+            "n": 11,
+            "audit": 2,
+            "exact": 0.45454545454545453,
+            "within_one": 0.8181818181818182,
+            "qwk": 0.29032258064516125,
+            "mae": 0.7272727272727273,
+            "binary_precision": 1.0,
+            "binary_recall": 0.16666666666666666,
+            "binary_f1": 0.2857142857142857,
+            "severe_rate": 0.18181818181818182
+          },
+          "contribution": {
+            "n": 7,
+            "audit": 2,
+            "exact": 0.7142857142857143,
+            "within_one": 1.0,
+            "qwk": 0.8055555555555556,
+            "mae": 0.2857142857142857,
+            "binary_precision": 0.6666666666666666,
+            "binary_recall": 1.0,
+            "binary_f1": 0.8,
+            "severe_rate": 0.0
+          },
+          "known_item": {
+            "n": 2,
+            "audit": 2,
+            "exact": 1.0,
+            "within_one": 1.0,
+            "qwk": null,
+            "mae": 0.0,
+            "binary_precision": null,
+            "binary_recall": null,
+            "binary_f1": null,
+            "severe_rate": 0.0
+          },
+          "metadata": {
+            "n": 6,
+            "audit": 2,
+            "exact": 0.6666666666666666,
+            "within_one": 1.0,
+            "qwk": 0.8571428571428571,
+            "mae": 0.3333333333333333,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8,
+            "binary_f1": 0.8888888888888888,
+            "severe_rate": 0.0
+          },
+          "nl_discovery": {
+            "n": 4,
+            "audit": 2,
+            "exact": 0.0,
+            "within_one": 1.0,
+            "qwk": 0.2727272727272728,
+            "mae": 1.0,
+            "binary_precision": null,
+            "binary_recall": 0.0,
+            "binary_f1": 0.0,
+            "severe_rate": 0.0
+          },
+          "tech_discovery": {
+            "n": 5,
+            "audit": 4,
+            "exact": 0.8,
+            "within_one": 1.0,
+            "qwk": 0.9333333333333333,
+            "mae": 0.2,
+            "binary_precision": 1.0,
+            "binary_recall": 0.5,
+            "binary_f1": 0.6666666666666666,
+            "severe_rate": 0.0
+          },
+          "typo": {
+            "n": 4,
+            "audit": 2,
+            "exact": 1.0,
+            "within_one": 1.0,
+            "qwk": 1.0,
+            "mae": 0.0,
+            "binary_precision": 1.0,
+            "binary_recall": 1.0,
+            "binary_f1": 1.0,
+            "severe_rate": 0.0
+          }
+        }
+      },
+      "gpt-6-luna": {
+        "audit": {
+          "n": 16,
+          "confusion_human_rows_model_cols": [
+            [
+              8.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              1.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              3.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.8125,
+            "within_one": 1.0,
+            "qwk": 0.9361702127659575,
+            "mae": 0.1875,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8,
+            "binary_f1": 0.8888888888888888,
+            "severe_rate": 0.0
+          },
+          "ci95": {
+            "exact": [
+              0.6111111111111112,
+              0.9444444444444444
+            ],
+            "within_one": [
+              1.0,
+              1.0
+            ],
+            "qwk": [
+              0.8401826484018264,
+              0.9831932773109243
+            ],
+            "mae": [
+              0.05263157894736842,
+              0.3888888888888889
+            ],
+            "binary_precision": [
+              1.0,
+              1.0
+            ],
+            "binary_recall": [
+              0.3333333333333333,
+              1.0
+            ],
+            "binary_f1": [
+              0.5,
+              1.0
+            ],
+            "severe_rate": [
+              0.0,
+              0.0
+            ]
+          },
+          "severe": []
+        },
+        "disagreement": {
+          "n": 23,
+          "confusion_human_rows_model_cols": [
+            [
+              2.0,
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              2.0,
+              2.0,
+              2.0
+            ],
+            [
+              0.0,
+              3.0,
+              6.0,
+              4.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "metrics": {
+            "exact": 0.4782608695652174,
+            "within_one": 0.9130434782608695,
+            "qwk": 0.5152224824355972,
+            "mae": 0.6086956521739131,
+            "binary_precision": 0.7333333333333333,
+            "binary_recall": 0.7857142857142857,
+            "binary_f1": 0.7586206896551724,
+            "severe_rate": 0.08695652173913043
+          },
+          "ci95": {
+            "exact": [
+              0.2857142857142857,
+              0.75
+            ],
+            "within_one": [
+              0.8260869565217391,
+              1.0
+            ],
+            "qwk": [
+              0.11167512690355341,
+              0.8484848484848485
+            ],
+            "mae": [
+              0.25,
+              0.875
+            ],
+            "binary_precision": [
+              0.5384615384615384,
+              0.9444444444444444
+            ],
+            "binary_recall": [
+              0.46153846153846156,
+              1.0
+            ],
+            "binary_f1": [
+              0.5142857142857142,
+              0.9333333333333333
+            ],
+            "severe_rate": [
+              0.0,
+              0.17391304347826086
+            ]
+          },
+          "severe": [
+            {
+              "query": "am01",
+              "repository_id": 1428706006,
+              "human": 1,
+              "model": 3
+            },
+            {
+              "query": "co13",
+              "repository_id": 74436222,
+              "human": 1,
+              "model": 3
+            }
+          ]
+        },
+        "stratified_overall": {
+          "n": 39,
+          "metrics": {
+            "exact": 0.7575892857142857,
+            "within_one": 0.9857142857142858,
+            "qwk": 0.9002430919512032,
+            "mae": 0.25669642857142855,
+            "binary_precision": 0.9096045197740112,
+            "binary_recall": 0.796044499381953,
+            "binary_f1": 0.8490441661173368,
+            "severe_rate": 0.014285714285714285
+          },
+          "ci95": {
+            "exact": [
+              0.5846938775510204,
+              0.9041666666666667
+            ],
+            "within_one": [
+              0.9714285714285714,
+              1.0
+            ],
+            "qwk": [
+              0.811982305409009,
+              0.955358949894469
+            ],
+            "mae": [
+              0.10571428571428572,
+              0.43167857142857147
+            ],
+            "binary_precision": [
+              0.808853459972863,
+              1.0
+            ],
+            "binary_recall": [
+              0.4882191780821918,
+              1.0
+            ],
+            "binary_f1": [
+              0.6196319018404909,
+              0.9662711638448206
+            ],
+            "severe_rate": [
+              0.0,
+              0.02857142857142857
+            ]
+          },
+          "confusion_weighted_to_140_pairs": [
+            [
+              60.5,
+              8.31,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              16.62,
+              2.0,
+              2.0
+            ],
+            [
+              0.0,
+              10.31,
+              6.0,
+              11.31
+            ],
+            [
+              0.0,
+              0.0,
+              0.0,
+              22.94
+            ]
+          ]
+        },
+        "per_category_unweighted": {
+          "ambiguous": {
+            "n": 11,
+            "audit": 2,
+            "exact": 0.2727272727272727,
+            "within_one": 0.9090909090909091,
+            "qwk": 0.5328185328185329,
+            "mae": 0.8181818181818182,
+            "binary_precision": 0.6666666666666666,
+            "binary_recall": 1.0,
+            "binary_f1": 0.8,
+            "severe_rate": 0.09090909090909091
+          },
+          "contribution": {
+            "n": 7,
+            "audit": 2,
+            "exact": 0.5714285714285714,
+            "within_one": 0.8571428571428571,
+            "qwk": 0.4878048780487805,
+            "mae": 0.5714285714285714,
+            "binary_precision": 0.0,
+            "binary_recall": 0.0,
+            "binary_f1": 0.0,
+            "severe_rate": 0.14285714285714285
+          },
+          "known_item": {
+            "n": 2,
+            "audit": 2,
+            "exact": 1.0,
+            "within_one": 1.0,
+            "qwk": null,
+            "mae": 0.0,
+            "binary_precision": null,
+            "binary_recall": null,
+            "binary_f1": null,
+            "severe_rate": 0.0
+          },
+          "metadata": {
+            "n": 6,
+            "audit": 2,
+            "exact": 0.8333333333333334,
+            "within_one": 1.0,
+            "qwk": 0.9230769230769231,
+            "mae": 0.16666666666666666,
+            "binary_precision": 1.0,
+            "binary_recall": 1.0,
+            "binary_f1": 1.0,
+            "severe_rate": 0.0
+          },
+          "nl_discovery": {
+            "n": 4,
+            "audit": 2,
+            "exact": 0.5,
+            "within_one": 1.0,
+            "qwk": 0.20000000000000007,
+            "mae": 0.5,
+            "binary_precision": 1.0,
+            "binary_recall": 0.3333333333333333,
+            "binary_f1": 0.5,
+            "severe_rate": 0.0
+          },
+          "tech_discovery": {
+            "n": 5,
+            "audit": 4,
+            "exact": 0.8,
+            "within_one": 1.0,
+            "qwk": 0.9333333333333333,
+            "mae": 0.2,
+            "binary_precision": 1.0,
+            "binary_recall": 1.0,
+            "binary_f1": 1.0,
+            "severe_rate": 0.0
+          },
+          "typo": {
+            "n": 4,
+            "audit": 2,
+            "exact": 1.0,
+            "within_one": 1.0,
+            "qwk": 1.0,
+            "mae": 0.0,
+            "binary_precision": 1.0,
+            "binary_recall": 1.0,
+            "binary_f1": 1.0,
+            "severe_rate": 0.0
+          }
+        }
+      }
+    },
+    "strategies_vs_human": {
+      "gpt6_luna_alone": {
+        "auto_accepted_labels": {
+          "exact": 0.766579634464752,
+          "within_one": 0.9832898172323761,
+          "qwk": 0.9116198393060171,
+          "mae": 0.25013054830287207,
+          "binary_precision": 0.9463087248322147,
+          "binary_recall": 0.8281938325991189,
+          "binary_f1": 0.8833202819107284,
+          "severe_rate": 0.01671018276762402
+        },
+        "final_labels": {
+          "exact": 0.8004464285714286,
+          "within_one": 0.9857142857142858,
+          "qwk": 0.9156514213434525,
+          "mae": 0.21383928571428573,
+          "binary_precision": 0.9558011049723757,
+          "binary_recall": 0.8553770086526576,
+          "binary_f1": 0.9028049575994782,
+          "severe_rate": 0.014285714285714285
+        },
+        "ci95": {
+          "auto_exact": [
+            0.5568511154546067,
+            0.9265782613623483
+          ],
+          "auto_severe_rate": [
+            0.0,
+            0.03305785123966942
+          ],
+          "final_exact": [
+            0.6213624338624338,
+            0.9394736842105263
+          ],
+          "final_severe_rate": [
+            0.0,
+            0.02857142857142857
+          ]
+        },
+        "human_graded_pairs_used": 39
+      },
+      "flashlite_alone": {
+        "auto_accepted_labels": {
+          "exact": 0.796875,
+          "within_one": 0.9632352941176471,
+          "qwk": 0.8679226075573434,
+          "mae": 0.24724264705882354,
+          "binary_precision": 0.9215686274509804,
+          "binary_recall": 0.6971569839307787,
+          "binary_f1": 0.7938071780436312,
+          "severe_rate": 0.03676470588235294
+        },
+        "final_labels": {
+          "exact": 0.8026785714285715,
+          "within_one": 0.9642857142857143,
+          "qwk": 0.8694386077367844,
+          "mae": 0.24017857142857144,
+          "binary_precision": 0.9215686274509804,
+          "binary_recall": 0.6971569839307787,
+          "binary_f1": 0.7938071780436312,
+          "severe_rate": 0.03571428571428571
+        },
+        "ci95": {
+          "auto_exact": [
+            0.6024208566108008,
+            0.9143389199255122
+          ],
+          "auto_severe_rate": [
+            0.007037943696450428,
+            0.09241071428571429
+          ],
+          "final_exact": [
+            0.6146428571428572,
+            0.9178571428571429
+          ],
+          "final_severe_rate": [
+            0.006845238095238095,
+            0.09126984126984128
+          ]
+        },
+        "human_graded_pairs_used": 39
+      },
+      "dual_flashlite_luna_escalate_flash38": {
+        "auto_accepted_labels": {
+          "exact": 0.9140625,
+          "within_one": 1.0,
+          "qwk": 0.969219468686056,
+          "mae": 0.0859375,
+          "binary_precision": 0.968,
+          "binary_recall": 0.7844408427876823,
+          "binary_f1": 0.8666069829901523,
+          "severe_rate": 0.0
+        },
+        "final_labels": {
+          "exact": 0.9263392857142857,
+          "within_one": 1.0,
+          "qwk": 0.9722909866238036,
+          "mae": 0.07366071428571429,
+          "binary_precision": 0.9768786127167631,
+          "binary_recall": 0.8355995055624227,
+          "binary_f1": 0.9007328447701534,
+          "severe_rate": 0.0
+        },
+        "ci95": {
+          "auto_exact": [
+            0.757093081134893,
+            0.9891968060122124
+          ],
+          "auto_severe_rate": [
+            0.0,
+            0.0
+          ],
+          "final_exact": [
+            0.7907142857142858,
+            0.9908730158730159
+          ],
+          "final_severe_rate": [
+            0.0,
+            0.0
+          ]
+        },
+        "human_graded_pairs_used": 39
+      },
+      "three_judge_consensus": {
+        "auto_accepted_labels": {
+          "exact": 0.9375,
+          "within_one": 1.0,
+          "qwk": 0.9776536312849162,
+          "mae": 0.0625,
+          "binary_precision": 1.0,
+          "binary_recall": 0.7999999999999999,
+          "binary_f1": 0.888888888888889,
+          "severe_rate": 0.0
+        },
+        "final_labels": {
+          "exact": 0.9477678571428572,
+          "within_one": 1.0,
+          "qwk": 0.9801957154192013,
+          "mae": 0.05223214285714286,
+          "binary_precision": 1.0,
+          "binary_recall": 0.8553770086526576,
+          "binary_f1": 0.9220519653564291,
+          "severe_rate": 0.0
+        },
+        "ci95": {
+          "auto_exact": [
+            0.7857142857142857,
+            1.0
+          ],
+          "auto_severe_rate": [
+            0.0,
+            0.0
+          ],
+          "final_exact": [
+            0.8209183673469388,
+            1.0
+          ],
+          "final_severe_rate": [
+            0.0,
+            0.0
+          ]
+        },
+        "human_graded_pairs_used": 39
+      }
+    },
+    "without_flagged_queries": {
+      "excluded": [
+        "co08"
+      ],
+      "pairs": 130,
+      "judges_stratified": {
+        "gemini-3.1-flash-lite": {
+          "metrics": {
+            "exact": 0.765934065934066,
+            "within_one": 0.9692307692307693,
+            "qwk": 0.8626233965833185,
+            "mae": 0.27252747252747256,
+            "binary_precision": 0.9020979020979021,
+            "binary_recall": 0.7010869565217391,
+            "binary_f1": 0.7889908256880733,
+            "severe_rate": 0.03076923076923077
+          },
+          "ci95": {
+            "exact": [
+              0.5454700854700855,
+              0.8931174089068826
+            ],
+            "within_one": [
+              0.9210256410256411,
+              0.9950226244343892
+            ],
+            "qwk": [
+              0.6180407064227449,
+              0.9400426905191472
+            ],
+            "mae": [
+              0.12893772893772895,
+              0.510940170940171
+            ],
+            "binary_precision": [
+              0.7822492930171852,
+              0.9616724738675958
+            ],
+            "binary_recall": [
+              0.3549993615119397,
+              0.9057815845824412
+            ],
+            "binary_f1": [
+              0.4950260869565217,
+              0.9135699759659827
+            ],
+            "severe_rate": [
+              0.004835164835164835,
+              0.07897435897435898
+            ]
+          }
+        },
+        "gemini-3.8-flash": {
+          "metrics": {
+            "exact": 0.7890109890109891,
+            "within_one": 0.9846153846153847,
+            "qwk": 0.9075287588426113,
+            "mae": 0.2263736263736264,
+            "binary_precision": 0.9728682170542636,
+            "binary_recall": 0.6820652173913044,
+            "binary_f1": 0.8019169329073483,
+            "severe_rate": 0.015384615384615385
+          },
+          "ci95": {
+            "exact": [
+              0.5663003663003663,
+              0.9194139194139195
+            ],
+            "within_one": [
+              0.9601809954751132,
+              1.0
+            ],
+            "qwk": [
+              0.7499938683000029,
+              0.9669215203983957
+            ],
+            "mae": [
+              0.09166666666666667,
+              0.4497041420118343
+            ],
+            "binary_precision": [
+              0.9069298952457695,
+              1.0
+            ],
+            "binary_recall": [
+              0.3533697632058288,
+              0.8903133903133903
+            ],
+            "binary_f1": [
+              0.5106048703849175,
+              0.927003573251659
+            ],
+            "severe_rate": [
+              0.0,
+              0.03981900452488688
+            ]
+          }
+        },
+        "gpt-6-luna": {
+          "metrics": {
+            "exact": 0.7296703296703297,
+            "within_one": 0.9846153846153847,
+            "qwk": 0.8906081083901344,
+            "mae": 0.28571428571428575,
+            "binary_precision": 0.9127725856697819,
+            "binary_recall": 0.7961956521739131,
+            "binary_f1": 0.8505079825834543,
+            "severe_rate": 0.015384615384615385
+          },
+          "ci95": {
+            "exact": [
+              0.5300699300699301,
+              0.8952380952380953
+            ],
+            "within_one": [
+              0.9705685618729096,
+              1.0
+            ],
+            "qwk": [
+              0.7710291664135069,
+              0.95114238467361
+            ],
+            "mae": [
+              0.11538461538461539,
+              0.4871794871794872
+            ],
+            "binary_precision": [
+              0.8187579214195183,
+              1.0
+            ],
+            "binary_recall": [
+              0.47358834244080145,
+              1.0
+            ],
+            "binary_f1": [
+              0.6065268643752327,
+              0.968299711815562
+            ],
+            "severe_rate": [
+              0.0,
+              0.029431438127090304
+            ]
+          }
+        }
+      },
+      "strategies": {
+        "gpt6_luna_alone": {
+          "auto_accepted_labels": {
+            "exact": 0.7333333333333334,
+            "within_one": 0.9816993464052288,
+            "qwk": 0.9027915092497606,
+            "mae": 0.2849673202614379,
+            "binary_precision": 0.9485294117647058,
+            "binary_recall": 0.8269230769230769,
+            "binary_f1": 0.8835616438356165,
+            "severe_rate": 0.018300653594771243
+          },
+          "final_labels": {
+            "exact": 0.7758241758241758,
+            "within_one": 0.9846153846153847,
+            "qwk": 0.9070553408095394,
+            "mae": 0.23956043956043957,
+            "binary_precision": 0.9573170731707317,
+            "binary_recall": 0.8532608695652174,
+            "binary_f1": 0.9022988505747127,
+            "severe_rate": 0.015384615384615385
+          },
+          "ci95": {
+            "auto_exact": [
+              0.48734927162472985,
+              0.9246247552751795
+            ],
+            "auto_severe_rate": [
+              0.0,
+              0.036036036036036036
+            ],
+            "final_exact": [
+              0.5719063545150502,
+              0.936923076923077
+            ],
+            "final_severe_rate": [
+              0.0,
+              0.029431438127090304
+            ]
+          },
+          "human_graded_pairs_used": 36
+        },
+        "flashlite_alone": {
+          "auto_accepted_labels": {
+            "exact": 0.782312925170068,
+            "within_one": 0.9682539682539683,
+            "qwk": 0.8692914916672146,
+            "mae": 0.25736961451247165,
+            "binary_precision": 0.9485294117647058,
+            "binary_recall": 0.7010869565217391,
+            "binary_f1": 0.80625,
+            "severe_rate": 0.031746031746031744
+          },
+          "final_labels": {
+            "exact": 0.7890109890109891,
+            "within_one": 0.9692307692307693,
+            "qwk": 0.8712964942039992,
+            "mae": 0.24945054945054945,
+            "binary_precision": 0.9485294117647058,
+            "binary_recall": 0.7010869565217391,
+            "binary_f1": 0.80625,
+            "severe_rate": 0.03076923076923077
+          },
+          "ci95": {
+            "auto_exact": [
+              0.5541564291564292,
+              0.9159722222222222
+            ],
+            "auto_severe_rate": [
+              0.0051329911339244045,
+              0.08125577100646353
+            ],
+            "final_exact": [
+              0.564935064935065,
+              0.9190635451505017
+            ],
+            "final_severe_rate": [
+              0.004835164835164835,
+              0.07897435897435898
+            ]
+          },
+          "human_graded_pairs_used": 36
+        },
+        "dual_flashlite_luna_escalate_flash38": {
+          "auto_accepted_labels": {
+            "exact": 0.9034749034749034,
+            "within_one": 1.0,
+            "qwk": 0.9668042347030325,
+            "mae": 0.09652509652509653,
+            "binary_precision": 0.9695652173913044,
+            "binary_recall": 0.7852112676056339,
+            "binary_f1": 0.867704280155642,
+            "severe_rate": 0.0
+          },
+          "final_labels": {
+            "exact": 0.9175824175824177,
+            "within_one": 1.0,
+            "qwk": 0.9696327903572429,
+            "mae": 0.08241758241758243,
+            "binary_precision": 0.9777070063694269,
+            "binary_recall": 0.8342391304347827,
+            "binary_f1": 0.9002932551319649,
+            "severe_rate": 0.0
+          },
+          "ci95": {
+            "auto_exact": [
+              0.7134318968229003,
+              0.9874285714285714
+            ],
+            "auto_severe_rate": [
+              0.0,
+              0.0
+            ],
+            "final_exact": [
+              0.7560439560439561,
+              0.9894230769230771
+            ],
+            "final_severe_rate": [
+              0.0,
+              0.0
+            ]
+          },
+          "human_graded_pairs_used": 36
+        },
+        "three_judge_consensus": {
+          "auto_accepted_labels": {
+            "exact": 0.9285714285714286,
+            "within_one": 1.0,
+            "qwk": 0.975609756097561,
+            "mae": 0.07142857142857142,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8,
+            "binary_f1": 0.888888888888889,
+            "severe_rate": 0.0
+          },
+          "final_labels": {
+            "exact": 0.9406593406593408,
+            "within_one": 1.0,
+            "qwk": 0.97796817625459,
+            "mae": 0.059340659340659345,
+            "binary_precision": 1.0,
+            "binary_recall": 0.8532608695652174,
+            "binary_f1": 0.9208211143695014,
+            "severe_rate": 0.0
+          },
+          "ci95": {
+            "auto_exact": [
+              0.7272727272727273,
+              1.0
+            ],
+            "auto_severe_rate": [
+              0.0,
+              0.0
+            ],
+            "final_exact": [
+              0.7734265734265735,
+              1.0
+            ],
+            "final_severe_rate": [
+              0.0,
+              0.0
+            ]
+          },
+          "human_graded_pairs_used": 36
+        }
+      }
+    }
+  }
+}
