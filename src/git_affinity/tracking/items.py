@@ -35,7 +35,8 @@ EXPERIMENT_DESCRIPTIONS: Final = {
     "approximation recall (HNSW vs exact; not relevance), selectivity, public API.",
     "relevance": "M4.1 relevance dataset, candidate pools, judgments and per-source "
     "relevance baselines. LLM judgments are provisional until human-reviewed.",
-    "hybrid": "Hybrid fusion / ranking experiments (M4, not started).",
+    "hybrid": "Hybrid retrieval (M4.2): RRF / weighted RRF over the four sources, scored on "
+    "the provisional M4.1 labels.",
     "recommendations": "Recommendation experiments (not started).",
 }
 EXPORT_VERSION: Final = "ga-export-v1"
@@ -157,7 +158,13 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
     )
     item = ExportItem(
         source_key=f"neon:search_benchmark_runs:{name}",
-        experiment="relevance" if kind.startswith("relevance") else "retrieval",
+        experiment=(
+            "relevance"
+            if kind.startswith("relevance")
+            else "hybrid"
+            if kind.startswith("hybrid")
+            else "retrieval"
+        ),
         run_name=name,
         start_time_ms=_ms(run.get("created_at")),
         end_time_ms=_ms(run.get("completed_at")),
@@ -343,6 +350,8 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _strategy_label_metrics(item, config, summary)
     if kind == "relevance_baselines":
         _baseline_metrics(item, config, summary)
+    if kind == "hybrid_ranking":
+        _hybrid_metrics(item, config, summary)
     if kind == "relevance_label_provenance":
         item.params["assistance"] = _param(config.get("assistance"))
         item.tags["ga.relevance_labels"] = "provenance declaration (AI-assisted human labels)"
@@ -646,6 +655,31 @@ def _baseline_metrics(item: ExportItem, config: dict[str, Any], summary: dict[st
         _put(m, ("baseline", *key.split("/")), vals)
     for key, vals in (summary.get("by_split_category_source") or {}).items():
         _put(m, ("baseline_category", *key.split("/")), vals)
+
+
+def _hybrid_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
+    p, m, t = item.params, item.metrics, item.tags
+    for k in ("labels_run", "pool_run", "label_status", "protocol", "objective", "selected"):
+        if k in config:
+            p[k] = _param(config[k])
+    t["ga.relevance_labels"] = str(config.get("label_status"))
+    t["ga.result_status"] = "provisional"
+    for split in ("dev", "validation"):
+        for name, r in (summary.get(split) or {}).items():
+            _put(m, (split, name), r.get("mean"))
+            for cat, v in (r.get("per_category") or {}).items():
+                _put(m, (split, name, "category", cat), v)
+    for name, v in (summary.get("test_report_only") or {}).items():
+        _put(m, ("test_report_only", name), v)
+    for split, systems in (summary.get("paired_vs_semantic") or {}).items():
+        for name, keys in systems.items():
+            for key, v in keys.items():
+                _put(m, ("paired_vs_semantic", split, name, key), v)
+    for mode, systems in (summary.get("sensitivity_validation") or {}).items():
+        for name, v in systems.items():
+            _put(m, ("sensitivity", mode, name), v)
+    for name, v in (summary.get("latency") or {}).items():
+        _put(m, ("latency", name), v)
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------

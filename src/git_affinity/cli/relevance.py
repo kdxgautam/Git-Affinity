@@ -940,3 +940,81 @@ def relevance_baselines(
             )
 
     typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@relevance_app.command("hybrid-eval")
+def relevance_hybrid_eval(
+    run_name: Annotated[str, typer.Option()] = "m42-hybrid-v1",
+    labels_run: Annotated[str, typer.Option()] = "m41-labels-luna-selective-v1",
+    human: Annotated[str, typer.Option()] = "gautam",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    latency_repeats: Annotated[int, typer.Option(min=1, max=5)] = 2,
+    out: Annotated[Path | None, typer.Option()] = None,
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Hybrid fusion evaluation: dev grid, validation selection, test report-only, label
+    sensitivity, and live latency with cached query vectors only (no paid calls)."""
+    from git_affinity.cli.search import _engine, _run, _service, _settings
+    from git_affinity.eval import hybrid_eval as H
+    from git_affinity.eval.annotation import effective_labels
+    from git_affinity.eval.consensus import load_votes
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+    from git_affinity.search.benchmark import Recorder, environment
+    from git_affinity.search.contract import SourceName
+    from git_affinity.search.hybrid import FusionConfig, HybridSearch
+
+    ds = load_dataset(path)
+    settings = _settings().model_copy(update={"embed_max_cost_usd_per_run": 0.0})
+
+    async def go() -> dict[str, Any]:
+        async with _engine(settings) as engine:
+            pools, _ = await _load_pool(engine, pool_run)
+            labels = await effective_labels(engine, labels_run, ds.name, human_judge(human))
+            votes = await load_votes(engine, ds.name, ["llm:gpt-6-luna:medium:judge-prompt-v2"])
+            luna = {k: v[0].grade for k, v in votes.items() if v}
+            result = H.evaluate(ds, pools, labels, luna)
+            sel = result["selected"]
+            selected = FusionConfig(
+                {SourceName(s): w for s, w in sel["weights"].items()},
+                depths={SourceName(s): d for s, d in sel["depths"].items()},
+                k=sel["k"],
+                name=sel["name"],
+            )
+            svc, provider = _service(settings, engine, with_provider=True)
+            try:
+                hybrid = HybridSearch(svc)
+                qs = [q for q in ds.queries if q.split in ("dev", "validation")]
+                manifest = (await _run_config(engine, pool_run) or {})["manifest"]
+                result["latency"] = await H.live_latency(
+                    hybrid,
+                    qs,
+                    [*H.named_systems(), selected],
+                    manifest,
+                    pools,
+                    repeats=latency_repeats,
+                )
+            finally:
+                await provider.aclose()
+            rec = Recorder(engine, run_name)
+            await rec.start(
+                {
+                    "kind": "hybrid_ranking",
+                    "labels_run": labels_run,
+                    "pool_run": pool_run,
+                    "label_status": "provisional (M4.1 effective labels; 141 pending)",
+                    "protocol": "grid on dev, selection on validation among top "
+                    f"{H.TOP_DEV} dev configs, test report-only",
+                    "objective": H.OBJECTIVE,
+                    "selected": sel,
+                },
+                environment(),
+            )
+            await rec.finish(result)
+            return result
+
+    result = _run(go)
+    text_out = json.dumps(result, indent=2, default=str)
+    if out:
+        out.write_text(text_out + "\n", encoding="utf-8")
+    typer.echo(text_out)

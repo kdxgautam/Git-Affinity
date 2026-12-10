@@ -17,7 +17,7 @@ type Repo = {
 
 type SearchResult = {
   query: string;
-  mode: "semantic" | "lexical";
+  mode: "hybrid" | "semantic" | "lexical";
   status: string;
   exact_match: Repo | null;
   results: Repo[];
@@ -91,7 +91,7 @@ function RepoCard({ repo, badge }: { repo: Repo; badge?: string }) {
 
 export default function App() {
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<"semantic" | "keyword">("semantic");
+  const [mode, setMode] = useState<"hybrid" | "semantic" | "keyword">("semantic");
   const [language, setLanguage] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +162,7 @@ export default function App() {
         </form>
         <div className="controls">
           <div className="toggle" role="group" aria-label="Search mode">
-            {(["semantic", "keyword"] as const).map((m) => (
+            {(["semantic", "hybrid", "keyword"] as const).map((m) => (
               <button
                 key={m}
                 className={mode === m ? "active" : ""}
@@ -172,7 +172,7 @@ export default function App() {
                 }}
                 type="button"
               >
-                {m === "semantic" ? "Semantic" : "Keyword"}
+                {m === "hybrid" ? "Hybrid" : m === "semantic" ? "Semantic" : "Keyword"}
               </button>
             ))}
           </div>
@@ -213,7 +213,7 @@ export default function App() {
         {error && <div className="notice error">{error}</div>}
         {result && (
           <div className="summary">
-            {result.results.length} results · {result.mode === "semantic" ? "semantic" : "keyword"} ·{" "}
+            {result.results.length} results · {result.mode === "lexical" ? "keyword" : result.mode} ·{" "}
             {result.latency_ms} ms
             {stats && result.mode === "semantic" && (
               <span className="muted">

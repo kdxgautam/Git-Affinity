@@ -1,7 +1,7 @@
 """Minimal public API + static frontend for GitAffinity (deployment slice).
 
 Endpoints:
-- GET /api/search?q=&mode=semantic|keyword&limit=&language=
+- GET /api/search?q=&mode=hybrid|semantic|keyword&limit=&language=
 - GET /api/stats
 - GET /api/health
 - everything else: the compiled React app (`frontend/dist`, or $GA_STATIC_DIR).
@@ -19,6 +19,7 @@ No credentials are ever sent to the browser; error responses never include inter
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import time
@@ -96,13 +97,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     url = settings.database_url or settings.database_direct_url
     if url is None:
         raise RuntimeError("DATABASE_URL is not configured")
-    engine = create_engine(url.get_secret_value(), pool_size=5)
+    # Hybrid runs its four sources concurrently, one connection each.
+    engine = create_engine(url.get_secret_value(), pool_size=8)
     provider = build_provider("gemini", settings)
     vectors = ProviderQueryVectors(settings, provider, PostgresEmbeddingStore(engine))
     state["engine"] = engine
     state["service"] = SearchService(
         engine, config=SearchConfig.from_settings(settings), query_vectors=vectors
     )
+    from git_affinity.search.hybrid import HybridSearch
+
+    state["hybrid"] = HybridSearch(state["service"])
     state["stats"] = (0.0, None)
     state["started"] = time.monotonic()
     try:
@@ -174,7 +179,7 @@ async def stats() -> dict[str, Any]:
 async def search(
     request: Request,
     q: Annotated[str, Query(min_length=2, max_length=MAX_QUERY_CHARS)],
-    mode: Literal["semantic", "keyword"] = "semantic",
+    mode: Literal["hybrid", "semantic", "keyword"] = "semantic",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 12,
     language: Annotated[str | None, Query(max_length=40)] = None,
 ) -> JSONResponse:
@@ -183,6 +188,8 @@ async def search(
     state["in_flight"] += 1
     state["requests"] += 1
     try:
+        if mode == "hybrid":
+            return await _hybrid(request, q, limit, language)
         return await _search(request, q, mode, limit, language)
     finally:
         state["in_flight"] -= 1
@@ -248,6 +255,86 @@ async def _search(
             "served_by": served_by,
             "latency_ms": latency_ms,
             "server_timings_ms": attempts,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+async def _exact_match(query: str, filters: SearchFilters) -> dict[str, Any] | None:
+    try:
+        resp = await state["service"].search(
+            query, sources=[SourceName.EXACT_NAME], limit=1, filters=filters
+        )
+    except (GitAffinityError, ValueError):
+        return None
+    page = resp.sources.get(SourceName.EXACT_NAME)
+    if page is None or not page.hits:
+        return None
+    return _card(resp.repositories[page.hits[0].repository_id], None)
+
+
+async def _hybrid(request: Request, q: str, limit: int, language: str | None) -> JSONResponse:
+    from git_affinity.search import hybrid as H
+
+    query = " ".join(q.split())
+    filters = SearchFilters(languages=[language] if language else None)
+    started = time.perf_counter()
+    try:
+        r, exact_lookup = await asyncio.gather(
+            state["hybrid"].search(
+                query,
+                H.DEFAULT_HYBRID,
+                filters=filters,
+                limit=limit,
+                allow_embed=lambda: ALLOW_EMBED and limits.take_embed(),
+            ),
+            _exact_match(query, filters),
+        )
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        raise HTTPException(status_code=400, detail="Search could not be completed.") from None
+    exact = next(
+        (
+            _card(r.cards[f.repository_id], None)
+            for f in r.results
+            if f.ranks.get(SourceName.EXACT_NAME) == 1
+        ),
+        # The selected configuration does not fuse exact-name hits; an exact full-name
+        # match is still surfaced as in the other modes (looked up concurrently).
+        exact_lookup,
+    )
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    sources = {s.value: {"status": o.status, "outcome": o.kind} for s, o in r.sources.items()}
+    log.info(
+        "search",
+        extra={
+            "ctx": {
+                "event": "search_timing",
+                "revision": REVISION,
+                "mode": "hybrid",
+                "latency_ms": latency_ms,
+                "sources": sources,
+                "sources_ms": {s.value: o.timing_ms for s, o in r.sources.items()},
+                "degraded": r.degraded,
+                "query_chars": len(query),
+            }
+        },
+    )
+    return JSONResponse(
+        {
+            "query": query,
+            "mode": "hybrid",
+            "status": "degraded" if r.degraded else "ok",
+            "sources": sources,
+            "exact_match": exact,
+            "results": [
+                _card(r.cards[f.repository_id], f.score)
+                | {"matched_by": sorted(s.value for s in f.ranks)}
+                for f in r.results
+            ],
+            "query_embedded": r.query_embedded,
+            "fusion": r.config.describe(),
+            "latency_ms": latency_ms,
         },
         headers={"Cache-Control": "no-store"},
     )

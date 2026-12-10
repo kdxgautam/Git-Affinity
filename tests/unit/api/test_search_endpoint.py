@@ -97,3 +97,36 @@ async def test_search_reports_served_path_and_logs_timing(
     assert ctx["query_chars"] == len("voice agents")
     assert "voice" not in json.dumps(ctx)  # the query text itself is never logged
     assert api.state["in_flight"] == 0
+
+
+async def test_hybrid_mode_fuses_sources_and_reports_degradation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from git_affinity.search.hybrid import HybridSearch
+    from tests.unit.search.test_hybrid import FakeService
+
+    svc = FakeService(
+        {
+            SourceName.SEMANTIC: [1, 2],
+            SourceName.LEXICAL: [2],
+            SourceName.EXACT_NAME: [2],
+            SourceName.FUZZY_NAME: RuntimeError("x"),
+        }
+    )
+    monkeypatch.setitem(api.state, "hybrid", HybridSearch(svc))
+    monkeypatch.setitem(api.state, "service", svc)
+    import git_affinity.search.hybrid as H
+
+    monkeypatch.setattr(H, "DEFAULT_HYBRID", H.rrf(list(SourceName)))
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.get(
+            "/api/search", params={"q": "o/r2", "mode": "hybrid", "language": "Go"}
+        )
+    body = r.json()
+    assert r.status_code == 200 and body["mode"] == "hybrid" and body["status"] == "degraded"
+    assert [x["id"] for x in body["results"]] == [2, 1]
+    assert body["results"][0]["matched_by"] == ["exact_name", "lexical", "semantic"]
+    assert body["exact_match"]["id"] == 2
+    assert body["sources"]["fuzzy_name"] == {"status": "failed", "outcome": "failed"}
+    assert all(c["filters"].languages == ["Go"] for c in svc.calls)
