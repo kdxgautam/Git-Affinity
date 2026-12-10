@@ -335,7 +335,15 @@ def _pairs(ds: Any, pools: dict[str, Any], label: str) -> list[tuple[str, int]]:
         return J.presentation_order(
             [(qid, c["repository_id"]) for qid, p in pools.items() for c in p["candidates"]]
         )
-    raise typer.BadParameter("pairs must be 'pilot' or 'all'")
+    if label.startswith("file:"):
+        # A pair list written by `relevance annotate select` (stage 2/3 of the strategy).
+        raw = json.loads(Path(label.removeprefix("file:")).read_text(encoding="utf-8"))
+        wanted = {(str(q), int(r)) for q, r in raw["pairs"]}
+        known = {(qid, c["repository_id"]) for qid, p in pools.items() for c in p["candidates"]}
+        if not wanted <= known:
+            raise typer.BadParameter(f"{len(wanted - known)} pairs in {label} are not in the pool")
+        return J.presentation_order(sorted(wanted))
+    raise typer.BadParameter("pairs must be 'pilot', 'all' or 'file:<path>'")
 
 
 def _judge_model(name: str) -> Any:
@@ -826,3 +834,109 @@ def relevance_declare_assistance(
             )
 
     typer.echo(json.dumps(_run(go), indent=2))
+
+
+annotate_app = typer.Typer(help="Full annotation with the approved luna_selective strategy.")
+relevance_app.add_typer(annotate_app, name="annotate")
+STAGE_RUNS = [
+    "m41-judge-full-gpt6luna",
+    "m41-judge-full-flashlite-verify",
+    "m41-judge-full-flash38-third",
+]
+
+
+@annotate_app.command("select")
+def annotate_select(
+    stage: Annotated[str, typer.Option(help="flashlite | flash38")],
+    out: Annotated[Path, typer.Option()],
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Pairs the next stage must judge, from the judgments that exist now (no model
+    calls), with a recalculated cost and workload projection."""
+    from collections import Counter
+
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval import annotation as A
+    from git_affinity.eval import judging as J
+    from git_affinity.eval.consensus import load_votes
+    from git_affinity.eval.relevance import load_dataset
+
+    ds = load_dataset(path)
+    cats = {q.id: q.category.value for q in ds.queries}
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, _ = await _load_pool(engine, pool_run)
+            votes = await load_votes(engine, ds.name, list(A.JUDGES))
+        resolved = A.resolve_all(A.all_pairs(pools), votes, cats)
+        pairs = A.select_stage(resolved, stage)
+        out.write_text(json.dumps({"stage": stage, "pairs": pairs}) + "\n", encoding="utf-8")
+        paths = Counter(p for _, p, _ in resolved.values())
+        model = {"flashlite": "gemini-3.1-flash-lite", "flash38": "gemini-3.8-flash"}[stage]
+        m = J.JUDGE_MODELS[model]
+        mean_in = 1688 * len(pairs)  # pilot mean prompt tokens for both Gemini models
+        out_tok = {"flashlite": 62.6, "flash38": 66.8}[stage] * len(pairs)
+        return {
+            "stage": stage,
+            "pairs": len(pairs),
+            "paths_now": dict(paths),
+            "projected_stage_cost_usd": round(m.cost(mean_in, round(out_tok)), 4),
+            "human_routed_so_far": sum(
+                1 for g, p, _ in resolved.values() if g is None and not p.startswith("missing")
+            ),
+            "file": str(out),
+        }
+
+    typer.echo(json.dumps(_run(go), indent=2))
+
+
+@annotate_app.command("labels")
+def annotate_labels(
+    run_name: Annotated[str, typer.Option()] = "m41-labels-luna-selective-v1",
+    human: Annotated[str, typer.Option()] = "gautam",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Resolve all pairs, draw the audit sample and the human queue (no model calls)."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.annotation import build_labels
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+
+    ds = load_dataset(path)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, _ = await _load_pool(engine, pool_run)
+            return await build_labels(
+                engine, run_name, ds, pools, human_judge=human_judge(human), stage_runs=STAGE_RUNS
+            )
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))
+
+
+@relevance_app.command("baselines")
+def relevance_baselines(
+    run_name: Annotated[str, typer.Option()],
+    labels_run: Annotated[str, typer.Option()] = "m41-labels-luna-selective-v1",
+    human: Annotated[str, typer.Option()] = "gautam",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Per-source retrieval baselines on the effective labels (no search or model calls)."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.annotation import run_baselines
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+
+    ds = load_dataset(path)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, _ = await _load_pool(engine, pool_run)
+            return await run_baselines(
+                engine, run_name, ds, pools, labels_run=labels_run, human_judge=human_judge(human)
+            )
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))

@@ -55,7 +55,9 @@ def build_tasks(
     elif task_set == "adjudicate":
         if not queue:
             raise ValueError("no human queue: run `git-affinity relevance consensus` first")
-        pairs = [p for p in J.presentation_order(J.select_pilot(ds, pools)) if p in queue]
+        # Any queue (pilot consensus or full annotation), in a fixed shuffled order
+        # that does not reveal why a pair is queued.
+        pairs = J.presentation_order(sorted(p for p in queue if p[0] in pools))
     else:
         raise ValueError("task set must be 'adjudicate', 'pilot70' or 'pilot'")
     queries = ds.by_id()

@@ -86,38 +86,53 @@ def verification_reasons(luna: C.Vote, category: str) -> tuple[str, ...]:
     return tuple(reasons)
 
 
-def _luna_selective(v: Mapping[str, C.Vote], category: str = "") -> Decision:
-    """GPT-6 Luna on every pair; Flash-Lite verifies when `verification_reasons`
-    fires; 3.8 Flash only on a significant disagreement.
+def resolve_luna_selective(
+    v: Mapping[str, C.Vote], category: str = ""
+) -> tuple[int | None, str, tuple[str, ...]]:
+    """The `luna_selective` rule: (grade or None for a human, path, judges used).
+
+    GPT-6 Luna on every pair; Flash-Lite verifies when `verification_reasons` fires;
+    3.8 Flash only on a significant disagreement.
 
     - Flagged evidence, or high uncertainty from Luna or Flash-Lite: human.
     - Luna and Flash-Lite agree: accepted.
     - One grade apart on the same side of the relevance threshold: the lower grade.
-      (On the pilot Luna over-grades and Flash-Lite under-grades; see limitations.)
     - Significant (crosses the threshold, or two or more grades apart): 3.8 Flash is
       added; an exact 2-of-3 majority whose dissent is within one grade is accepted
-      unless 3.8 Flash reports high uncertainty; anything else goes to a human."""
-    luna = v[LUNA]
+      unless 3.8 Flash reports high uncertainty; anything else goes to a human.
+    A judgment the rule needs but that does not exist yet gives path `missing_<judge>`."""
+    luna = v.get(LUNA)
+    if luna is None:
+        return None, "missing_luna", ()
     if not verification_reasons(luna, category):
-        return Decision(luna.grade, (LUNA,))
+        return luna.grade, "luna_only", (LUNA,)
     if luna.flags:
-        return Decision(None, (LUNA,))
-    g = v[FL]
+        return None, "flagged_evidence", (LUNA,)
+    g = v.get(FL)
+    if g is None:
+        return None, "missing_flashlite", (LUNA,)
     if "high" in (luna.uncertainty, g.uncertainty):
-        return Decision(None, (LUNA, FL))
+        return None, "high_uncertainty", (LUNA, FL)
     if luna.grade == g.grade:
-        return Decision(luna.grade, (LUNA, FL))
+        return luna.grade, "verified_agree", (LUNA, FL)
     if abs(luna.grade - g.grade) == 1 and (luna.grade >= 2) == (g.grade >= 2):
-        return Decision(min(luna.grade, g.grade), (LUNA, FL))
-    t = v[F38]
+        return min(luna.grade, g.grade), "verified_lower", (LUNA, FL)
+    t = v.get(F38)
+    if t is None:
+        return None, "missing_flash38", (LUNA, FL)
     called = (LUNA, FL, F38)
     if t.uncertainty == "high":
-        return Decision(None, called)
+        return None, "third_high_uncertainty", called
     grades = [luna.grade, g.grade, t.grade]
     top, count = Counter(grades).most_common(1)[0]
     if count >= 2 and max(abs(x - top) for x in grades) <= 1:
-        return Decision(top, called)
-    return Decision(None, called)
+        return top, "third_majority", called
+    return None, "third_unresolved", called
+
+
+def _luna_selective(v: Mapping[str, C.Vote], category: str = "") -> Decision:
+    grade, _, called = resolve_luna_selective(v, category)
+    return Decision(grade, called)
 
 
 STRATEGIES: Final[dict[str, Rule]] = {

@@ -250,10 +250,14 @@ def _bootstrap(
     async def load() -> list[Task]:
         from git_affinity.eval.judging import pilot_queries
 
+        if task_set == "adjudicate":
+            queue = await load_queue(engine, consensus_run)
+            pools, evidence = await _load_pool(engine, pool_run, sorted({q for q, _ in queue}))
+            ids = await ensure_query_set(engine, ds)
+            return build_tasks(ds, pools, evidence, ids, task_set, queue)
         pools, evidence = await _load_pool(engine, pool_run, [q.id for q in pilot_queries(ds)])
         ids = await ensure_query_set(engine, ds)
-        queue = await load_queue(engine, consensus_run) if task_set == "adjudicate" else None
-        return build_tasks(ds, pools, evidence, ids, task_set, queue)
+        return build_tasks(ds, pools, evidence, ids, task_set)
 
     return PostgresReviewStore(engine, loop), loop.run(load())
 
