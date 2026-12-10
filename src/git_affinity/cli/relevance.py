@@ -1018,3 +1018,48 @@ def relevance_hybrid_eval(
     if out:
         out.write_text(text_out + "\n", encoding="utf-8")
     typer.echo(text_out)
+
+
+@relevance_app.command("routing-eval")
+def relevance_routing_eval(
+    run_name: Annotated[str, typer.Option()] = "m43-routing-v1",
+    labels_run: Annotated[str, typer.Option()] = "m41-labels-luna-selective-v1",
+    human: Annotated[str, typer.Option()] = "gautam",
+    pool_run: Annotated[str, typer.Option()] = "m41-pool-v1",
+    out: Annotated[Path | None, typer.Option()] = None,
+    path: Annotated[Path, DATASET] = DEFAULT_DATASET,
+) -> None:
+    """Query-aware routing and star-prior reranking on dev/validation (test untouched)."""
+    from git_affinity.cli.search import _engine, _run, _settings
+    from git_affinity.eval.annotation import effective_labels
+    from git_affinity.eval.hybrid_eval import evaluate_routing
+    from git_affinity.eval.relevance import load_dataset
+    from git_affinity.review.store import human_judge
+    from git_affinity.search.benchmark import Recorder, environment
+
+    ds = load_dataset(path)
+
+    async def go() -> dict[str, Any]:
+        async with _engine(_settings()) as engine:
+            pools, evidence = await _load_pool(engine, pool_run)
+            labels = await effective_labels(engine, labels_run, ds.name, human_judge(human))
+            result = evaluate_routing(ds, pools, labels, evidence)
+            rec = Recorder(engine, run_name)
+            await rec.start(
+                {
+                    "kind": "hybrid_routing",
+                    "labels_run": labels_run,
+                    "pool_run": pool_run,
+                    "label_status": "provisional (M4.1 effective labels; 141 pending)",
+                    "protocol": "dev ranks, validation decides (adopt only if the paired "
+                    "95% CI for nDCG@10 vs semantic is above 0); test not used",
+                },
+                environment(),
+            )
+            await rec.finish(result)
+            return result
+
+    text_out = json.dumps(_run(go), indent=2, default=str)
+    if out:
+        out.write_text(text_out + "\n", encoding="utf-8")
+    typer.echo(text_out)

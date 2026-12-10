@@ -350,7 +350,7 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _strategy_label_metrics(item, config, summary)
     if kind == "relevance_baselines":
         _baseline_metrics(item, config, summary)
-    if kind == "hybrid_ranking":
+    if kind in ("hybrid_ranking", "hybrid_routing"):
         _hybrid_metrics(item, config, summary)
     if kind == "relevance_label_provenance":
         item.params["assistance"] = _param(config.get("assistance"))
@@ -660,6 +660,8 @@ def _baseline_metrics(item: ExportItem, config: dict[str, Any], summary: dict[st
 def _hybrid_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str, Any]) -> None:
     p, m, t = item.params, item.metrics, item.tags
     for k in ("labels_run", "pool_run", "label_status", "protocol", "objective", "selected"):
+        if k in summary and k not in config:
+            config = config | {k: summary[k]}
         if k in config:
             p[k] = _param(config[k])
     t["ga.relevance_labels"] = str(config.get("label_status"))
@@ -680,6 +682,9 @@ def _hybrid_metrics(item: ExportItem, config: dict[str, Any], summary: dict[str,
             _put(m, ("sensitivity", mode, name), v)
     for name, v in (summary.get("latency") or {}).items():
         _put(m, ("latency", name), v)
+    for k in ("best_dev_router", "best_dev_rerank", "decision", "adopted"):
+        if k in summary:
+            p[k] = _param(summary[k])
 
 
 # --- embedding evaluation runs (M2) ------------------------------------------------------

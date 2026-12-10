@@ -1,0 +1,26 @@
+{
+  "semantic": {
+    "requests": 78,
+    "errors": 0,
+    "server_p50_ms": 96.0,
+    "server_p95_ms": 115.0,
+    "client_p50_ms": 257.6,
+    "client_p95_ms": 471.1
+  },
+  "hybrid": {
+    "requests": 78,
+    "errors": 0,
+    "server_p50_ms": 140.0,
+    "server_p95_ms": 188.0,
+    "client_p50_ms": 355.2,
+    "client_p95_ms": 646.0
+  },
+  "keyword": {
+    "requests": 78,
+    "errors": 0,
+    "server_p50_ms": 110.0,
+    "server_p95_ms": 147.0,
+    "client_p50_ms": 287.6,
+    "client_p95_ms": 563.9
+  }
+}
