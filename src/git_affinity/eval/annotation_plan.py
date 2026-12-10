@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import random
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
@@ -42,8 +42,11 @@ class Decision:
     called: tuple[str, ...]  # judges whose judgment the strategy pays for
 
 
-def _single(judge: str) -> Callable[[Mapping[str, C.Vote]], Decision]:
-    def rule(v: Mapping[str, C.Vote]) -> Decision:
+Rule = Callable[[Mapping[str, C.Vote], str], Decision]
+
+
+def _single(judge: str) -> Rule:
+    def rule(v: Mapping[str, C.Vote], category: str = "") -> Decision:
         x = v[judge]
         routed = x.uncertainty != "low" or bool(x.flags)
         return Decision(None if routed else x.grade, (judge,))
@@ -51,7 +54,7 @@ def _single(judge: str) -> Callable[[Mapping[str, C.Vote]], Decision]:
     return rule
 
 
-def _dual(v: Mapping[str, C.Vote]) -> Decision:
+def _dual(v: Mapping[str, C.Vote], category: str = "") -> Decision:
     """Flash-Lite + GPT-6 Luna; exact agreement is accepted, anything else escalates
     to Gemini 3.8 Flash and the three votes go through the consensus-v1 rules."""
     a, b = v[FL], v[LUNA]
@@ -63,16 +66,66 @@ def _dual(v: Mapping[str, C.Vote]) -> Decision:
     return Decision(grade if decision == "ai_reference" else None, (FL, LUNA, F38))
 
 
-def _three(v: Mapping[str, C.Vote]) -> Decision:
+def _three(v: Mapping[str, C.Vote], category: str = "") -> Decision:
     decision, _, grade, _ = C.classify(list(v.values()), [FL, F38, LUNA])
     return Decision(grade if decision == "ai_reference" else None, (FL, F38, LUNA))
 
 
-STRATEGIES: Final[dict[str, Callable[[Mapping[str, C.Vote]], Decision]]] = {
+def verification_reasons(luna: C.Vote, category: str) -> tuple[str, ...]:
+    """Why a Luna judgment gets a Gemini check. Three of the four triggers do not use
+    the model's self-reported uncertainty."""
+    reasons = []
+    if category == "ambiguous":
+        reasons.append("ambiguous_query")
+    if luna.grade in (1, 2):
+        reasons.append("borderline_grade")  # either side of the relevance threshold
+    if luna.uncertainty != "low":
+        reasons.append("uncertainty")
+    if luna.flags:
+        reasons.append("suspicious_evidence")
+    return tuple(reasons)
+
+
+def _luna_selective(v: Mapping[str, C.Vote], category: str = "") -> Decision:
+    """GPT-6 Luna on every pair; Flash-Lite verifies when `verification_reasons`
+    fires; 3.8 Flash only on a significant disagreement.
+
+    - Flagged evidence, or high uncertainty from Luna or Flash-Lite: human.
+    - Luna and Flash-Lite agree: accepted.
+    - One grade apart on the same side of the relevance threshold: the lower grade.
+      (On the pilot Luna over-grades and Flash-Lite under-grades; see limitations.)
+    - Significant (crosses the threshold, or two or more grades apart): 3.8 Flash is
+      added; an exact 2-of-3 majority whose dissent is within one grade is accepted
+      unless 3.8 Flash reports high uncertainty; anything else goes to a human."""
+    luna = v[LUNA]
+    if not verification_reasons(luna, category):
+        return Decision(luna.grade, (LUNA,))
+    if luna.flags:
+        return Decision(None, (LUNA,))
+    g = v[FL]
+    if "high" in (luna.uncertainty, g.uncertainty):
+        return Decision(None, (LUNA, FL))
+    if luna.grade == g.grade:
+        return Decision(luna.grade, (LUNA, FL))
+    if abs(luna.grade - g.grade) == 1 and (luna.grade >= 2) == (g.grade >= 2):
+        return Decision(min(luna.grade, g.grade), (LUNA, FL))
+    t = v[F38]
+    called = (LUNA, FL, F38)
+    if t.uncertainty == "high":
+        return Decision(None, called)
+    grades = [luna.grade, g.grade, t.grade]
+    top, count = Counter(grades).most_common(1)[0]
+    if count >= 2 and max(abs(x - top) for x in grades) <= 1:
+        return Decision(top, called)
+    return Decision(None, called)
+
+
+STRATEGIES: Final[dict[str, Rule]] = {
     "gpt6_luna_alone": _single(LUNA),
     "flashlite_alone": _single(FL),
     "dual_flashlite_luna_escalate_flash38": _dual,
     "three_judge_consensus": _three,
+    "luna_selective": _luna_selective,
 }
 DESCRIPTIONS: Final = {
     "gpt6_luna_alone": "GPT-6 Luna on every pair; human review when Luna's uncertainty "
@@ -83,18 +136,23 @@ DESCRIPTIONS: Final = {
     "agreement accepted; otherwise Gemini 3.8 Flash is added and consensus-v1 decides; "
     "high uncertainty or flagged evidence goes to a human.",
     "three_judge_consensus": "All three judges on every pair; consensus-v1 decides.",
+    "luna_selective": "Luna on every pair; Flash-Lite verifies ambiguous queries, "
+    "grades 1-2, non-low uncertainty and flagged evidence; 3.8 Flash only on significant "
+    "disagreement; flagged evidence and unresolved pairs go to a human.",
 }
 
 
 def replay(
     votes: Mapping[tuple[str, int], Mapping[str, C.Vote]],
     cost_per_call: Mapping[str, float],
+    categories: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Per strategy: decisions per pair, routing and escalation rates, cost per pair."""
     out: dict[str, dict[str, Any]] = {}
     n = len(votes)
+    cats = categories or {}
     for name, rule in STRATEGIES.items():
-        decisions = {k: rule(v) for k, v in votes.items()}
+        decisions = {k: rule(v, cats.get(k[0], "")) for k, v in votes.items()}
         calls: dict[str, int] = defaultdict(int)
         for d in decisions.values():
             for j in d.called:
@@ -502,7 +560,7 @@ async def build_plan(
     # Strategy replay on the pilot.
     raw_votes = await C.load_votes(engine, ds.name, list(PILOT_RUNS))
     votes = {k: {v.judge: v for v in vs} for k, vs in raw_votes.items() if k in pilot_set}
-    replayed = replay(votes, {j: t["cost_per_valid_judgment_usd"] for j, t in totals.items()})
+    replayed = replay(votes, {j: t["cost_per_valid_judgment_usd"] for j, t in totals.items()}, cats)
     outcomes = C.build_outcomes(
         {k: list(v.values()) for k, v in votes.items()},
         {q.id: q.category.value for q in ds.queries},
@@ -512,14 +570,26 @@ async def build_plan(
     n_rem = len(remaining)
     per_pair_full = {j: projection[j]["all"]["cost_usd"] / n_rem for j in PILOT_RUNS}
     strategies: dict[str, Any] = {}
+    # Call and routing rates are measured per category on the pilot (20 pairs each)
+    # and applied to the remaining pairs' category mix.
+    rem_by_cat = _count(x[2] for x in remaining)
+    f38_extra = (
+        projection_f38_later["all"]["cost_usd"] - projection[F38]["all"]["cost_usd"]
+    ) / n_rem
     for name, r in replayed.items():
-        full = sum(rate * per_pair_full[j] for j, rate in r["calls_per_pair"].items())
-        full_later = (
-            full
-            + r["calls_per_pair"].get(F38, 0.0)
-            * (projection_f38_later["all"]["cost_usd"] - projection[F38]["all"]["cost_usd"])
-            / n_rem
-        )
+        by_cat: dict[str, list[Decision]] = defaultdict(list)
+        for k, d in r["decisions"].items():
+            by_cat[cats[k[0]]].append(d)
+        calls_full: dict[str, float] = defaultdict(float)
+        routed_full = 0.0
+        for cat, n_cat in rem_by_cat.items():
+            ds_ = by_cat[cat]
+            for d in ds_:
+                for j in d.called:
+                    calls_full[j] += n_cat / len(ds_)
+                routed_full += (d.grade is None) * n_cat / len(ds_)
+        full = sum(c * per_pair_full[j] for j, c in calls_full.items()) / n_rem
+        full_later = full + calls_full.get(F38, 0.0) * f38_extra / n_rem
         routed = r["routed_to_human"]
         strategies[name] = {
             "description": r["description"],
@@ -531,7 +601,8 @@ async def build_plan(
             "pilot_routed_rate": round(r["routed_rate"], 3),
             "full_remaining_cost_usd": round(full * n_rem, 2),
             "full_remaining_cost_usd_after_2026": round(full_later * n_rem, 2),
-            "full_expected_human_pairs": round(r["routed_rate"] * n_rem),
+            "full_expected_human_pairs": round(routed_full),
+            "full_calls": {j.split(":")[1]: round(c) for j, c in sorted(calls_full.items())},
             # Agreement between the strategy's auto labels and the 3-judge consensus
             # (a model-only proxy; human comparison is below once grades exist).
             "auto_labels_vs_three_judge_consensus": _vs_consensus(r["decisions"], outcomes),

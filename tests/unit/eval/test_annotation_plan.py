@@ -78,3 +78,22 @@ def test_cost_projection_uses_ratio_output_and_overhead() -> None:
     per = (1100 * 0.10 + 200 * 0.50) / 1e6
     assert out[P.LUNA]["dev"]["cost_usd"] == pytest.approx(round(per, 4))
     assert out[P.LUNA]["all"]["pairs"] == 2
+
+
+def test_luna_selective_rule() -> None:
+    rule = P.STRATEGIES["luna_selective"]
+    # Confident 0 or 3 outside the ambiguous category: Luna alone.
+    assert rule(v(2, 2, 0), "typo") == P.Decision(0, (P.LUNA,))
+    # Ambiguous category is verified even when Luna is confident.
+    assert rule(v(3, 1, 3), "ambiguous") == P.Decision(3, (P.LUNA, P.FL))
+    # Borderline grade, one apart on the same side: the lower grade.
+    assert rule(v(3, 0, 2), "typo") == P.Decision(2, (P.LUNA, P.FL))
+    # Crossing the threshold: third judge; 2-of-3 within one is accepted.
+    assert rule(v(1, 1, 2), "typo") == P.Decision(1, (P.LUNA, P.FL, P.F38))
+    # 2-of-3 with a dissent two grades away: human.
+    assert rule(v(0, 2, 2), "typo").grade is None
+    # Flagged evidence: human without a Gemini call.
+    flagged = v(0, 0, 0) | {P.LUNA: Vote(P.LUNA, 0, "low", ("possible_prompt_injection",))}
+    assert rule(flagged, "typo") == P.Decision(None, (P.LUNA,))
+    # High uncertainty after verification: human.
+    assert rule(v(2, 2, 2, unc="high"), "typo").grade is None
