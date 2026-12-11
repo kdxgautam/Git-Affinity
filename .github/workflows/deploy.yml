@@ -70,6 +70,8 @@ jobs:
             --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
 
       - name: Update the enrichment drain job image
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
         run: |
           gcloud run jobs update git-affinity-drain \
             --project "$PROJECT_ID" --region "$REGION" --image="$IMAGE" --quiet
