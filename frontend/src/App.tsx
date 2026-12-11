@@ -109,10 +109,7 @@ export default function App() {
     <div className="page">
       <header className="topbar">
         <div className="logo">
-          <span className="mark" aria-hidden="true">
-            ◆
-          </span>{" "}
-          GitAffinity
+          <img src="/brand/gitaffinity-wordmark-dark.svg" alt="GitAffinity" width={150} height={32} />
         </div>
         <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
           {TABS.map((t) => (

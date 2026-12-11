@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/gitaffinity-wordmark-dark.svg">
+    <img src="branding/gitaffinity-wordmark-light.svg" alt="GitAffinity" width="420">
+  </picture>
+</p>
+
 # GitAffinity
 
 Find open-source repositories worth contributing to: semantic search over
