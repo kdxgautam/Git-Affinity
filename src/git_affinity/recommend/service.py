@@ -27,7 +27,7 @@ class Limits:
     allow_external: Callable[[], bool] | None = None
     allow_query_embed: Callable[[], bool] | None = None
     daily_external_usd: float | None = None  # global (ledger-based) daily cap
-    profile_target: int = 50  # stop enriching once a profile has this many vectors
+    profile_target: int = 25  # external vectors per profile; one enrichment round
 
 
 class RecommendationService:
@@ -133,7 +133,8 @@ class RecommendationService:
                 self.engine, act, external=self._reuse_only(), strategy=strategy
             )
             exclude = {r.github_id for r in act.items}
-            room = max(0, limits.profile_target - len(prof.used))
+            external_have = len(prof.used) - int(prof.stats["catalog_matched"])
+            room = max(0, limits.profile_target - external_have)
             missing = E.missing_external(act, prof, strategy)[: min(room, limits.max_new_external)]
             if missing:
                 job = await jobs.ensure_job(self.engine, login, missing)
