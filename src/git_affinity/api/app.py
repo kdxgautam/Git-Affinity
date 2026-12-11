@@ -4,6 +4,8 @@ Endpoints:
 - GET /api/search?q=&mode=hybrid|semantic|keyword&limit=&language=
 - GET /api/recommendations?user=&interests=&languages=&topics=&language=&limit=
 - GET /api/similar?repo=&language=&limit=
+- GET /api/popular?language=&limit=
+- /auth/github/*, /auth/logout, /api/me, /api/me/preferences (see api/auth.py)
 - GET /api/stats
 - GET /api/health
 - everything else: the compiled React app (`frontend/dist`, or $GA_STATIC_DIR).
@@ -37,6 +39,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
+from git_affinity.api import auth
 from git_affinity.config import get_settings
 from git_affinity.errors import GitAffinityError, SpendLimitExceededError
 from git_affinity.logging_config import configure_logging, redact
@@ -49,8 +52,11 @@ MAX_QUERY_CHARS = 200
 MAX_LIMIT = 30
 RATE_PER_MINUTE = int(os.environ.get("PUBLIC_RATE_PER_MINUTE", "30"))
 DAILY_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EMBED_CAP", "2000"))
-# New embeddings of repositories outside the catalogue (user profiles, similar).
-DAILY_EXTERNAL_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EXTERNAL_EMBED_CAP", "500"))
+# Daily USD cap for embedding repositories outside the catalogue (user profiles,
+# similar). Computed from the durable spend ledger, so it holds across instances; the
+# ledger's total cap (EMBED_MAX_COST_USD_TOTAL) is enforced atomically on top.
+DAILY_EXTERNAL_EMBED_USD = float(os.environ.get("PUBLIC_DAILY_EXTERNAL_EMBED_USD", "0.50"))
+STATUS_RATE_PER_MINUTE = 90  # progress polling (every 2 s) has its own bucket
 ALLOW_EMBED = os.environ.get("PUBLIC_SEMANTIC_EMBEDDING", "true").lower() == "true"
 STATIC_DIR = Path(os.environ.get("GA_STATIC_DIR", "frontend/dist"))
 
@@ -60,28 +66,17 @@ class _Limits:
         self.hits: dict[str, deque[float]] = defaultdict(deque)
         self.embed_day = ""
         self.embeds = 0
-        self.external_day = ""
-        self.externals = 0
 
-    def allow(self, client: str) -> bool:
+    def allow(self, client: str, per_minute: int | None = None) -> bool:
         now = time.monotonic()
         bucket = self.hits[client]
         while bucket and now - bucket[0] > 60:
             bucket.popleft()
-        if len(bucket) >= RATE_PER_MINUTE:
+        if len(bucket) >= (per_minute or RATE_PER_MINUTE):
             return False
         bucket.append(now)
         if len(self.hits) > 10_000:  # bound memory
             self.hits.clear()
-        return True
-
-    def take_external(self) -> bool:
-        today = datetime.now(UTC).date().isoformat()
-        if today != self.external_day:
-            self.external_day, self.externals = today, 0
-        if self.externals >= DAILY_EXTERNAL_EMBED_CAP:
-            return False
-        self.externals += 1
         return True
 
     def take_embed(self) -> bool:
@@ -117,6 +112,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     provider = build_provider("gemini", settings)
     vectors = ProviderQueryVectors(settings, provider, PostgresEmbeddingStore(engine))
     state["engine"] = engine
+    auth.configure(engine)
     state["service"] = SearchService(
         engine, config=SearchConfig.from_settings(settings), query_vectors=vectors
     )
@@ -155,6 +151,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="GitAffinity", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.include_router(auth.router)
 
 
 def _client(request: Request) -> str:
@@ -199,8 +196,8 @@ def _rec_limits() -> Any:
     from git_affinity.recommend.service import Limits
 
     return Limits(
-        allow_external=limits.take_external,
         allow_query_embed=lambda: ALLOW_EMBED and limits.take_embed(),
+        daily_external_usd=DAILY_EXTERNAL_EMBED_USD,
     )
 
 
@@ -219,6 +216,13 @@ async def recommendations(
     if not limits.allow(_client(request)):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     langs, tops = _csv(languages), _csv(topics)
+    session = auth.current_user(request) if not user else None
+    if session is not None:
+        user = session.login
+        if interests is None and languages is None and topics is None:
+            saved = await auth.saved_preferences(session)
+            if saved is not None:
+                interests, langs, tops = saved.interests or None, saved.languages, saved.topics
     if not user and not (interests and interests.strip()) and not langs and not tops:
         raise HTTPException(status_code=400, detail="Give a GitHub username or your interests.")
     filters = SearchFilters(languages=[language] if language else None)
@@ -249,7 +253,33 @@ async def recommendations(
             }
         },
     )
+    out["user"] = user
     out["results"] = [_rec_card(r) for r in out["results"]]
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/recommendations/status")
+async def recommendation_status(
+    request: Request,
+    user: Annotated[str | None, Query(max_length=39, pattern=_LOGIN)] = None,
+) -> JSONResponse:
+    """Progress of a user's profile enrichment. Each call also processes one bounded
+    batch (deduplicated across instances by an advisory lock), so the work advances
+    while the page polls."""
+    if not limits.allow(_client(request) + "|status", STATUS_RATE_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    if not user:
+        session = auth.current_user(request)
+        if session is None:
+            raise HTTPException(status_code=400, detail="Give a GitHub username.")
+        user = session.login
+    try:
+        out = await state["recommend"].advance(user, _rec_limits())
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("enrichment failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        from git_affinity.recommend.jobs import job_status
+
+        out = await job_status(state["engine"], user)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
@@ -278,6 +308,56 @@ async def similar(
         raise HTTPException(status_code=503, detail="Similar repositories unavailable.") from None
     out["results"] = [_rec_card(r) for r in out["results"]]
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+POPULAR_TTL_SECONDS = 600
+_POPULAR_SQL = text(
+    "SELECT r.github_id AS repository_id, r.full_name, r.html_url, r.description, "
+    "r.primary_language, r.license_spdx_id, r.stargazers_count, r.forks_count, "
+    "r.open_issues_count, coalesce(ARRAY(SELECT t.topic FROM repository_topics t "
+    "WHERE t.repository_id = r.github_id ORDER BY t.topic), CAST('{}' AS text[])) AS topics, "
+    "r.github_created_at, r.github_pushed_at, r.ingestion_source "
+    "FROM repositories r WHERE r.eligibility_status = 'eligible' "
+    "AND (CAST(:language AS text) IS NULL "
+    "OR lower(r.primary_language) = lower(CAST(:language AS text))) "
+    "ORDER BY r.stargazers_count DESC NULLS LAST, r.github_id ASC LIMIT :limit"
+)
+
+
+async def _popular_cards(language: str | None) -> list[Any]:
+    """The MAX_LIMIT most-starred eligible catalogue repositories (cards)."""
+    from git_affinity.search.contract import RepositoryCard
+
+    async with state["engine"].connect() as conn:
+        rows = (
+            await conn.execute(_POPULAR_SQL, {"language": language, "limit": MAX_LIMIT})
+        ).mappings()
+        return [RepositoryCard.model_validate(dict(row)) for row in rows]
+
+
+@app.get("/api/popular")
+async def popular(
+    request: Request,
+    language: Annotated[str | None, Query(max_length=40)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 12,
+) -> JSONResponse:
+    if not limits.allow(_client(request)):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    lang = language.strip() if language and language.strip() else None
+    key = (lang or "").lower()
+    cache: dict[str, tuple[float, list[Any]]] = state.setdefault("popular", {})
+    hit = cache.get(key)
+    if hit is not None and time.monotonic() - hit[0] < POPULAR_TTL_SECONDS:
+        cards = hit[1]
+    else:
+        cards = await _popular_cards(lang)
+        if len(cache) > 500:  # bound memory (language is free text)
+            cache.clear()
+        cache[key] = (time.monotonic(), cards)
+    return JSONResponse(
+        {"language": lang, "results": [_card(c, None) for c in cards[:limit]]},
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 @app.get("/api/stats")

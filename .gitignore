@@ -38,3 +38,7 @@ frontend/dist/
 # MLflow tracking store and artifacts (local, persistent)
 .mlflow/
 mlruns/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/

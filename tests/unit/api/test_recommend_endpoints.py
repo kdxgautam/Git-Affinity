@@ -114,7 +114,23 @@ async def test_rate_limited(client: Any, monkeypatch: pytest.MonkeyPatch) -> Non
         assert (await c.get("/api/similar", params={"repo": "a/b"})).status_code == 429
 
 
-def test_daily_external_cap(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(api, "DAILY_EXTERNAL_EMBED_CAP", 2)
-    lim = api._Limits()
-    assert [lim.take_external() for _ in range(3)] == [True, True, False]
+async def test_status_endpoint_advances_and_has_own_rate_bucket(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, rs = client
+    calls: list[str] = []
+
+    async def advance(login: str, limits: Any) -> dict[str, Any]:
+        calls.append(login)
+        assert limits.daily_external_usd == api.DAILY_EXTERNAL_EMBED_USD
+        return {"login": login, "state": "running", "total": 10, "done": 6, "failed": 0}
+
+    rs.advance = advance
+    async with c:
+        r = await c.get("/api/recommendations/status", params={"user": "octocat"})
+        assert r.status_code == 200 and r.json()["done"] == 6 and calls == ["octocat"]
+        assert (await c.get("/api/recommendations/status")).status_code == 400
+        for _ in range(api.RATE_PER_MINUTE):  # exhaust the normal bucket
+            api.limits.allow("127.0.0.1")
+        r = await c.get("/api/recommendations/status", params={"user": "octocat"})
+        assert r.status_code == 200  # polling is not blocked by the search bucket

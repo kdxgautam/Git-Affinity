@@ -194,6 +194,14 @@ class Settings(BaseSettings):
     search_fuzzy_threshold: float = Field(default=0.3, ge=0.1, le=1.0)
     search_refresh_batch_size: int = Field(default=200, ge=1, le=1000)
 
+    # --- GitHub OAuth sign-in (public web app) -----------------------------------------
+    # Sign-in is disabled unless the client id, client secret and session secret are set.
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    github_redirect_uri: str | None = None
+    session_secret: SecretStr | None = None  # HMAC key for the `ga_session` cookie
+    session_max_age_seconds: int = Field(default=30 * 24 * 3600, ge=60)
+
     # --- Misc ------------------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["text", "json"] = "text"

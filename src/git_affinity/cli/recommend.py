@@ -144,3 +144,28 @@ def recommend_evaluate(
 
         Path(out).write_text(text_out + "\n", encoding="utf-8")
     typer.echo(text_out)
+
+
+@recommend_app.command("drain")
+def recommend_drain(
+    max_batches: Annotated[int, typer.Option(min=1, max=1000)] = 50,
+    daily_usd: Annotated[float, typer.Option(min=0)] = 0.50,
+) -> None:
+    """Process queued profile-enrichment jobs in bounded batches (e.g. from a scheduled
+    Cloud Run job), respecting the ledger-based daily cap."""
+    from git_affinity.cli.search import _run
+    from git_affinity.recommend import jobs
+    from git_affinity.recommend.service import Limits
+
+    async def go() -> dict[str, Any]:
+        done: dict[str, Any] = {}
+        async with _rs() as rs:
+            for _ in range(max_batches):
+                logins = await jobs.queued_logins(rs.engine)
+                if not logins:
+                    break
+                for login in logins:
+                    done[login] = await rs.advance(login, Limits(daily_external_usd=daily_usd))
+        return {"jobs": done}
+
+    typer.echo(json.dumps(_run(go), indent=2, default=str))

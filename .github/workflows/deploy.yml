@@ -1,0 +1,90 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Workload Identity Federation
+
+# Never cancel a deployment halfway; queue the next one instead.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: project-2d06ae6e-1f76-495e-809
+  REGION: asia-southeast1
+  SERVICE: git-affinity
+  IMAGE_REPO: asia-southeast1-docker.pkg.dev/project-2d06ae6e-1f76-495e-809/git-affinity/app
+
+jobs:
+  deploy:
+    # Only after a successful CI run for a push to main (not a PR whose branch is named main).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The exact commit CI tested (workflow_run otherwise checks out the latest main).
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Compute image tag
+        id: meta
+        run: |
+          sha="$(git rev-parse --short=7 HEAD)"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "image=${IMAGE_REPO}:${sha}" >> "$GITHUB_OUTPUT"
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push image
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Deploy to Cloud Run (image and GIT_COMMIT only)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          gcloud run services update "$SERVICE" \
+            --project "$PROJECT_ID" --region "$REGION" \
+            --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
+
+      - name: Smoke test
+        run: |
+          url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" \
+            --region "$REGION" --format='value(status.url)')"
+          check() {
+            for attempt in 1 2 3 4 5; do
+              code="$(curl -sS -o /tmp/body -w '%{http_code}' --max-time 60 "${url}$1" || true)"
+              if [ "$code" = "200" ]; then
+                echo "OK $1"
+                return 0
+              fi
+              echo "Attempt ${attempt}: $1 returned ${code}"
+              sleep 10
+            done
+            head -c 500 /tmp/body || true
+            return 1
+          }
+          check "/api/health"
+          check "/api/search?q=voice%20agents&limit=3"

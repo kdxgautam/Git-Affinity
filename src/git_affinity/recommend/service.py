@@ -22,10 +22,12 @@ class RepositoryNotFoundError(Exception):
 
 @dataclass
 class Limits:
-    max_new_external: int = 25  # new external embeddings per profile build
-    external_run_usd: float = 0.02  # spend cap per profile build
-    allow_external: Callable[[], bool] | None = None  # public daily cap
+    max_new_external: int = 25  # external repositories queued for embedding per profile
+    external_run_usd: float = 0.02  # spend cap per embedding batch
+    allow_external: Callable[[], bool] | None = None
     allow_query_embed: Callable[[], bool] | None = None
+    daily_external_usd: float | None = None  # global (ledger-based) daily cap
+    profile_target: int = 50  # stop enriching once a profile has this many vectors
 
 
 class RecommendationService:
@@ -51,6 +53,24 @@ class RecommendationService:
         if act.items:  # never cache a failed fetch
             await P.save_cached(self.engine, act)
         return act
+
+    def _reuse_only(self) -> Callable[[list[P.RepoRef]], Any]:
+        """Existing external vectors only: the request path never embeds repositories."""
+
+        async def resolve(refs: list[P.RepoRef]) -> Any:
+            found = await P.external_vectors(self.engine, [r.github_id for r in refs])
+            return found, P.ExternalStats(reused=len(found), skipped=len(refs) - len(found))
+
+        return resolve
+
+    async def advance(self, login: str, limits: Limits | None = None) -> dict[str, Any]:
+        """One bounded enrichment batch for `login` (deduplicated across instances)."""
+        from git_affinity.recommend import jobs
+
+        limits = limits or Limits()
+        return await jobs.advance(
+            self.engine, login, self._external(limits), daily_cap_usd=limits.daily_external_usd
+        )
 
     def _external(self, limits: Limits) -> Callable[[list[P.RepoRef]], Any]:
         async def resolve(refs: list[P.RepoRef]) -> Any:
@@ -100,26 +120,44 @@ class RecommendationService:
     ) -> dict[str, Any]:
         limits = limits or Limits()
         t0 = time.perf_counter()
+        from git_affinity.recommend import jobs
+
         prof: E.ProfileResult | None = None
         exclude: set[int] = set()
+        status: dict[str, Any] = {"state": "ready", "total": 0, "done": 0}
+        meta_vector: list[float] | None = None
         if login:
             act = await self.activity(login)
+            # Only vectors that already exist: the request never waits for embeddings.
             prof = await E.profile_vectors(
-                self.engine, act, external=self._external(limits), strategy=strategy
+                self.engine, act, external=self._reuse_only(), strategy=strategy
             )
             exclude = {r.github_id for r in act.items}
+            room = max(0, limits.profile_target - len(prof.used))
+            missing = E.missing_external(act, prof, strategy)[: min(room, limits.max_new_external)]
+            if missing:
+                job = await jobs.ensure_job(self.engine, login, missing)
+                if job["state"] in ("queued", "running"):
+                    status = {"state": "enriching", "total": job["total"], "done": job["done"]}
+            if prof.vector is None and act.items:
+                # Initial results from lightweight metadata while profiles are processed.
+                meta = E.metadata_text(act)
+                if meta is not None:
+                    meta_vector = await self.interest_vector(meta, [], [], limits)
         iv = await self.interest_vector(interests, languages, topics, limits)
         mode, recs = await E.recommend(
             self.search,
             self.engine,
             profile=prof,
-            interest_vector=iv,
+            interest_vector=iv if iv is not None else meta_vector,
             exclude=exclude,
             filters=filters,
             limit=limit,
         )
+        if mode == "cold_start" and iv is None and meta_vector is not None:
+            mode = "metadata"
         notes = list(prof.notes) if prof else []
-        if prof is not None and prof.vector is None:
+        if prof is not None and prof.vector is None and status["state"] != "enriching":
             notes.append(
                 "not enough public activity to build a profile"
                 + (
@@ -133,6 +171,7 @@ class RecommendationService:
             "mode": mode,
             "strategy": strategy if prof is not None and prof.vector is not None else None,
             "profile": None if prof is None else prof.stats | {"notes": notes},
+            "status": status,
             "results": recs,
             "latency_ms": round((time.perf_counter() - t0) * 1000),
         }
@@ -171,6 +210,12 @@ class RecommendationService:
             ref = P._ref(repo, "starred", None)
             if repo.private:
                 raise RepositoryNotFoundError(full)
+            allow = limits.allow_external
+            if limits.daily_external_usd is not None:
+                from git_affinity.recommend.jobs import daily_spend
+
+                over = await daily_spend(self.engine) >= limits.daily_external_usd
+                allow = (lambda: False) if over else allow
             vecs, _ = await P.embed_external(
                 self.settings,
                 self.provider,
@@ -180,7 +225,7 @@ class RecommendationService:
                 [ref],
                 max_new=1,
                 run_limit_usd=limits.external_run_usd,
-                allow=limits.allow_external,
+                allow=allow,
             )
         return ref, vecs.get(ref.github_id), False
 

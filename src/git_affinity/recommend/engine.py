@@ -264,6 +264,30 @@ async def profile_vectors(
     return ProfileResult(vec, used, stats, notes)
 
 
+def missing_external(activity: Activity, prof: ProfileResult, strategy: str) -> list[RepoRef]:
+    """Activity repositories without any vector yet, heaviest profile weight first."""
+    have = {r.github_id for r, _ in prof.used}
+    now = datetime.now(UTC)
+    return sorted(
+        (r for r in activity.items if r.github_id not in have),
+        key=lambda r: (-item_weight(r, strategy, now), r.github_id),
+    )
+
+
+def metadata_text(activity: Activity, max_topics: int = 8) -> str | None:
+    """A query text from the profile's metadata (descriptions, languages, topics), used
+    for initial recommendations before any repository vector exists."""
+    langs = Counter(r.language for r in activity.items if r.language)
+    topics = Counter(t for r in activity.items for t in r.topics)
+    descs = [r.description for r in activity.items[:5] if r.description]
+    text_ = interest_text(
+        "; ".join(descs[:3]) or None,
+        [lang for lang, _ in langs.most_common(3)],
+        [t for t, _ in topics.most_common(max_topics)],
+    )
+    return text_[:600] if text_ else None
+
+
 async def recommend(
     service: Any,
     engine: Any,

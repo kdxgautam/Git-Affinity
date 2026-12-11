@@ -1,3 +1,12 @@
+import { useCallback, useRef, useState } from "react";
+
+export type Explanation = {
+  text: string;
+  similar_to: { full_name: string; relation: "starred" | "owned"; similarity: number }[];
+  shared_topics: string[];
+  language_match: boolean;
+};
+
 export type Repo = {
   id: number;
   full_name: string;
@@ -11,11 +20,16 @@ export type Repo = {
   topics: string[];
   pushed_at: string | null;
   score: number | null;
+  explanation?: Explanation | null;
 };
 
 export const LANGUAGES = ["", "Python", "TypeScript", "JavaScript", "Go", "Rust", "Java", "C++", "C"];
 
 export const RATE_LIMIT_MESSAGE = "You're searching quickly — please wait a minute.";
+const NETWORK_MESSAGE = "Can't reach the server. Check your connection and try again.";
+
+/** Header required by the backend's CSRF check on state-changing requests. */
+export const FETCH_HEADERS = { "X-Requested-With": "fetch" };
 
 export function timeAgo(iso: string | null): string | null {
   if (!iso) return null;
@@ -31,6 +45,71 @@ export function fmt(n: number | null): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
+/** Turn a non-OK response into a user-facing message, using a short `detail` if the API sent one. */
+export async function errorMessage(r: Response): Promise<string> {
+  const base =
+    r.status === 404
+      ? "GitHub user (or repository) not found."
+      : r.status === 429
+        ? RATE_LIMIT_MESSAGE
+        : r.status === 503
+          ? "This service is temporarily unavailable. Please try again in a moment."
+          : "Something went wrong. Please try again.";
+  try {
+    const body = (await r.json()) as { detail?: unknown };
+    if (typeof body.detail === "string" && body.detail.length > 0 && body.detail.length <= 160) {
+      return `${base} (${body.detail})`;
+    }
+  } catch {
+    /* non-JSON body */
+  }
+  return base;
+}
+
+type ApiState<T> = { data: T | null; error: string | null; loading: boolean };
+
+/** Fetch JSON with abort-previous semantics, shared loading/error state and retry. */
+export function useApi<T>() {
+  const [state, setState] = useState<ApiState<T>>({ data: null, error: null, loading: false });
+  const controller = useRef<AbortController | null>(null);
+  const last = useRef("");
+
+  /** `silent` keeps current data visible and ignores failures (used for background refreshes). */
+  const load = useCallback(async (url: string, silent = false): Promise<boolean> => {
+    controller.current?.abort();
+    const ctrl = new AbortController();
+    controller.current = ctrl;
+    last.current = url;
+    if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const r = await fetch(url, { signal: ctrl.signal });
+      if (!r.ok) throw new Error(await errorMessage(r));
+      const data = (await r.json()) as T;
+      if (controller.current === ctrl) setState({ data, error: null, loading: false });
+      return true;
+    } catch (e) {
+      if ((e as Error).name === "AbortError" || controller.current !== ctrl) return false;
+      const error = e instanceof TypeError ? NETWORK_MESSAGE : (e as Error).message;
+      setState((s) => (silent ? s : { data: null, error, loading: false }));
+      return false;
+    }
+  }, []);
+
+  const retry = useCallback(() => void load(last.current), [load]);
+  const refresh = useCallback(() => load(last.current, true), [load]);
+
+  return {
+    ...state,
+    load,
+    retry,
+    refresh,
+    fail: (error: string) => {
+      controller.current?.abort();
+      setState({ data: null, error, loading: false });
+    },
+  };
+}
+
 export function LanguageSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Language filter">
@@ -43,80 +122,123 @@ export function LanguageSelect({ value, onChange }: { value: string; onChange: (
   );
 }
 
+export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <div className="notice error" role="alert">
+      <span>{message}</span>
+      {onRetry && (
+        <button type="button" className="pill-btn" onClick={onRetry}>
+          Retry
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Placeholder cards shown while results load. */
+export function Skeleton({ count = 6 }: { count?: number }) {
+  return (
+    <div className="grid" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="card skeleton">
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function RepoCard({
   repo,
   badge,
-  explanation,
   onSimilar,
 }: {
   repo: Repo;
   badge?: string;
-  explanation?: string;
   onSimilar?: (fullName: string) => void;
 }) {
   const [owner, name] = repo.full_name.split("/");
   const pushed = timeAgo(repo.pushed_at);
+  const ex = repo.explanation;
+  const shared = new Set(ex?.shared_topics ?? []);
+  // Shared topics first so they are not cut off by the slice.
+  const topics = [...repo.topics].sort((a, b) => Number(shared.has(b)) - Number(shared.has(a))).slice(0, 6);
   return (
-    <a className="card" href={repo.url} target="_blank" rel="noopener noreferrer">
+    <article className={badge ? "card featured" : "card"}>
       <div className="card-head">
-        <span className="repo-name">
-          <span className="owner">{owner}/</span>
-          {name}
-        </span>
+        <h3 className="repo-name">
+          <a className="stretched" href={repo.url} target="_blank" rel="noopener noreferrer">
+            <span className="owner">{owner}/</span>
+            {name}
+          </a>
+        </h3>
         {badge && <span className="badge">{badge}</span>}
       </div>
       <p className="desc">{repo.description ?? "No description provided."}</p>
-      {explanation && <p className="explain">{explanation}</p>}
-      {repo.topics.length > 0 && (
-        <div className="topics">
-          {repo.topics.slice(0, 6).map((t) => (
-            <span key={t} className="topic">
-              {t}
-            </span>
-          ))}
+      {ex && (
+        <div className="why">
+          <p className="explain">{ex.text}</p>
+          {ex.similar_to.length > 0 && (
+            <ul className="chips" aria-label="Related to your repositories">
+              {ex.similar_to.slice(0, 3).map((s) => (
+                <li key={s.full_name} className="chip">
+                  because you {s.relation === "owned" ? "own" : "starred"} <b>{s.full_name}</b>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
+      {topics.length > 0 && (
+        <ul className="topics" aria-label="Topics">
+          {topics.map((t) => (
+            <li key={t} className={shared.has(t) ? "topic shared" : "topic"}>
+              {shared.has(t) && <span aria-hidden="true">✓ </span>}
+              {t}
+              {shared.has(t) && <span className="sr-only"> (matches your topics)</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="meta">
-        {repo.language && <span className="lang">{repo.language}</span>}
-        <span title="Stars">★ {fmt(repo.stars)}</span>
-        <span title="Forks">⑂ {fmt(repo.forks)}</span>
-        <span title="Open issues">◎ {fmt(repo.open_issues)}</span>
+        {repo.language && (
+          <span className={ex?.language_match ? "lang match" : "lang"}>
+            {repo.language}
+            {ex?.language_match && (
+              <>
+                <span aria-hidden="true"> ✓</span>
+                <span className="sr-only"> (matches your languages)</span>
+              </>
+            )}
+          </span>
+        )}
+        <span title="Stars">
+          <span aria-hidden="true">★</span> {fmt(repo.stars)}
+          <span className="sr-only"> stars</span>
+        </span>
+        <span title="Forks">
+          <span aria-hidden="true">⑂</span> {fmt(repo.forks)}
+          <span className="sr-only"> forks</span>
+        </span>
+        <span title="Open issues">
+          <span aria-hidden="true">◎</span> {fmt(repo.open_issues)}
+          <span className="sr-only"> open issues</span>
+        </span>
         {repo.license && <span>{repo.license}</span>}
         {pushed && <span>pushed {pushed}</span>}
         {onSimilar && (
           <button
             type="button"
-            className="similar-btn"
-            title={`Find repositories similar to ${repo.full_name}`}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              onSimilar(repo.full_name);
-            }}
+            className="pill-btn similar-btn"
+            aria-label={`Find repositories similar to ${repo.full_name}`}
+            onClick={() => onSimilar(repo.full_name)}
           >
             Similar
           </button>
         )}
       </div>
-    </a>
+    </article>
   );
-}
-
-/** Turn a non-OK response into a user-facing message, using a short `detail` if the API sent one. */
-export async function errorMessage(r: Response): Promise<string> {
-  const base =
-    r.status === 404
-      ? "GitHub user (or repository) not found."
-      : r.status === 429
-        ? RATE_LIMIT_MESSAGE
-        : "Recommendations are unavailable right now. Please try again.";
-  try {
-    const body = (await r.json()) as { detail?: unknown };
-    if (typeof body.detail === "string" && body.detail.length > 0 && body.detail.length <= 160) {
-      return `${base} (${body.detail})`;
-    }
-  } catch {
-    /* non-JSON body */
-  }
-  return base;
 }

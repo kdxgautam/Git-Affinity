@@ -118,7 +118,7 @@ async def fetch_activity(
     complete = True
     seen: set[int] = set()
 
-    async def pages(kind: str, n: int) -> None:
+    async def pages(kind: str, n: int, sink: list[RepoRef]) -> None:
         nonlocal complete
         for page in range(1, n + 1):
             try:
@@ -134,21 +134,31 @@ async def fetch_activity(
                 complete = False
                 notes.append(f"{kind} repositories partly fetched: GitHub {type(exc).__name__}")
                 return
-            for ref in batch:
-                if ref.github_id not in seen:
-                    seen.add(ref.github_id)
-                    items.append(ref)
+            sink.extend(batch)
             if not more:
                 return
         complete = False
         notes.append(f"only the {n * 100} most recent {kind} repositories are used")
 
     try:
-        await pages("owned", max_owned_pages)  # owned first: a starred own repo is "owned"
-        await pages("starred", max_star_pages)
+        # Owned and starred pages are fetched concurrently; owned entries take
+        # precedence when a user starred their own repository.
+        owned, starred = await asyncio.gather(
+            _collect(pages, "owned", max_owned_pages), _collect(pages, "starred", max_star_pages)
+        )
     except NotFoundError:
         raise UserNotFoundError(login) from None
+    for ref in [*owned, *starred]:
+        if ref.github_id not in seen:
+            seen.add(ref.github_id)
+            items.append(ref)
     return Activity(login, items, complete, notes)
+
+
+async def _collect(pages: Any, kind: str, n: int) -> list[RepoRef]:
+    sink: list[RepoRef] = []
+    await pages(kind, n, sink)
+    return sink
 
 
 # --- cache -----------------------------------------------------------------------------
