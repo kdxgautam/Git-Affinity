@@ -373,7 +373,8 @@ async def stats() -> dict[str, Any]:
                     "'eligible'), (SELECT count(DISTINCT organization_id) FROM repositories "
                     "WHERE eligibility_status = 'eligible'), (SELECT count(*) FROM "
                     "embedding_index_entries WHERE space_key = 'gemini-embedding-2:768:f1' "
-                    "AND builder_version = 'v1' AND representation = 'profile' AND is_active), "
+                    "AND builder_version = 'v1' AND representation = 'profile' AND is_active "
+                    "AND subject_kind = 'catalog'), "
                     "(SELECT count(*) FROM repository_search_documents)"
                 )
             )
