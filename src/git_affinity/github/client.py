@@ -56,6 +56,7 @@ log = logging.getLogger(__name__)
 
 USER_AGENT = "git-affinity/0.1"
 JSON_MEDIA_TYPE = "application/vnd.github+json"
+STAR_MEDIA_TYPE = "application/vnd.github.star+json"  # adds starred_at
 RAW_MEDIA_TYPE = "application/vnd.github.raw+json"
 
 # Upper bound for a JSON API body (a 100-item search page is ~0.5-1 MiB).
@@ -282,6 +283,73 @@ class GitHubClient:
             has_next="next" in fetched.response.links,
             fetched_at=self._now(),
         )
+
+    async def list_user_starred(
+        self, login: str, *, page: int = 1, per_page: int = 100
+    ) -> tuple[list[tuple[datetime | None, GitHubRepository]], bool]:
+        """One page of a user's public stars, newest first, with `starred_at`."""
+        _check_paging(page, per_page)
+        path = f"/users/{_segment(login, 'user login')}/starred"
+        fetched = await self._execute(
+            "GET",
+            path,
+            params={"per_page": per_page, "page": page, "sort": "created", "direction": "desc"},
+            accept=STAR_MEDIA_TYPE,
+        )
+        payload = self._json(fetched)
+        if not isinstance(payload, list):
+            raise self._malformed(fetched, "expected a JSON array")
+        out: list[tuple[datetime | None, GitHubRepository]] = []
+        for raw in payload:
+            if not isinstance(raw, dict) or "repo" not in raw:
+                continue
+            items, _ = self._validate_repositories([raw["repo"]])
+            if items:
+                when = raw.get("starred_at")
+                try:
+                    ts = datetime.fromisoformat(when.replace("Z", "+00:00")) if when else None
+                except (AttributeError, ValueError):
+                    ts = None
+                out.append((ts, items[0]))
+        return out, "next" in fetched.response.links
+
+    async def list_user_repositories(
+        self, login: str, *, page: int = 1, per_page: int = 100
+    ) -> tuple[list[GitHubRepository], bool]:
+        """One page of the public repositories a user owns, most recently pushed first."""
+        _check_paging(page, per_page)
+        path = f"/users/{_segment(login, 'user login')}/repos"
+        params: dict[str, str | int] = {
+            "type": "owner",
+            "sort": "pushed",
+            "per_page": per_page,
+            "page": page,
+        }
+        fetched = await self._execute("GET", path, params=params)
+        payload = self._json(fetched)
+        if not isinstance(payload, list):
+            raise self._malformed(fetched, "expected a JSON array")
+        items, _ = self._validate_repositories(payload)
+        return items, "next" in fetched.response.links
+
+    async def list_fork_owners(
+        self, owner: str, name: str, *, page: int = 1, per_page: int = 100
+    ) -> list[str]:
+        """User logins owning the newest forks of a repository (evaluation sampling;
+        the stargazers endpoint is not available to fine-grained tokens)."""
+        _check_paging(page, per_page)
+        path = f"/repos/{_segment(owner, 'owner login')}/{_segment(name, 'repository name')}/forks"
+        params: dict[str, str | int] = {"sort": "newest", "per_page": per_page, "page": page}
+        fetched = await self._execute("GET", path, params=params)
+        payload = self._json(fetched)
+        if not isinstance(payload, list):
+            raise self._malformed(fetched, "expected a JSON array")
+        out = []
+        for f in payload:
+            o = f.get("owner") if isinstance(f, dict) else None
+            if isinstance(o, dict) and o.get("type") == "User" and isinstance(o.get("login"), str):
+                out.append(o["login"])
+        return out
 
     async def get_repository(self, owner: str, name: str) -> GitHubRepository:
         path = f"/repos/{_segment(owner, 'owner login')}/{_segment(name, 'repository name')}"

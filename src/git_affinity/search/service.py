@@ -308,7 +308,11 @@ class SearchService:
         cache_only: bool = True,
         strict_snapshot: bool = False,
         exact_below_candidates: int | None = None,
+        vector: list[float] | None = None,
     ) -> SearchResponse:
+        """`vector`: search semantic with this vector instead of embedding `query` (used
+        by recommendations: a pooled user vector or a repository's own vector). `query`
+        is then only a label."""
         cfg = self.config
         limit = cfg.default_limit if limit is None else limit
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
@@ -392,13 +396,15 @@ class SearchService:
 
         # Query vector (one statement; misses embedded only when allowed).
         info = QueryEmbeddingInfo()
-        vector: list[float] | None = None
         timings: dict[str, float] = {}
         t_start = time.perf_counter()
         sem = plans.get(SourceName.SEMANTIC)
         if sem is not None and sem.page.status is SourceStatus.OK:
             t0 = time.perf_counter()
-            vector, info = await self._query_vector(query, cache_only=cache_only)
+            if vector is None:
+                vector, info = await self._query_vector(query, cache_only=cache_only)
+            else:
+                info = QueryEmbeddingInfo(requested=False)
             timings["query_vector"] = _ms(t0)
             if vector is None:
                 sem.page.status = SourceStatus.QUERY_NOT_CACHED

@@ -1,19 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-
-type Repo = {
-  id: number;
-  full_name: string;
-  url: string;
-  description: string | null;
-  language: string | null;
-  license: string | null;
-  stars: number | null;
-  forks: number | null;
-  open_issues: number | null;
-  topics: string[];
-  pushed_at: string | null;
-  score: number | null;
-};
+import Recommend, { type SimilarRequest } from "./Recommend";
+import { LANGUAGES, RATE_LIMIT_MESSAGE, RepoCard, type Repo } from "./shared";
 
 type SearchResult = {
   query: string;
@@ -39,55 +26,9 @@ const EXAMPLES = [
   "React component library for accessible UI",
 ];
 
-const LANGUAGES = ["", "Python", "TypeScript", "JavaScript", "Go", "Rust", "Java", "C++", "C"];
+type Tab = "search" | "recommend";
 
-function timeAgo(iso: string | null): string | null {
-  if (!iso) return null;
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  if (days < 1) return "today";
-  if (days < 30) return `${days}d ago`;
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
-}
-
-function fmt(n: number | null): string {
-  if (n === null) return "–";
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
-}
-
-function RepoCard({ repo, badge }: { repo: Repo; badge?: string }) {
-  const [owner, name] = repo.full_name.split("/");
-  const pushed = timeAgo(repo.pushed_at);
-  return (
-    <a className="card" href={repo.url} target="_blank" rel="noopener noreferrer">
-      <div className="card-head">
-        <span className="repo-name">
-          <span className="owner">{owner}/</span>
-          {name}
-        </span>
-        {badge && <span className="badge">{badge}</span>}
-      </div>
-      <p className="desc">{repo.description ?? "No description provided."}</p>
-      {repo.topics.length > 0 && (
-        <div className="topics">
-          {repo.topics.slice(0, 6).map((t) => (
-            <span key={t} className="topic">
-              {t}
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="meta">
-        {repo.language && <span className="lang">{repo.language}</span>}
-        <span title="Stars">★ {fmt(repo.stars)}</span>
-        <span title="Forks">⑂ {fmt(repo.forks)}</span>
-        <span title="Open issues">◎ {fmt(repo.open_issues)}</span>
-        {repo.license && <span>{repo.license}</span>}
-        {pushed && <span>pushed {pushed}</span>}
-      </div>
-    </a>
-  );
-}
+const tabFromHash = (): Tab => (window.location.hash.startsWith("#recommend") ? "recommend" : "search");
 
 export default function App() {
   const [query, setQuery] = useState("");
@@ -98,6 +39,24 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [similarRequest, setSimilarRequest] = useState<SimilarRequest | null>(null);
+
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  function switchTab(t: Tab) {
+    setTab(t);
+    if (window.location.hash !== `#${t}`) window.history.pushState(null, "", `#${t}`);
+  }
+
+  function showSimilar(repo: string) {
+    switchTab("recommend");
+    setSimilarRequest((prev) => ({ repo, n: (prev?.n ?? 0) + 1 }));
+  }
 
   useEffect(() => {
     fetch("/api/stats")
@@ -118,7 +77,7 @@ export default function App() {
       const params = new URLSearchParams({ q: text, mode: m, limit: "18" });
       if (lang) params.set("language", lang);
       const r = await fetch(`/api/search?${params}`, { signal: ctrl.signal });
-      if (r.status === 429) throw new Error("You're searching quickly — please wait a minute.");
+      if (r.status === 429) throw new Error(RATE_LIMIT_MESSAGE);
       if (!r.ok) throw new Error("Search is unavailable right now. Please try again.");
       setResult((await r.json()) as SearchResult);
     } catch (e) {
@@ -132,103 +91,121 @@ export default function App() {
 
   return (
     <div className="page">
-      <header className="hero">
+      <header className="topbar">
         <div className="logo">
           <span className="mark">◆</span> GitAffinity
         </div>
-        <h1>Find open-source projects worth contributing to</h1>
-        <p className="sub">
-          Semantic search over organisation-owned, openly licensed GitHub repositories
-          {stats ? ` — ${stats.repositories.toLocaleString()} repositories from ${stats.organizations.toLocaleString()} organisations` : ""}.
-        </p>
-        <form
-          className="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(query);
-          }}
-        >
-          <input
-            autoFocus
-            value={query}
-            maxLength={200}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Describe what you'd like to work on…"
-            aria-label="Search repositories"
-          />
-          <button type="submit" disabled={loading || query.trim().length < 2}>
-            {loading ? "Searching…" : "Search"}
-          </button>
-        </form>
-        <div className="controls">
-          <div className="toggle" role="group" aria-label="Search mode">
-            {(["semantic", "hybrid", "keyword"] as const).map((m) => (
-              <button
-                key={m}
-                className={mode === m ? "active" : ""}
-                onClick={() => {
-                  setMode(m);
-                  if (query.trim()) void run(query, m);
-                }}
-                type="button"
-              >
-                {m === "hybrid" ? "Hybrid" : m === "semantic" ? "Semantic" : "Keyword"}
-              </button>
-            ))}
-          </div>
-          <select
-            value={language}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              if (query.trim()) void run(query, mode, e.target.value);
-            }}
-            aria-label="Language filter"
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {l || "Any language"}
-              </option>
-            ))}
-          </select>
-        </div>
-        {!result && (
-          <div className="examples">
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => {
-                  setQuery(ex);
-                  void run(ex);
-                }}
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
-        )}
+        <nav className="toggle tabs" aria-label="Sections">
+          {(["search", "recommend"] as const).map((t) => (
+            <button key={t} type="button" className={tab === t ? "active" : ""} onClick={() => switchTab(t)}>
+              {t === "search" ? "Search" : "Recommendations"}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <main>
-        {error && <div className="notice error">{error}</div>}
-        {result && (
-          <div className="summary">
-            {result.results.length} results · {result.mode === "lexical" ? "keyword" : result.mode} ·{" "}
-            {result.latency_ms} ms
-            {stats && result.mode === "semantic" && (
-              <span className="muted">
-                {" "}
-                · semantic index covers {stats.semantic_indexed.toLocaleString()} repositories
-              </span>
-            )}
+      <div hidden={tab !== "recommend"}>
+        <Recommend similarRequest={similarRequest} />
+      </div>
+
+      <div hidden={tab !== "search"}>
+        <section className="hero">
+          <h1>Find open-source projects worth contributing to</h1>
+          <p className="sub">
+            Semantic search over organisation-owned, openly licensed GitHub repositories
+            {stats ? ` — ${stats.repositories.toLocaleString()} repositories from ${stats.organizations.toLocaleString()} organisations` : ""}.
+          </p>
+          <form
+            className="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(query);
+            }}
+          >
+            <input
+              autoFocus
+              value={query}
+              maxLength={200}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Describe what you'd like to work on…"
+              aria-label="Search repositories"
+            />
+            <button type="submit" disabled={loading || query.trim().length < 2}>
+              {loading ? "Searching…" : "Search"}
+            </button>
+          </form>
+          <div className="controls">
+            <div className="toggle" role="group" aria-label="Search mode">
+              {(["semantic", "hybrid", "keyword"] as const).map((m) => (
+                <button
+                  key={m}
+                  className={mode === m ? "active" : ""}
+                  onClick={() => {
+                    setMode(m);
+                    if (query.trim()) void run(query, m);
+                  }}
+                  type="button"
+                >
+                  {m === "hybrid" ? "Hybrid" : m === "semantic" ? "Semantic" : "Keyword"}
+                </button>
+              ))}
+            </div>
+            <select
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                if (query.trim()) void run(query, mode, e.target.value);
+              }}
+              aria-label="Language filter"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l} value={l}>
+                  {l || "Any language"}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
-        {result?.exact_match && <RepoCard repo={result.exact_match} badge="Exact name match" />}
-        {empty && <div className="notice">No matching repositories. Try different words or Keyword mode.</div>}
-        <div className="grid">
-          {result?.results.map((r) => <RepoCard key={r.id} repo={r} />)}
-        </div>
-      </main>
+          {!result && (
+            <div className="examples">
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => {
+                    setQuery(ex);
+                    void run(ex);
+                  }}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <main>
+          {error && <div className="notice error">{error}</div>}
+          {result && (
+            <div className="summary">
+              {result.results.length} results · {result.mode === "lexical" ? "keyword" : result.mode} ·{" "}
+              {result.latency_ms} ms
+              {stats && result.mode === "semantic" && (
+                <span className="muted">
+                  {" "}
+                  · semantic index covers {stats.semantic_indexed.toLocaleString()} repositories
+                </span>
+              )}
+            </div>
+          )}
+          {result?.exact_match && (
+            <RepoCard repo={result.exact_match} badge="Exact name match" onSimilar={showSimilar} />
+          )}
+          {empty && <div className="notice">No matching repositories. Try different words or Keyword mode.</div>}
+          <div className="grid">
+            {result?.results.map((r) => <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />)}
+          </div>
+        </main>
+      </div>
 
       <footer>
         Built with FastAPI, PostgreSQL + pgvector (Neon), Gemini Embedding 2 and React. Data from

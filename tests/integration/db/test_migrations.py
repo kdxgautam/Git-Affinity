@@ -16,6 +16,7 @@ from git_affinity.db.engine import create_engine
 from git_affinity.db.judge_models import JUDGE_TABLES
 from git_affinity.db.migrate import MIGRATIONS_DIR, current_revision, head_revision, upgrade_to_head
 from git_affinity.db.models import ALL_TABLES, Base
+from git_affinity.db.recommend_models import RECOMMEND_TABLES
 from git_affinity.db.search_models import BENCHMARK_TABLES, SEARCH_TABLES
 from git_affinity.schemas.domain import (
     EligibilityStatus,
@@ -47,8 +48,9 @@ EXPECTED_TABLES = {
     *TOKEN_COUNT_TABLES,
     *BENCHMARK_TABLES,
     *JUDGE_TABLES,
+    *RECOMMEND_TABLES,
 }
-HEAD = "0008_judge_spend_adjustments"
+HEAD = "0009_user_profiles"
 
 
 def _load_initial_migration() -> ModuleType:

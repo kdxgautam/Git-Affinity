@@ -37,7 +37,7 @@ EXPERIMENT_DESCRIPTIONS: Final = {
     "relevance baselines. LLM judgments are provisional until human-reviewed.",
     "hybrid": "Hybrid retrieval (M4.2): RRF / weighted RRF over the four sources, scored on "
     "the provisional M4.1 labels.",
-    "recommendations": "Recommendation experiments (not started).",
+    "recommendations": "Personalized recommendations (M6): temporal star hold-out.",
 }
 EXPORT_VERSION: Final = "ga-export-v1"
 
@@ -163,6 +163,8 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
             if kind.startswith("relevance")
             else "hybrid"
             if kind.startswith("hybrid")
+            else "recommendations"
+            if kind.startswith("recommend")
             else "retrieval"
         ),
         run_name=name,
@@ -350,6 +352,26 @@ def benchmark_item(run: dict[str, Any], measurements: list[dict[str, Any]]) -> E
         _strategy_label_metrics(item, config, summary)
     if kind == "relevance_baselines":
         _baseline_metrics(item, config, summary)
+    if kind == "recommend_eval":
+        for name, v in (summary.get("systems") or {}).items():
+            _put(item.metrics, ("recommend", name), v)
+        for k in (
+            "users_sampled",
+            "users_evaluated",
+            "catalog_size",
+            "github_requests",
+            "targets_per_user_median",
+            "catalog_profile_items_median",
+        ):
+            if (x := _num(summary.get(k))) is not None:
+                item.metrics[metric_key("recommend", k)] = x
+        ext = summary.get("external_vectors") or {}
+        for part in ("catalog_only", "with_external"):
+            _put(item.metrics, ("recommend", "external_sample", part), ext.get(part))
+        for k in ("seeds", "per_seed", "external_sample", "protocol"):
+            if k in config:
+                item.params[k] = _param(config[k])
+        item.tags["ga.relevance_labels"] = "held-out public GitHub stars"
     if kind in ("hybrid_ranking", "hybrid_routing"):
         _hybrid_metrics(item, config, summary)
     if kind == "relevance_label_provenance":

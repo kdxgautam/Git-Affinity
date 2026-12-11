@@ -2,6 +2,8 @@
 
 Endpoints:
 - GET /api/search?q=&mode=hybrid|semantic|keyword&limit=&language=
+- GET /api/recommendations?user=&interests=&languages=&topics=&language=&limit=
+- GET /api/similar?repo=&language=&limit=
 - GET /api/stats
 - GET /api/health
 - everything else: the compiled React app (`frontend/dist`, or $GA_STATIC_DIR).
@@ -47,6 +49,8 @@ MAX_QUERY_CHARS = 200
 MAX_LIMIT = 30
 RATE_PER_MINUTE = int(os.environ.get("PUBLIC_RATE_PER_MINUTE", "30"))
 DAILY_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EMBED_CAP", "2000"))
+# New embeddings of repositories outside the catalogue (user profiles, similar).
+DAILY_EXTERNAL_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EXTERNAL_EMBED_CAP", "500"))
 ALLOW_EMBED = os.environ.get("PUBLIC_SEMANTIC_EMBEDDING", "true").lower() == "true"
 STATIC_DIR = Path(os.environ.get("GA_STATIC_DIR", "frontend/dist"))
 
@@ -56,6 +60,8 @@ class _Limits:
         self.hits: dict[str, deque[float]] = defaultdict(deque)
         self.embed_day = ""
         self.embeds = 0
+        self.external_day = ""
+        self.externals = 0
 
     def allow(self, client: str) -> bool:
         now = time.monotonic()
@@ -67,6 +73,15 @@ class _Limits:
         bucket.append(now)
         if len(self.hits) > 10_000:  # bound memory
             self.hits.clear()
+        return True
+
+    def take_external(self) -> bool:
+        today = datetime.now(UTC).date().isoformat()
+        if today != self.external_day:
+            self.external_day, self.externals = today, 0
+        if self.externals >= DAILY_EXTERNAL_EMBED_CAP:
+            return False
+        self.externals += 1
         return True
 
     def take_embed(self) -> bool:
@@ -108,6 +123,28 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     from git_affinity.search.hybrid import HybridSearch
 
     state["hybrid"] = HybridSearch(state["service"])
+    from git_affinity.github.client import GitHubClient
+    from git_affinity.recommend.service import RecommendationService
+
+    # Interactive GitHub use: bounded requests per call, no long rate-limit waits
+    # (a partial profile is returned instead).
+    gh_settings = settings.model_copy(
+        update={
+            "ingest_max_requests": 60,
+            "github_max_retries": 1,
+            "github_max_rate_limit_wait_seconds": 5.0,
+            "github_request_timeout_seconds": 10.0,
+        }
+    )
+    state["recommend"] = RecommendationService(
+        settings,
+        engine,
+        state["service"],
+        provider,
+        PostgresEmbeddingStore(engine),
+        lambda: GitHubClient(gh_settings),
+        vectors,
+    )
     state["stats"] = (0.0, None)
     state["started"] = time.monotonic()
     try:
@@ -145,6 +182,102 @@ def _card(card: Any, score: float | None) -> dict[str, Any]:
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+
+
+def _csv(value: str | None, max_items: int = 8) -> list[str]:
+    return [x.strip() for x in (value or "").split(",") if x.strip()][:max_items]
+
+
+def _rec_card(rec: Any) -> dict[str, Any]:
+    return _card(rec.card, rec.score) | {"explanation": rec.explanation}
+
+
+def _rec_limits() -> Any:
+    from git_affinity.recommend.service import Limits
+
+    return Limits(
+        allow_external=limits.take_external,
+        allow_query_embed=lambda: ALLOW_EMBED and limits.take_embed(),
+    )
+
+
+@app.get("/api/recommendations")
+async def recommendations(
+    request: Request,
+    user: Annotated[str | None, Query(max_length=39, pattern=_LOGIN)] = None,
+    interests: Annotated[str | None, Query(max_length=300)] = None,
+    languages: Annotated[str | None, Query(max_length=200)] = None,
+    topics: Annotated[str | None, Query(max_length=300)] = None,
+    language: Annotated[str | None, Query(max_length=40)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 18,
+) -> JSONResponse:
+    from git_affinity.recommend.profile import UserNotFoundError
+
+    if not limits.allow(_client(request)):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    langs, tops = _csv(languages), _csv(topics)
+    if not user and not (interests and interests.strip()) and not langs and not tops:
+        raise HTTPException(status_code=400, detail="Give a GitHub username or your interests.")
+    filters = SearchFilters(languages=[language] if language else None)
+    try:
+        out = await state["recommend"].for_user(
+            user,
+            interests=interests,
+            languages=langs,
+            topics=tops,
+            filters=filters,
+            limit=limit,
+            limits=_rec_limits(),
+        )
+    except UserNotFoundError:
+        raise HTTPException(status_code=404, detail="GitHub user not found.") from None
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("recommend failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        raise HTTPException(status_code=503, detail="Recommendations unavailable.") from None
+    log.info(
+        "recommend",
+        extra={
+            "ctx": {
+                "event": "recommend",
+                "mode": out["mode"],
+                "latency_ms": out["latency_ms"],
+                "profile": out["profile"],
+                "results": len(out["results"]),
+            }
+        },
+    )
+    out["results"] = [_rec_card(r) for r in out["results"]]
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/similar")
+async def similar(
+    request: Request,
+    repo: Annotated[str, Query(min_length=3, max_length=200)],
+    language: Annotated[str | None, Query(max_length=40)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 12,
+) -> JSONResponse:
+    from git_affinity.recommend.service import RepositoryNotFoundError
+
+    if not limits.allow(_client(request)):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    filters = SearchFilters(languages=[language] if language else None)
+    try:
+        out = await state["recommend"].similar_to(
+            repo, filters=filters, limit=limit, limits=_rec_limits()
+        )
+    except RepositoryNotFoundError:
+        raise HTTPException(status_code=404, detail="Repository not found.") from None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Use owner/name or a GitHub URL.") from None
+    except GitAffinityError as exc:
+        log.warning("similar failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        raise HTTPException(status_code=503, detail="Similar repositories unavailable.") from None
+    out["results"] = [_rec_card(r) for r in out["results"]]
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/stats")

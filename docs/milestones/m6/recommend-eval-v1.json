@@ -1,0 +1,103 @@
+{
+  "users_sampled": 758,
+  "users_evaluated": 47,
+  "holdout_frac": 0.25,
+  "min_catalog_stars": 3,
+  "targets_per_user_median": 1,
+  "catalog_profile_items_median": 3,
+  "catalog_size": 4846,
+  "systems": {
+    "popularity": {
+      "recall@10": 0.1915,
+      "recall@20": 0.3404,
+      "ndcg@10": 0.1037,
+      "mrr@20": 0.0898,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.005,
+      "latency_p50_ms": null,
+      "latency_p95_ms": null
+    },
+    "centroid": {
+      "recall@10": 0.0851,
+      "recall@20": 0.0851,
+      "ndcg@10": 0.0568,
+      "mrr@20": 0.0594,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.0999,
+      "latency_p50_ms": 3702.5,
+      "latency_p95_ms": 4821.2
+    },
+    "centroid_nocap": {
+      "recall@10": 0.1383,
+      "recall@20": 0.1489,
+      "ndcg@10": 0.0813,
+      "mrr@20": 0.0754,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.1013,
+      "latency_p50_ms": 3778.0,
+      "latency_p95_ms": 4915.0
+    },
+    "weighted": {
+      "recall@10": 0.0851,
+      "recall@20": 0.0851,
+      "ndcg@10": 0.0568,
+      "mrr@20": 0.0594,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.0999,
+      "latency_p50_ms": 3692.9,
+      "latency_p95_ms": 5411.1
+    },
+    "weighted_nocap": {
+      "recall@10": 0.1383,
+      "recall@20": 0.1489,
+      "ndcg@10": 0.0813,
+      "mrr@20": 0.0754,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.1013,
+      "latency_p50_ms": 3878.3,
+      "latency_p95_ms": 4689.0
+    },
+    "weighted_recency": {
+      "recall@10": 0.1064,
+      "recall@20": 0.1277,
+      "ndcg@10": 0.0745,
+      "mrr@20": 0.0816,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.1032,
+      "latency_p50_ms": 3860.1,
+      "latency_p95_ms": 4505.7
+    },
+    "weighted_recency_nocap": {
+      "recall@10": 0.1383,
+      "recall@20": 0.1915,
+      "ndcg@10": 0.0876,
+      "mrr@20": 0.0909,
+      "users_scored": 47,
+      "users_without_profile_vector": 0,
+      "catalog_coverage": 0.1059,
+      "latency_p50_ms": 3696.2,
+      "latency_p95_ms": 4517.4
+    }
+  },
+  "external_vectors": {
+    "users": 15,
+    "catalog_only": {
+      "recall@20": 0.2,
+      "ndcg@10": 0.101,
+      "mrr@20": 0.1444
+    },
+    "with_external": {
+      "recall@20": 0.0667,
+      "ndcg@10": 0.0421,
+      "mrr@20": 0.0333
+    },
+    "embedding_cost_usd": 0.1668
+  },
+  "github_requests": 2286
+}

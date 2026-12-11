@@ -1,0 +1,317 @@
+"""Personalized and similar-repository recommendations (M6).
+
+- User vector: weighted mean of L2-normalised repository vectors, re-normalised.
+  Strategies (compared in the evaluation): `centroid` (all equal), `weighted`
+  (starred 1.0, owned 0.5), `weighted_recency` (+ half-life decay on starred_at /
+  pushed_at). Cold-start / explicit interests are a query vector; with a profile they
+  are blended in (0.7 profile, 0.3 interests).
+- Candidates: the existing semantic source (pgvector HNSW, production filters) with
+  the user vector; repositories the user starred or owns are excluded; at most
+  `org_cap` results per organization (optional diversity; off by default because it
+  lowered recall in the M6 evaluation).
+- Explanations come only from actual signals: the profile repositories most similar
+  to the candidate (cosine of the stored vectors), topics shared with the profile,
+  and language overlap.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Final
+
+from git_affinity.recommend.profile import Activity, RepoRef, catalog_vectors
+from git_affinity.search.contract import SourceName
+from git_affinity.search.filters import SearchFilters
+
+STRATEGIES: Final[dict[str, dict[str, float | None]]] = {
+    "centroid": {"starred": 1.0, "owned": 1.0, "half_life_days": None},
+    "weighted": {"starred": 1.0, "owned": 0.5, "half_life_days": None},
+    "weighted_recency": {"starred": 1.0, "owned": 0.5, "half_life_days": 365.0},
+}
+DEFAULT_STRATEGY: Final = "weighted_recency"
+INTEREST_BLEND: Final = 0.3
+ORG_CAP: Final = 2  # evaluated in M6; hurt recall, so off by default (DEFAULT_ORG_CAP)
+DEFAULT_ORG_CAP: Final[int | None] = None
+MAX_FETCH: Final = 100
+_REPO: Final = re.compile(
+    r"^(?:https?://)?(?:www\.)?(?:github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?/?$"
+)
+
+
+def parse_repo(value: str) -> tuple[str, str] | None:
+    m = _REPO.match(value.strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def _unit(v: Sequence[float]) -> list[float]:
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+def _dot(a: Sequence[float], b: Sequence[float]) -> float:
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def item_weight(ref: RepoRef, strategy: str, now: datetime) -> float:
+    s = STRATEGIES[strategy]
+    w = float(s[ref.relation] or 0.0)
+    hl = s["half_life_days"]
+    when = ref.when
+    if hl and when is not None:
+        age = max(0.0, (now - when).total_seconds() / 86400)
+        w *= 0.5 ** (age / hl)
+    return w
+
+
+def pool(
+    items: Sequence[tuple[RepoRef, Sequence[float]]], strategy: str, now: datetime | None = None
+) -> list[float] | None:
+    now = now or datetime.now(UTC)
+    acc: list[float] | None = None
+    total = 0.0
+    for ref, vec in items:
+        w = item_weight(ref, strategy, now)
+        if w <= 0:
+            continue
+        u = _unit(vec)
+        acc = (
+            [w * x for x in u] if acc is None else [a + w * x for a, x in zip(acc, u, strict=True)]
+        )
+        total += w
+    return _unit(acc) if acc is not None and total > 0 else None
+
+
+def blend(profile: list[float] | None, interest: list[float] | None) -> list[float] | None:
+    if profile is None or interest is None:
+        return profile or interest
+    a, b = _unit(profile), _unit(interest)
+    return _unit([(1 - INTEREST_BLEND) * x + INTEREST_BLEND * y for x, y in zip(a, b, strict=True)])
+
+
+def interest_text(
+    interests: str | None, languages: Sequence[str], topics: Sequence[str]
+) -> str | None:
+    parts = [interests.strip()] if interests and interests.strip() else []
+    if topics:
+        parts.append("Topics: " + ", ".join(topics))
+    if languages:
+        parts.append("Language: " + ", ".join(languages))
+    return "\n".join(parts) or None
+
+
+@dataclass
+class Rec:
+    repository_id: int
+    score: float
+    card: Any
+    explanation: dict[str, Any] = field(default_factory=dict)
+
+
+async def retrieve(
+    service: Any,
+    vector: list[float],
+    *,
+    exclude: set[int],
+    filters: SearchFilters | None,
+    limit: int,
+    org_cap: int | None = ORG_CAP,
+    label: str = "recommendation",
+) -> list[Rec]:
+    want = min(MAX_FETCH, limit * 3 + len(exclude))
+    resp = await service.search(
+        label, sources=[SourceName.SEMANTIC], limit=want, filters=filters, vector=vector
+    )
+    page = resp.sources[SourceName.SEMANTIC]
+    out: list[Rec] = []
+    per_org: Counter[str] = Counter()
+    for h in page.hits:
+        if h.repository_id in exclude:
+            continue
+        card = resp.repositories[h.repository_id]
+        org = card.full_name.split("/", 1)[0].lower()
+        if org_cap is not None and per_org[org] >= org_cap:
+            continue
+        per_org[org] += 1
+        out.append(Rec(h.repository_id, h.score, card))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def explain(
+    rec: Rec,
+    rec_vector: Sequence[float] | None,
+    profile: Sequence[tuple[RepoRef, Sequence[float]]],
+    *,
+    source: RepoRef | None = None,
+) -> dict[str, Any]:
+    """Deterministic explanation from stored vectors and metadata."""
+    card = rec.card
+    topics = set(card.topics or ())
+    similar: list[dict[str, Any]] = []
+    if rec_vector is not None and profile:
+        rv = _unit(rec_vector)
+        scored = sorted(
+            ((round(_dot(rv, _unit(v)), 3), ref) for ref, v in profile),
+            key=lambda x: (-x[0], x[1].full_name),
+        )[:2]
+        similar = [
+            {"full_name": r.full_name, "relation": r.relation, "similarity": s} for s, r in scored
+        ]
+    refs = [r for r, _ in profile] if source is None else [source]
+    topic_counts = Counter(t for r in refs for t in r.topics)
+    shared = sorted(topics & set(topic_counts), key=lambda t: (-topic_counts[t], t))[:3]
+    langs = Counter(r.language for r in refs if r.language)
+    language_match = bool(card.primary_language) and card.primary_language in {
+        lang for lang, _ in langs.most_common(3)
+    }
+    parts: list[str] = []
+    if source is not None:
+        parts.append(f"Semantically close to {source.full_name}")
+        if card.full_name.split("/")[0].lower() == source.full_name.split("/")[0].lower():
+            parts.append("same organization")
+    elif similar:
+        verb = {"starred": "you starred", "owned": "you own"}
+        names = " and ".join(f"{s['full_name']} ({verb[s['relation']]})" for s in similar)
+        parts.append(f"Similar to {names}")
+    if shared:
+        parts.append("shares topics " + ", ".join(shared))
+    if language_match:
+        n = langs[card.primary_language]
+        parts.append(
+            f"written in {card.primary_language}"
+            + (f", like {n} of your repositories" if source is None else "")
+        )
+    if not parts:
+        parts.append("Matches your described interests")
+    return {
+        "text": "; ".join(parts) + ".",
+        "similar_to": similar,
+        "shared_topics": shared,
+        "language_match": language_match,
+    }
+
+
+# --- orchestration --------------------------------------------------------------------
+
+
+@dataclass
+class ProfileResult:
+    vector: list[float] | None
+    used: list[tuple[RepoRef, list[float]]]
+    stats: dict[str, Any]
+    notes: list[str]
+
+
+async def profile_vectors(
+    engine: Any,
+    activity: Activity,
+    *,
+    external: Callable[[list[RepoRef]], Any] | None,
+    strategy: str = DEFAULT_STRATEGY,
+) -> ProfileResult:
+    """Vectors for the activity's repositories and the pooled user vector. `external`
+    resolves repositories outside the catalogue (None: catalogue only)."""
+    items = activity.items
+    cat = await catalog_vectors(engine, [r.github_id for r in items])
+    now = datetime.now(UTC)
+    # New external embeddings go to the repositories that weigh most in the profile.
+    outside = sorted(
+        (r for r in items if r.github_id not in cat),
+        key=lambda r: (-item_weight(r, strategy, now), r.github_id),
+    )
+    ext: Mapping[int, list[float]] = {}
+    ext_stats: dict[str, Any] = {
+        "embedded": 0,
+        "reused": 0,
+        "skipped": len(outside),
+        "cost_usd": 0.0,
+    }
+    notes = list(activity.notes)
+    if external is not None and outside:
+        ext, st = await external(outside)
+        ext_stats = {
+            "embedded": st.embedded,
+            "reused": st.reused,
+            "skipped": st.skipped,
+            "cost_usd": round(st.cost_usd, 6),
+        }
+        notes += st.notes
+    used = [
+        (r, cat.get(r.github_id) or ext[r.github_id])
+        for r in items
+        if r.github_id in cat or r.github_id in ext
+    ]
+    vec = pool(used, strategy)
+    stats = {
+        "starred": sum(r.relation == "starred" for r in items),
+        "owned": sum(r.relation == "owned" for r in items),
+        "catalog_matched": len(cat),
+        "external_embedded": ext_stats["embedded"],
+        "external_reused": ext_stats["reused"],
+        "external_skipped": ext_stats["skipped"],
+        "external_cost_usd": ext_stats["cost_usd"],
+        "complete": activity.complete,
+        "cached": activity.cached,
+    }
+    if activity.items and not used:
+        notes.append("none of these repositories could be represented")
+    return ProfileResult(vec, used, stats, notes)
+
+
+async def recommend(
+    service: Any,
+    engine: Any,
+    *,
+    profile: ProfileResult | None,
+    interest_vector: list[float] | None,
+    exclude: set[int],
+    filters: SearchFilters | None,
+    limit: int,
+    org_cap: int | None = DEFAULT_ORG_CAP,
+) -> tuple[str, list[Rec]]:
+    pv = profile.vector if profile else None
+    vec = blend(pv, interest_vector)
+    if vec is None:
+        return "empty", []
+    mode = (
+        "blended"
+        if pv is not None and interest_vector is not None
+        else ("profile" if pv is not None else "cold_start")
+    )
+    recs = await retrieve(
+        service, vec, exclude=exclude, filters=filters, limit=limit, org_cap=org_cap
+    )
+    vecs = await catalog_vectors(engine, [r.repository_id for r in recs])
+    used = profile.used if profile else []
+    for r in recs:
+        r.explanation = explain(r, vecs.get(r.repository_id), used)
+    return mode, recs
+
+
+async def similar(
+    service: Any,
+    engine: Any,
+    source: RepoRef,
+    vector: list[float],
+    *,
+    filters: SearchFilters | None,
+    limit: int,
+) -> list[Rec]:
+    recs = await retrieve(
+        service,
+        vector,
+        exclude={source.github_id},
+        filters=filters,
+        limit=limit,
+        org_cap=None,
+        label="similar",
+    )
+    for r in recs:
+        r.explanation = explain(r, None, [], source=source)
+    return recs

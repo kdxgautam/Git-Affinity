@@ -28,13 +28,16 @@ from git_affinity.db.engine import create_engine
 from git_affinity.db.judge_models import JUDGE_TABLES
 from git_affinity.db.migrate import upgrade_to_head
 from git_affinity.db.models import ALL_TABLES
+from git_affinity.db.recommend_models import RECOMMEND_TABLES
 from git_affinity.db.search_models import BENCHMARK_TABLES, SEARCH_TABLES
 from git_affinity.db.store import PostgresIngestionStore
 from tests.integration.safety import display_url, resolve_test_database_url, unsafe_reason
 
 # M3 search tables are listed explicitly: `search_refresh_runs` is not reached by the
 # CASCADE from `repositories`.
-_TRUNCATED = ", ".join((*ALL_TABLES, *SEARCH_TABLES, *BENCHMARK_TABLES, *JUDGE_TABLES))
+_TRUNCATED = ", ".join(
+    (*ALL_TABLES, *SEARCH_TABLES, *BENCHMARK_TABLES, *JUDGE_TABLES, *RECOMMEND_TABLES)
+)
 _TRUNCATE_SQL = f"TRUNCATE {_TRUNCATED} RESTART IDENTITY CASCADE"
 
 
