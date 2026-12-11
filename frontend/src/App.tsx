@@ -23,7 +23,7 @@ const EXAMPLES = [
 
 const TABS = [
   { id: "search", label: "Search" },
-  { id: "recommend", label: "Recommendations" },
+  { id: "recommend", label: "For You" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 

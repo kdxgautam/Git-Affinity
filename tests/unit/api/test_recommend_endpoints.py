@@ -8,6 +8,8 @@ import httpx
 import pytest
 
 from git_affinity.api import app as api
+from git_affinity.api import auth
+from git_affinity.api.auth import SessionUser
 from git_affinity.recommend.engine import Rec
 from git_affinity.search.contract import RepositoryCard
 
@@ -64,8 +66,16 @@ class FakeRS:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> tuple[httpx.AsyncClient, FakeRS]:
     rs = FakeRS()
+
+    async def no_prefs(_user: SessionUser) -> None:
+        return None
+
     monkeypatch.setitem(api.state, "recommend", rs)
     monkeypatch.setattr(api, "limits", api._Limits())
+    monkeypatch.setattr(
+        auth, "current_user", lambda _request: SessionUser(7, "octocat", None, 9999999999)
+    )
+    monkeypatch.setattr(auth, "saved_preferences", no_prefs)
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://t"), rs
 
 
@@ -75,7 +85,6 @@ async def test_recommendations_shape_and_inputs(client: Any) -> None:
         r = await c.get(
             "/api/recommendations",
             params={
-                "user": "octocat",
                 "interests": "tracing",
                 "languages": "Go, Rust",
                 "topics": "otel",
@@ -89,12 +98,11 @@ async def test_recommendations_shape_and_inputs(client: Any) -> None:
         assert body["results"][0]["explanation"]["text"].startswith("Similar to")
         assert rs.kw["languages"] == ["Go", "Rust"] and rs.kw["topics"] == ["otel"]
         assert rs.kw["filters"].languages == ["Go"] and rs.kw["limit"] == 5
-        assert (await c.get("/api/recommendations")).status_code == 400
+        assert (await c.get("/api/recommendations", params={"user": "ghost"})).status_code == 403
         assert (
             await c.get("/api/recommendations", params={"user": "bad name!"})
-        ).status_code == 422
-        assert (await c.get("/api/recommendations", params={"user": "ghost"})).status_code == 404
-        # Cold start without a username is allowed.
+        ).status_code == 403
+        # Cold start can use the signed-in identity with stated interests.
         assert (await c.get("/api/recommendations", params={"topics": "cli"})).status_code == 200
 
 
@@ -127,10 +135,32 @@ async def test_status_endpoint_advances_and_has_own_rate_bucket(
 
     rs.advance = advance
     async with c:
-        r = await c.get("/api/recommendations/status", params={"user": "octocat"})
+        r = await c.get("/api/recommendations/status")
         assert r.status_code == 200 and r.json()["done"] == 6 and calls == ["octocat"]
-        assert (await c.get("/api/recommendations/status")).status_code == 400
+        assert (
+            await c.get("/api/recommendations/status", params={"user": "other"})
+        ).status_code == 403
         for _ in range(api.RATE_PER_MINUTE):  # exhaust the normal bucket
             api.limits.allow("127.0.0.1")
-        r = await c.get("/api/recommendations/status", params={"user": "octocat"})
+        r = await c.get("/api/recommendations/status")
         assert r.status_code == 200  # polling is not blocked by the search bucket
+
+
+async def test_per_user_limits_apply_across_client_addresses(client: Any) -> None:
+    c, rs = client
+
+    async def advance(login: str, _limits: Any) -> dict[str, Any]:
+        return {"login": login, "state": "done", "total": 0, "done": 0, "failed": 0}
+
+    rs.advance = advance
+    async with c:
+        for i in range(api.RECOMMEND_RATE_PER_USER):
+            r = await c.get("/api/recommendations", headers={"x-forwarded-for": f"client-{i}"})
+            assert r.status_code == 200
+        r = await c.get("/api/recommendations", headers={"x-forwarded-for": "another-client"})
+        assert r.status_code == 429
+        for i in range(api.STATUS_RATE_PER_USER):
+            r = await c.get("/api/recommendations/status", headers={"x-forwarded-for": f"poll-{i}"})
+            assert r.status_code == 200
+        r = await c.get("/api/recommendations/status", headers={"x-forwarded-for": "last-client"})
+        assert r.status_code == 429

@@ -9,14 +9,16 @@
 
 Find open-source repositories worth contributing to: semantic search over
 organisation-owned, openly licensed GitHub repositories, plus personalised
-recommendations built from your public GitHub activity.
+recommendations built from your public GitHub activity after sign-in.
 
 **Live demo:** https://git-affinity-765180907510.asia-southeast1.run.app
 
-| Search | Recommendations |
+| Search | For You |
 |---|---|
-| ![Repository search](docs/images/search.png) | ![Personalised recommendations with explanations](docs/images/recommendations.png) |
+| ![Repository search](docs/images/search.png) | ![GitHub sign-in for personalised discovery](docs/images/recommendations.png) |
 | ![Similar repositories](docs/images/similar.png) | ![Mobile](docs/images/mobile.png) |
+
+Screenshots show the current interface with representative repository data.
 
 ## What it does
 
@@ -25,15 +27,17 @@ recommendations built from your public GitHub activity.
   and falls back to keyword retrieval when semantic retrieval is unavailable. The
   language filter remains available. The API retains explicit semantic, hybrid and
   keyword modes for programmatic use and evaluation.
-- **Recommendations for a GitHub user:**
-  - Enter any public username (no login), or sign in with GitHub and use your saved
-    interests.
+- **For You:** sign in with GitHub to automatically discover repositories based on your
+  own public activity and saved interests, languages and topics. Refresh reuses cached
+  profile data when available.
+  - The API uses the authenticated session for recommendations and enrichment; callers
+    cannot select another user's profile.
   - Every result is explained by real signals: *"Similar to torvalds/linux (you own) and
     subsurface/subsurface (you starred); written in C, like 8 of your repositories."*
-- **Similar repositories:** for any repository, in the catalogue or not.
-- **Cold start:** describe interests, languages and topics instead of (or as well as) a
-  username.
-- **Popular in the catalogue:** a non-personalised discovery list.
+- **Similar repositories:** public discovery for any repository, in the catalogue or not.
+- **Cold start:** signed-in users can save interests, languages and topics when their
+  GitHub activity provides too little signal.
+- **Popular in the catalogue:** a public, non-personalised discovery list.
 
 ## Architecture
 
@@ -79,7 +83,8 @@ flowchart LR
 
 ### Recommendation pipeline
 
-1. **Activity:** a user's public activity (≤ 300 recent stars with `starred_at`, ≤ 100
+1. **Access and activity:** a valid GitHub session is required. The user's public
+   activity (≤ 300 recent stars with `starred_at`, ≤ 100
    owned non-fork repositories) is fetched with bounded pagination and cached for 24 h.
    GitHub OAuth only supplies the login; the token is revoked immediately and never
    stored.
@@ -93,8 +98,8 @@ flowchart LR
    descriptions.
 4. **Enrichment:** repositories without a vector are queued in a durable job (one per
    user; concurrent requests share it).
-   - Each poll of `/api/recommendations/status` processes one bounded batch under a
-     per-user, transaction-scoped advisory lock.
+   - Each authenticated poll of `/api/recommendations/status` processes one bounded
+     batch for the session's user under a transaction-scoped advisory lock.
    - The hourly drain job finishes abandoned jobs.
    - A ledger-based daily cap applies across all instances.
 5. **User vector:** a weighted mean of normalised repository vectors (starred 1.0, owned
@@ -190,8 +195,8 @@ hourly by Cloud Scheduler.
 
 **Guards:**
 
-- **Rate limits:** 30 requests per minute per client, with a separate bucket for
-  progress polling.
+- **Rate limits:** 30 requests per minute per client, plus per-user recommendation
+  and progress-polling limits for signed-in sessions.
 - **Embedding spend:**
   - per-instance daily cap on new query embeddings;
   - ledger-based global daily cap for repository embeddings ($0.50);
@@ -214,8 +219,7 @@ hourly by Cloud Scheduler.
   (several seconds for large accounts). Enrichment completes while the page polls or via
   the hourly drain.
 - **Sign-in:** the GitHub OAuth app's callback URL must point at the production
-  `/auth/github/callback`; otherwise sign-in fails at GitHub. Username-based
-  recommendations work regardless.
+  `/auth/github/callback`; otherwise personalised recommendations are unavailable.
 - **Usage limits:** the in-memory rate limiter is per instance (max 2 instances).
 
 ## Repository layout

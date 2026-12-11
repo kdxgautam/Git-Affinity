@@ -48,7 +48,9 @@ export function fmt(n: number | null): string {
 /** Turn a non-OK response into a user-facing message, using a short `detail` if the API sent one. */
 export async function errorMessage(r: Response): Promise<string> {
   const base =
-    r.status === 404
+    r.status === 401
+      ? "Your session has expired. Please sign in again."
+      : r.status === 404
       ? "GitHub user (or repository) not found."
       : r.status === 429
         ? RATE_LIMIT_MESSAGE

@@ -2,7 +2,7 @@
 
 Endpoints:
 - GET /api/search?q=&mode=hybrid|semantic|keyword&limit=&language=
-- GET /api/recommendations?user=&interests=&languages=&topics=&language=&limit=
+- GET /api/recommendations?interests=&languages=&topics=&language=&limit= (session required)
 - GET /api/similar?repo=&language=&limit=
 - GET /api/popular?language=&limit=
 - /auth/github/*, /auth/logout, /api/me, /api/me/preferences (see api/auth.py)
@@ -58,6 +58,8 @@ DAILY_EMBED_CAP = int(os.environ.get("PUBLIC_DAILY_EMBED_CAP", "2000"))
 # ledger's total cap (EMBED_MAX_COST_USD_TOTAL) is enforced atomically on top.
 DAILY_EXTERNAL_EMBED_USD = float(os.environ.get("PUBLIC_DAILY_EXTERNAL_EMBED_USD", "0.50"))
 STATUS_RATE_PER_MINUTE = 90  # progress polling (every 2 s) has its own bucket
+RECOMMEND_RATE_PER_USER = 12
+STATUS_RATE_PER_USER = 45
 ALLOW_EMBED = os.environ.get("PUBLIC_SEMANTIC_EMBEDDING", "true").lower() == "true"
 STATIC_DIR = Path(os.environ.get("GA_STATIC_DIR", "frontend/dist"))
 
@@ -182,9 +184,6 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
-
-
 def _csv(value: str | None, max_items: int = 8) -> list[str]:
     return [x.strip() for x in (value or "").split(",") if x.strip()][:max_items]
 
@@ -205,7 +204,6 @@ def _rec_limits() -> Any:
 @app.get("/api/recommendations")
 async def recommendations(
     request: Request,
-    user: Annotated[str | None, Query(max_length=39, pattern=_LOGIN)] = None,
     interests: Annotated[str | None, Query(max_length=300)] = None,
     languages: Annotated[str | None, Query(max_length=200)] = None,
     topics: Annotated[str | None, Query(max_length=300)] = None,
@@ -214,22 +212,24 @@ async def recommendations(
 ) -> JSONResponse:
     from git_affinity.recommend.profile import UserNotFoundError
 
-    if not limits.allow(_client(request)):
+    session = auth.current_user(request)
+    if session is None:
+        raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
+    if "user" in request.query_params:
+        raise HTTPException(status_code=403, detail="Recommendations use your signed-in account.")
+    if not limits.allow(_client(request)) or not limits.allow(
+        f"user:{session.uid}|recommend", RECOMMEND_RATE_PER_USER
+    ):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     langs, tops = _csv(languages), _csv(topics)
-    session = auth.current_user(request) if not user else None
-    if session is not None:
-        user = session.login
-        if interests is None and languages is None and topics is None:
-            saved = await auth.saved_preferences(session)
-            if saved is not None:
-                interests, langs, tops = saved.interests or None, saved.languages, saved.topics
-    if not user and not (interests and interests.strip()) and not langs and not tops:
-        raise HTTPException(status_code=400, detail="Give a GitHub username or your interests.")
+    if interests is None and languages is None and topics is None:
+        saved = await auth.saved_preferences(session)
+        if saved is not None:
+            interests, langs, tops = saved.interests or None, saved.languages, saved.topics
     filters = SearchFilters(languages=[language] if language else None)
     try:
         out = await state["recommend"].for_user(
-            user,
+            session.login,
             interests=interests,
             languages=langs,
             topics=tops,
@@ -254,7 +254,7 @@ async def recommendations(
             }
         },
     )
-    out["user"] = user
+    out["user"] = session.login
     out["results"] = [_rec_card(r) for r in out["results"]]
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
@@ -262,25 +262,28 @@ async def recommendations(
 @app.get("/api/recommendations/status")
 async def recommendation_status(
     request: Request,
-    user: Annotated[str | None, Query(max_length=39, pattern=_LOGIN)] = None,
 ) -> JSONResponse:
     """Progress of a user's profile enrichment. Each call also processes one bounded
     batch (deduplicated across instances by an advisory lock), so the work advances
     while the page polls."""
-    if not limits.allow(_client(request) + "|status", STATUS_RATE_PER_MINUTE):
+    session = auth.current_user(request)
+    if session is None:
+        raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
+    if "user" in request.query_params:
+        raise HTTPException(
+            status_code=403, detail="Profile progress is tied to your signed-in account."
+        )
+    if not limits.allow(_client(request) + "|status", STATUS_RATE_PER_MINUTE) or not limits.allow(
+        f"user:{session.uid}|status", STATUS_RATE_PER_USER
+    ):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
-    if not user:
-        session = auth.current_user(request)
-        if session is None:
-            raise HTTPException(status_code=400, detail="Give a GitHub username.")
-        user = session.login
     try:
-        out = await state["recommend"].advance(user, _rec_limits())
+        out = await state["recommend"].advance(session.login, _rec_limits())
     except (GitAffinityError, ValueError) as exc:
         log.warning("enrichment failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
         from git_affinity.recommend.jobs import job_status
 
-        out = await job_status(state["engine"], user)
+        out = await job_status(state["engine"], session.login)
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
 

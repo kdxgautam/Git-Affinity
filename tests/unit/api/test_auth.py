@@ -247,6 +247,8 @@ async def test_tampered_or_expired_session_is_unauthenticated(
     for value in (forged, expired, other_key, payload, "garbage", good + "x", "."):
         client.cookies.set(auth.SESSION_COOKIE, value)
         assert (await client.get("/api/me")).json()["authenticated"] is False, value
+        assert (await client.get("/api/recommendations")).status_code == 401
+        assert (await client.get("/api/recommendations/status")).status_code == 401
 
 
 async def test_logout_requires_header_and_clears_cookie(client: httpx.AsyncClient) -> None:
@@ -296,7 +298,11 @@ async def test_preferences_require_session_header_and_valid_input(
 async def test_recommendations_use_session_user_and_saved_preferences(
     client: httpx.AsyncClient, rs: FakeRS, prefs: FakePrefs
 ) -> None:
-    assert (await client.get("/api/recommendations")).status_code == 400
+    assert (await client.get("/api/recommendations")).status_code == 401
+    assert (
+        await client.get("/api/recommendations", params={"user": "bad name!"})
+    ).status_code == 401
+    assert (await client.get("/api/recommendations/status")).status_code == 401
     client.cookies.set(auth.SESSION_COOKIE, _session(uid=9))
     r = await client.get("/api/recommendations")
     assert r.status_code == 200 and r.json()["user"] == "octocat"
@@ -312,9 +318,12 @@ async def test_recommendations_use_session_user_and_saved_preferences(
     # Explicit inputs override the saved preferences.
     await client.get("/api/recommendations", params={"topics": "cli"})
     assert rs.kw["topics"] == ["cli"] and rs.kw["interests"] is None
-    # An explicit username is an anonymous lookup, unchanged by the session.
+    # Client-supplied identities cannot redirect the profile or enrichment job.
     r = await client.get("/api/recommendations", params={"user": "torvalds"})
-    assert r.json()["user"] == "torvalds" and rs.kw["languages"] == []
+    assert r.status_code == 403 and rs.kw["login"] == "octocat"
+    assert (
+        await client.get("/api/recommendations/status", params={"user": "torvalds"})
+    ).status_code == 403
 
 
 # --- /api/popular ---------------------------------------------------------------------

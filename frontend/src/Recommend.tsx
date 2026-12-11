@@ -69,30 +69,28 @@ export default function Recommend({
   me: Me | null;
   active: boolean;
 }) {
-  const [user, setUser] = useState("");
-  const [interests, setInterests] = useState("");
-  const [languages, setLanguages] = useState("");
-  const [topics, setTopics] = useState("");
-  const [showInterests, setShowInterests] = useState(false);
   const [language, setLanguage] = useState("");
   const [repo, setRepo] = useState("");
   const [prefs, setPrefs] = useState({ interests: "", languages: "", topics: "" });
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const refreshed = useRef(false);
+  const loadedLogin = useRef<string | null>(null);
   const rec = useApi<RecommendResult>();
   const sim = useApi<SimilarResult>();
   const popular = useApi<{ results: Repo[] }>();
   const similarRef = useRef<HTMLElement>(null);
-  const signedIn = !!me?.authenticated;
+  const signedIn = !!me?.authenticated && !sessionExpired;
 
   useEffect(() => {
     const p = me?.preferences;
     setPrefs({ interests: p?.interests ?? "", languages: p?.languages.join(", ") ?? "", topics: p?.topics.join(", ") ?? "" });
   }, [me]);
 
-  function loadRecommendations(params: URLSearchParams) {
+  function loadRecommendations() {
+    const params = new URLSearchParams();
     if (language) params.set("language", language);
     params.set("limit", "18");
     refreshed.current = false;
@@ -100,16 +98,19 @@ export default function Recommend({
     void rec.load(`/api/recommendations?${params}`);
   }
 
-  function runRecommend() {
-    const login = user.trim().replace(/^@/, "");
-    const params = new URLSearchParams();
-    if (login) params.set("user", login);
-    if (interests.trim()) params.set("interests", interests.trim());
-    if (list(languages).length) params.set("languages", list(languages).join(","));
-    if (list(topics).length) params.set("topics", list(topics).join(","));
-    if ([...params.keys()].length === 0) return rec.fail("Enter a GitHub username or describe your interests.");
-    loadRecommendations(params);
-  }
+  useEffect(() => {
+    if (!signedIn) {
+      loadedLogin.current = null;
+      return;
+    }
+    if (!active || !me?.login || loadedLogin.current === me.login) return;
+    loadedLogin.current = me.login;
+    loadRecommendations();
+  }, [active, signedIn, me?.login]);
+
+  useEffect(() => {
+    if (rec.error?.startsWith("Your session has expired")) setSessionExpired(true);
+  }, [rec.error]);
 
   async function savePrefs(e: FormEvent) {
     e.preventDefault();
@@ -121,7 +122,10 @@ export default function Recommend({
         headers: { ...FETCH_HEADERS, "Content-Type": "application/json" },
         body: JSON.stringify({ interests: prefs.interests.trim(), languages: list(prefs.languages), topics: list(prefs.topics) }),
       });
-      if (r.status === 401) throw new Error("Your session has expired. Please sign in again.");
+      if (r.status === 401) {
+        setSessionExpired(true);
+        throw new Error("Your session has expired. Please sign in again.");
+      }
       if (!r.ok) throw new Error(await errorMessage(r));
       const saved = (await r.json()) as Preferences;
       setPrefs({ interests: saved.interests, languages: saved.languages.join(", "), topics: saved.topics.join(", ") });
@@ -158,7 +162,7 @@ export default function Recommend({
   useEffect(() => {
     const data = rec.data;
     const login = data?.user;
-    if (rec.loading || !login || data.status?.state !== "enriching" || refreshed.current) {
+    if (!signedIn || rec.loading || !login || login !== me?.login || data.status?.state !== "enriching" || refreshed.current) {
       setProgress(null);
       return;
     }
@@ -168,7 +172,11 @@ export default function Recommend({
     let timer = 0;
     const tick = async () => {
       try {
-        const r = await fetch(`/api/recommendations/status?user=${encodeURIComponent(login)}`, { signal: ctrl.signal });
+        const r = await fetch("/api/recommendations/status", { signal: ctrl.signal });
+        if (r.status === 401) {
+          setSessionExpired(true);
+          return;
+        }
         if (!r.ok) throw new Error(String(r.status));
         const s = (await r.json()) as EnrichStatus;
         setProgress({ done: s.done, total: s.total });
@@ -191,29 +199,36 @@ export default function Recommend({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [rec.data, rec.loading, rec.refresh]);
+  }, [signedIn, me?.login, rec.data, rec.loading, rec.refresh]);
 
-  const r = rec.data;
+  const r = rec.data?.user === me?.login ? rec.data : null;
   const p = r?.profile;
 
   return (
     <>
       <section className="hero">
-        <h1>Recommendations</h1>
+        <h1>For You</h1>
         <p className="sub">
-          Repositories matched to a GitHub user's stars and own projects, or to interests you describe.
+          Discover repositories matched to your GitHub activity and interests.
         </p>
 
-        {signedIn && (
+        {!signedIn ? (
           <section className="mine" aria-labelledby="mine-title">
-            <h2 id="mine-title">Recommendations for you (@{me?.login})</h2>
+            <h2 id="mine-title">Find projects that fit you</h2>
+            <p>Sign in with GitHub to get suggestions based on your starred and owned repositories, then save the topics and languages you want to explore.</p>
+            <a className="primary" href="/auth/github/login">Sign in with GitHub</a>
+            {sessionExpired && <p className="notice small">Your session has expired. Please sign in again.</p>}
+          </section>
+        ) : (
+          <section className="mine" aria-labelledby="mine-title">
+            <h2 id="mine-title">Recommendations for @{me?.login}</h2>
             <button
               type="button"
               className="primary"
               disabled={rec.loading}
-              onClick={() => loadRecommendations(new URLSearchParams())}
+              onClick={loadRecommendations}
             >
-              Get my recommendations
+              Refresh recommendations
             </button>
             <form className="interests" onSubmit={(e) => void savePrefs(e)}>
               <h3>Your interests</h3>
@@ -239,68 +254,15 @@ export default function Recommend({
                 </span>
               </div>
             </form>
-            <h3>Or look up another GitHub user</h3>
           </section>
         )}
-
-        <form
-          className="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            runRecommend();
-          }}
-        >
-          <input
-            value={user}
-            maxLength={40}
-            onChange={(e) => setUser(e.target.value)}
-            placeholder="GitHub username, e.g. torvalds"
-            aria-label="GitHub username"
-          />
-          <button type="submit" disabled={rec.loading}>
-            {rec.loading ? "Loading…" : "Recommend"}
-          </button>
-        </form>
-        <div className="controls">
-          <button
-            type="button"
-            className="link-btn"
-            aria-expanded={showInterests}
-            aria-controls="adhoc-interests"
-            onClick={() => setShowInterests((s) => !s)}
-          >
-            <span aria-hidden="true">{showInterests ? "▾" : "▸"}</span> Or describe your interests
-          </button>
-          <LanguageSelect value={language} onChange={setLanguage} />
-        </div>
-        {showInterests && (
-          <div className="interests" id="adhoc-interests">
-            <textarea
-              value={interests}
-              maxLength={300}
-              rows={2}
-              onChange={(e) => setInterests(e.target.value)}
-              placeholder="What would you like to work on? (max 300 characters)"
-              aria-label="Interests"
-            />
-            <input
-              value={languages}
-              onChange={(e) => setLanguages(e.target.value)}
-              placeholder="Languages, comma-separated (e.g. Rust, Go)"
-              aria-label="Languages"
-            />
-            <input
-              value={topics}
-              onChange={(e) => setTopics(e.target.value)}
-              placeholder="Topics, comma-separated (e.g. databases, cli)"
-              aria-label="Topics"
-            />
-          </div>
-        )}
+        <div className="controls"><LanguageSelect value={language} onChange={setLanguage} /></div>
       </section>
 
-      <main aria-busy={rec.loading}>
-        <div className="summary" aria-live="polite">
+      <main aria-busy={signedIn && rec.loading}>
+        {signedIn && (
+          <>
+            <div className="summary" aria-live="polite">
           {rec.loading
             ? "Loading recommendations…"
             : r &&
@@ -315,7 +277,7 @@ export default function Recommend({
             <progress value={progress.done} max={Math.max(progress.total, 1)} aria-hidden="true" />
           </div>
         )}
-        {rec.error && <ErrorNotice message={rec.error} onRetry={rec.error.startsWith("Enter") ? undefined : rec.retry} />}
+        {rec.error && <ErrorNotice message={rec.error} onRetry={rec.retry} />}
         {rec.loading ? (
           <Skeleton />
         ) : (
@@ -325,7 +287,7 @@ export default function Recommend({
               {MODE_NOTES[r.mode] && <div className="notice small">{MODE_NOTES[r.mode]}</div>}
               {p && !p.complete && (
                 <div className="notice small">
-                  Partial profile: only part of this user's repositories could be analysed, so results may be less precise.
+                  Partial profile: only part of your repositories could be analysed, so results may be less precise.
                 </div>
               )}
               {p?.notes.map((n) => (
@@ -345,6 +307,8 @@ export default function Recommend({
               </div>
             </>
           )
+        )}
+          </>
         )}
 
         <section className="section" ref={similarRef} aria-labelledby="similar-title" aria-busy={sim.loading}>

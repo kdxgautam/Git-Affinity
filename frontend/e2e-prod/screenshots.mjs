@@ -46,13 +46,10 @@ await pause(2000);
 // recommendations.png
 {
   const { ctx, page } = await open({ width: 1280, height: 900 });
-  await page.getByRole("tab", { name: "Recommendations" }).click();
-  await page.getByLabel("GitHub username").fill("torvalds");
-  await page.getByRole("button", { name: "Recommend", exact: true }).click();
-  await page.locator("#panel-recommend main > .grid article.card .chip").first().waitFor({ timeout: 30_000 });
-  await page.getByLabel("GitHub username").blur();
+  await page.getByRole("tab", { name: "For You" }).click();
+  await page.getByRole("heading", { name: "Find projects that fit you" }).waitFor();
   await page.mouse.move(0, 0);
-  await page.locator("#panel-recommend main > .summary").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16));
+  await page.locator("#panel-recommend .hero h1").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16));
   await pause(500);
   await page.screenshot({ path: `${OUT}/recommendations.png` });
 

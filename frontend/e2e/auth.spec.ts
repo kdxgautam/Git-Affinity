@@ -27,9 +27,8 @@ test("signed-in flow: my recommendations, save preferences, sign out", async ({ 
   });
   await page.goto("/#recommend");
   await expect(page.getByRole("img", { name: "Avatar of @octocat" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recommendations for you (@octocat)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recommendations for @octocat" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Get my recommendations" }).click();
   await expect(page.getByText("2 recommendations for @octocat")).toBeVisible();
   const rec = calls.find((r) => r.url().includes("/api/recommendations"))!;
   expect(new URL(rec.url()).searchParams.has("user")).toBe(false);
@@ -46,17 +45,16 @@ test("signed-in flow: my recommendations, save preferences, sign out", async ({ 
   expect(put.headers()["x-requested-with"]).toBe("fetch");
   expect(put.postDataJSON()).toEqual({ interests: "observability", languages: ["Rust", "Go"], topics: ["tracing", "metrics"] });
 
-  // Other users can still be looked up.
-  await page.getByLabel("GitHub username").fill("torvalds");
-  await page.getByRole("button", { name: "Recommend", exact: true }).click();
-  await expect.poll(() => calls.some((r) => r.url().includes("user=torvalds"))).toBe(true);
+  await page.getByRole("button", { name: "Refresh recommendations" }).click();
+  await expect.poll(() => calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations").length).toBe(2);
+  expect(calls.some((r) => r.url().includes("user=torvalds"))).toBe(false);
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
   const logout = calls.find((r) => r.url().endsWith("/auth/logout"))!;
   expect(logout.method()).toBe("POST");
   expect(logout.headers()["x-requested-with"]).toBe("fetch");
-  await expect(page.getByRole("heading", { name: /Recommendations for you/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
 });
 
 test("saving preferences shows an error on 401", async ({ page }) => {
@@ -66,5 +64,6 @@ test("saving preferences shows an error on 401", async ({ page }) => {
   });
   await page.goto("/#recommend");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Please sign in again")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
+  await expect(page.getByText("Your session has expired. Please sign in again.")).toBeVisible();
 });

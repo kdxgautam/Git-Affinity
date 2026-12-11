@@ -17,7 +17,6 @@ let allowedErrors: RegExp[] = [];
 const SHOTS = "test-results/prod-shots";
 const searchPanel = () => page.locator("#panel-search");
 const recPanel = () => page.locator("#panel-recommend");
-const recCards = () => recPanel().locator("main > .grid > article.card");
 const similarSection = () => recPanel().locator("section.section[aria-labelledby='similar-title']");
 
 async function newPage(browser: Browser) {
@@ -108,13 +107,13 @@ test("language filter re-runs search", async () => {
   expectNoConsoleErrors();
 });
 
-test("similar: Similar on first card opens Recommendations with results", async () => {
+test("similar: Similar on first card opens For You with public results", async () => {
   await page.waitForTimeout(1500);
   const first = searchPanel().locator(".grid article.card").first();
   const name = (await first.locator(".repo-name").innerText()).trim();
   await timed("similar (from card)", async () => {
     await first.getByRole("button", { name: /Find repositories similar to/ }).click();
-    await expect(page.getByRole("tab", { name: "Recommendations" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "For You" })).toHaveAttribute("aria-selected", "true");
     await expect(similarSection().locator(".summary")).toContainText(`Similar to ${name}`, { timeout: 30_000 });
   });
   expect(await similarSection().locator(".grid article.card").count()).toBeGreaterThan(0);
@@ -131,80 +130,13 @@ test("popular section renders", async () => {
   expectNoConsoleErrors();
 });
 
-test("recommendations: torvalds (cached) with explanation chips within 20 s", async () => {
-  await page.waitForTimeout(1500);
-  await page.getByLabel("GitHub username").fill("torvalds");
-  await timed("recommendations torvalds", async () => {
-    await page.getByRole("button", { name: "Recommend", exact: true }).click();
-    await expect(recCards().first()).toBeVisible({ timeout: 20_000 });
-    await expect(recCards().locator(".chip").first()).toBeVisible({ timeout: 20_000 });
-  });
-  console.log(`[torvalds] ${await recPanel().locator("main > .summary").innerText()}; chips=${await recCards().locator(".chip").count()}`);
-  await noNesting();
-  expectNoConsoleErrors();
-});
-
-test("recommendations: gaearon (cached)", async () => {
-  await page.waitForTimeout(1500);
-  await page.getByLabel("GitHub username").fill("gaearon");
-  await timed("recommendations gaearon", async () => {
-    await page.getByRole("button", { name: "Recommend", exact: true }).click();
-    await expect(recPanel().locator("main > .summary")).toContainText("for @gaearon", { timeout: 60_000 });
-    await expect(recCards().first()).toBeVisible();
-  });
-  const progress = recPanel().locator(".notice.progress");
-  if (await progress.isVisible()) {
-    console.log(`[gaearon] progress indicator shown: ${await progress.innerText()}`);
-    // Polling hits /api/recommendations/status every 2 s; cap the wait so we stay under the rate limit.
-    const t0 = Date.now();
-    await progress.waitFor({ state: "hidden", timeout: 40_000 }).catch(() => null);
-    console.log(`[gaearon] progress ${(await progress.isVisible()) ? "still visible" : "finished"} after ${Date.now() - t0} ms`);
-  } else {
-    console.log("[gaearon] no progress indicator");
-  }
-  console.log(`[gaearon] ${await recPanel().locator("main > .summary").innerText()}`);
-  expect(await recCards().count()).toBeGreaterThan(0);
-  expectNoConsoleErrors();
-});
-
-test("cold start: interests + Go", async () => {
-  await page.waitForTimeout(1500);
-  await page.getByLabel("GitHub username").fill("");
-  const toggle = page.getByRole("button", { name: /Or describe your interests/ });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await page.getByLabel("Interests", { exact: true }).fill("kubernetes observability");
-  await page.getByLabel("Languages", { exact: true }).fill("Go");
-  await timed("cold start", async () => {
-    await page.getByRole("button", { name: "Recommend", exact: true }).click();
-    await expect(recPanel().locator("main > .summary")).toContainText("for your interests", { timeout: 30_000 });
-    await expect(recCards().first()).toBeVisible();
-  });
-  console.log(`[cold start] ${await recPanel().locator("main > .summary").innerText()}`);
-  await noNesting();
-  expectNoConsoleErrors();
-});
-
-test("sign-in link points to /auth/github/login", async () => {
-  const link = page.getByRole("link", { name: "Sign in with GitHub" });
+test("signed-out For You explains sign-in without requesting a profile", async () => {
+  await expect(recPanel().getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
+  const link = recPanel().getByRole("link", { name: "Sign in with GitHub" });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "/auth/github/login");
-});
-
-test("unknown user shows not-found message", async () => {
-  await page.waitForTimeout(1500);
-  // The 404 response itself is logged by Chromium as a resource error; that one is expected.
-  allowedErrors = [/status of 404/];
-  const toggle = page.getByRole("button", { name: /Or describe your interests/ });
-  if ((await toggle.getAttribute("aria-expanded")) === "true") {
-    await page.getByLabel("Interests", { exact: true }).fill("");
-    await page.getByLabel("Languages", { exact: true }).fill("");
-  }
-  await page.getByLabel("GitHub username").fill("this-user-should-not-exist-9f8e7d");
-  await timed("unknown user", async () => {
-    await page.getByRole("button", { name: "Recommend", exact: true }).click();
-    await expect(recPanel().getByRole("alert")).toContainText(/not found/i, { timeout: 30_000 });
-  });
-  console.log(`[unknown] ${await recPanel().getByRole("alert").innerText()}`);
+  expect(apiCalls.some((call) => call.includes("/api/recommendations"))).toBe(false);
+  await noNesting();
   expectNoConsoleErrors();
 });
 
@@ -212,7 +144,7 @@ test("mobile 375x812: no horizontal overflow on both tabs", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   const overflow = () =>
     page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
-  for (const tab of ["Recommendations", "Search"]) {
+  for (const tab of ["For You", "Search"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(500);
     const o = await overflow();

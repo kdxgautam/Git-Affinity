@@ -71,7 +71,7 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
   const tablist = page.getByRole("tablist");
   await expect(tablist.getByRole("tab")).toHaveCount(2);
   const search = page.getByRole("tab", { name: "Search" });
-  const recommend = page.getByRole("tab", { name: "Recommendations" });
+  const recommend = page.getByRole("tab", { name: "For You" });
   await expect(search).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel")).toHaveCount(1);
   await expect(search).toHaveAttribute("aria-controls", "panel-search");
@@ -79,7 +79,7 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
   await recommend.click();
   await expect(page).toHaveURL(/#recommend$/);
   await expect(recommend).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tabpanel", { name: "Recommendations" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "For You" })).toBeVisible();
 
   await recommend.focus();
   await page.keyboard.press("ArrowLeft");

@@ -21,11 +21,8 @@ test.describe("mobile 375x812", () => {
     await expect(page.locator("article.card")).toHaveCount(3);
     expect(await noOverflow(page)).toBeLessThanOrEqual(375);
 
-    await page.getByRole("tab", { name: "Recommendations" }).click();
-    await page.getByLabel("GitHub username").fill("octocat");
-    await page.getByRole("button", { name: "Recommend", exact: true }).click();
-    await page.getByRole("button", { name: "Or describe your interests" }).click();
-    await expect(page.getByText("2 recommendations for @octocat")).toBeVisible();
+    await page.getByRole("tab", { name: "For You" }).click();
+    await expect(page.getByRole("heading", { name: "Recommendations for @a-rather-long-github-login" })).toBeVisible();
     expect(await noOverflow(page)).toBeLessThanOrEqual(375);
   });
 });
@@ -34,7 +31,6 @@ test("every visible form control has an accessible name; images have alt", async
   await mockApi(page, { "/api/me": signedIn });
   for (const hash of ["#search", "#recommend"]) {
     await page.goto(`/${hash}`);
-    if (hash === "#recommend") await page.getByRole("button", { name: "Or describe your interests" }).click();
     const controls = page.locator("input:visible, select:visible, textarea:visible");
     expect(await controls.count()).toBeGreaterThan(0);
     for (const c of await controls.all()) await expect(c).toHaveAccessibleName(/\S/);

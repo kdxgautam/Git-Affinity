@@ -158,6 +158,8 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 .interests h3, .mine h3 { margin: 6px 0 0; font-size: 15px; text-align: left; }
 .mine { max-width: 720px; margin: 0 auto 18px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
 .mine h2 { margin: 0 0 12px; font-size: 20px; }
+.mine > p { color: var(--muted); line-height: 1.5; }
+.mine > a.primary { display: inline-block; margin: 6px 0 10px; text-decoration: none; }
 .mine .interests { margin-top: 8px; }
 .mine .interests input, .mine .interests textarea { background: var(--bg); }
 .mine > h3 { margin-top: 18px; text-align: center; color: var(--muted); font-weight: 500; }
