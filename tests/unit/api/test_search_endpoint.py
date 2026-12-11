@@ -10,10 +10,13 @@ import httpx
 import pytest
 
 from git_affinity.api import app as api
+from git_affinity.errors import SpendLimitExceededError
 from git_affinity.search.contract import (
     IndexMetadata,
+    RepositoryCard,
     SearchResponse,
     ServedBy,
+    SourceHit,
     SourceName,
     SourcePage,
     SourceStatus,
@@ -97,6 +100,113 @@ async def test_search_reports_served_path_and_logs_timing(
     assert ctx["query_chars"] == len("voice agents")
     assert "voice" not in json.dumps(ctx)  # the query text itself is never logged
     assert api.state["in_flight"] == 0
+
+
+@pytest.mark.parametrize(
+    "unavailable", [SourceStatus.QUERY_NOT_CACHED, SourceStatus.UNAVAILABLE, "spend"]
+)
+async def test_default_search_falls_back_to_keyword_and_keeps_verified_exact_match(
+    monkeypatch: pytest.MonkeyPatch, unavailable: SourceStatus | str
+) -> None:
+    class FallbackService(_Service):
+        async def search(self, query: str, **kw: Any) -> SearchResponse:
+            if SourceName.SEMANTIC in kw["sources"] and unavailable == "spend":
+                self.calls.append(kw)
+                raise SpendLimitExceededError("limit")
+            resp = await super().search(query, **kw)
+            if SourceName.SEMANTIC in kw["sources"] and isinstance(unavailable, SourceStatus):
+                resp.sources[SourceName.SEMANTIC].status = unavailable
+            else:
+                resp.sources[SourceName.LEXICAL] = SourcePage(
+                    source=SourceName.LEXICAL,
+                    status=SourceStatus.OK,
+                    hits=[SourceHit(repository_id=2, score=0.8, rank=1)],
+                )
+            resp.sources[SourceName.EXACT_NAME] = SourcePage(
+                source=SourceName.EXACT_NAME,
+                status=SourceStatus.OK,
+                hits=[SourceHit(repository_id=1, score=1.0, rank=1)],
+            )
+            resp.repositories[1] = RepositoryCard(
+                repository_id=1,
+                full_name="livekit/agents",
+                html_url="https://github.com/livekit/agents",
+                ingestion_source="test",
+            )
+            resp.repositories[2] = RepositoryCard(
+                repository_id=2,
+                full_name="other/agents",
+                html_url="https://github.com/other/agents",
+                ingestion_source="test",
+            )
+            return resp
+
+    svc = FallbackService()
+    monkeypatch.setitem(api.state, "service", svc)
+    monkeypatch.setitem(api.state, "engine", _Engine())
+    monkeypatch.setattr(api, "ALLOW_EMBED", False)
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.get(
+            "/api/search", params={"q": "https://github.com/livekit/agents", "language": "Go"}
+        )
+    body = r.json()
+    assert r.status_code == 200
+    assert body["mode"] == "lexical"
+    assert body["exact_match"]["full_name"] == "livekit/agents"
+    assert [item["id"] for item in body["results"]] == [2]
+    assert [call["sources"][0] for call in svc.calls] == [SourceName.SEMANTIC, SourceName.LEXICAL]
+    assert all(call["filters"].languages == ["Go"] for call in svc.calls)
+
+
+async def test_explicit_identifier_does_not_promote_different_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class NameService(_Service):
+        async def search(self, query: str, **kw: Any) -> SearchResponse:
+            resp = await super().search(query, **kw)
+            resp.sources[SourceName.EXACT_NAME] = SourcePage(
+                source=SourceName.EXACT_NAME,
+                status=SourceStatus.OK,
+                hits=[SourceHit(repository_id=1, score=0.5, rank=1)],
+            )
+            resp.repositories[1] = RepositoryCard(
+                repository_id=1,
+                full_name="other/agents",
+                html_url="https://github.com/other/agents",
+                ingestion_source="test",
+            )
+            return resp
+
+    monkeypatch.setitem(api.state, "service", NameService())
+    monkeypatch.setitem(api.state, "engine", _Engine())
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.get("/api/search", params={"q": "livekit/agents"})
+    assert r.status_code == 200
+    assert r.json()["exact_match"] is None
+
+
+async def test_keyword_mode_remains_available_for_api_callers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class KeywordService(_Service):
+        async def search(self, query: str, **kw: Any) -> SearchResponse:
+            resp = await super().search(query, **kw)
+            resp.sources[SourceName.LEXICAL] = SourcePage(
+                source=SourceName.LEXICAL, status=SourceStatus.OK
+            )
+            return resp
+
+    svc = KeywordService()
+    monkeypatch.setitem(api.state, "service", svc)
+    monkeypatch.setitem(api.state, "engine", _Engine())
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.get("/api/search", params={"q": "voice agents", "mode": "keyword"})
+    assert r.status_code == 200
+    assert r.json()["mode"] == "lexical"
+    assert svc.calls[0]["sources"] == [SourceName.LEXICAL, SourceName.EXACT_NAME]
 
 
 async def test_hybrid_mode_fuses_sources_and_reports_degradation(

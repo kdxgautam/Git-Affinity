@@ -24,7 +24,7 @@ async function open(viewport) {
 async function search(page) {
   await page.getByLabel("Search repositories").fill("voice AI agent framework");
   await page.locator("#panel-search form[role=search] button[type=submit]").click();
-  await page.locator("#panel-search .summary", { hasText: "results · semantic" }).waitFor({ timeout: 30_000 });
+  await page.locator("#panel-search .summary", { hasText: "results" }).waitFor({ timeout: 30_000 });
   await page.locator("#panel-search .grid article.card").nth(4).waitFor();
   await page.locator("#panel-search input[type=search]").blur();
   await page.mouse.move(0, 0);

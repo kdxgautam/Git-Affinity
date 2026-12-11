@@ -4,18 +4,13 @@ import { ErrorNotice, FETCH_HEADERS, LanguageSelect, RepoCard, Skeleton, useApi,
 
 type SearchResult = {
   query: string;
-  mode: "hybrid" | "semantic" | "lexical" | "keyword";
-  status: string;
   exact_match: Repo | null;
   results: Repo[];
-  latency_ms: number;
 };
 
 type Stats = {
   repositories: number;
   organizations: number;
-  semantic_indexed: number;
-  keyword_indexed: number;
 };
 
 const EXAMPLES = [
@@ -31,7 +26,6 @@ const TABS = [
   { id: "recommend", label: "Recommendations" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
-type Mode = "semantic" | "hybrid" | "keyword";
 
 const tabFromHash = (): Tab => (window.location.hash.startsWith("#recommend") ? "recommend" : "search");
 
@@ -39,7 +33,6 @@ const signinFailed = new URLSearchParams(window.location.search).get("signin") =
 
 export default function App() {
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<Mode>("semantic");
   const [language, setLanguage] = useState("");
   const [stats, setStats] = useState<Stats | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -94,16 +87,17 @@ export default function App() {
     loadMe();
   }
 
-  function run(q: string, m = mode, lang = language) {
+  function run(q: string, lang = language) {
     const text = q.trim();
     if (text.length < 2) return;
-    const params = new URLSearchParams({ q: text, mode: m, limit: "18" });
+    const params = new URLSearchParams({ q: text, limit: "18" });
     if (lang) params.set("language", lang);
     void search.load(`/api/search?${params}`);
   }
 
   const result = search.data;
   const empty = result && result.results.length === 0 && !result.exact_match;
+  const results = result?.results.filter((r) => r.id !== result.exact_match?.id) ?? [];
 
   return (
     <div className="page">
@@ -160,7 +154,7 @@ export default function App() {
         <section className="hero">
           <h1>Find open-source projects worth contributing to</h1>
           <p className="sub">
-            Semantic search over organisation-owned, openly licensed GitHub repositories
+            Explore organisation-owned, openly licensed GitHub repositories
             {stats ? ` — ${stats.repositories.toLocaleString()} repositories from ${stats.organizations.toLocaleString()} organisations` : ""}.
           </p>
           <form
@@ -185,26 +179,11 @@ export default function App() {
             </button>
           </form>
           <div className="controls">
-            <div className="toggle" role="group" aria-label="Search mode">
-              {(["semantic", "hybrid", "keyword"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => {
-                    setMode(m);
-                    if (query.trim()) run(query, m);
-                  }}
-                >
-                  {m[0].toUpperCase() + m.slice(1)}
-                </button>
-              ))}
-            </div>
             <LanguageSelect
               value={language}
               onChange={(v) => {
                 setLanguage(v);
-                if (query.trim()) run(query, mode, v);
+                if (query.trim()) run(query, v);
               }}
             />
           </div>
@@ -231,10 +210,7 @@ export default function App() {
             {search.loading
               ? "Searching…"
               : result &&
-                `${result.results.length} results · ${result.mode === "lexical" ? "keyword" : result.mode} · ${result.latency_ms} ms` +
-                  (stats && result.mode === "semantic"
-                    ? ` · semantic index covers ${stats.semantic_indexed.toLocaleString()} repositories`
-                    : "")}
+                `${results.length + (result.exact_match ? 1 : 0)} results`}
           </div>
           {search.error && <ErrorNotice message={search.error} onRetry={search.retry} />}
           {search.loading ? (
@@ -246,12 +222,11 @@ export default function App() {
               )}
               {empty && (
                 <div className="notice">
-                  No matching repositories. Try broader words, another language, or{" "}
-                  {mode === "keyword" ? "Semantic" : "Keyword"} mode.
+                  No matching repositories. Try broader words or another language.
                 </div>
               )}
               <div className="grid">
-                {result?.results.map((r) => <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />)}
+                {results.map((r) => <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />)}
               </div>
             </>
           )}

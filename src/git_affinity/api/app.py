@@ -41,10 +41,11 @@ from sqlalchemy import text
 
 from git_affinity.api import auth
 from git_affinity.config import get_settings
-from git_affinity.errors import GitAffinityError, SpendLimitExceededError
+from git_affinity.errors import GitAffinityError
 from git_affinity.logging_config import configure_logging, redact
 from git_affinity.search.contract import SourceName, SourceStatus
 from git_affinity.search.filters import SearchFilters
+from git_affinity.search.query import parse_name
 
 log = logging.getLogger("git_affinity.api")
 
@@ -421,28 +422,39 @@ async def _search(
     filters = SearchFilters(languages=[language] if language else None)
     started = time.perf_counter()
     try:
-        resp = await service.search(
-            query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
-        )
-        attempts.append(resp.timings_ms)
-        page = resp.sources[primary]
-        embedded = False
-        if page.status is SourceStatus.QUERY_NOT_CACHED and ALLOW_EMBED and limits.take_embed():
+        try:
             resp = await service.search(
-                query,
-                sources=[primary, SourceName.EXACT_NAME],
-                limit=limit,
-                filters=filters,
-                cache_only=False,
+                query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
             )
             attempts.append(resp.timings_ms)
             page = resp.sources[primary]
-            embedded = True
-    except SpendLimitExceededError:
-        resp = await service.search(
-            query, sources=[SourceName.LEXICAL], limit=limit, filters=filters
-        )
-        primary, page, embedded = SourceName.LEXICAL, resp.sources[SourceName.LEXICAL], False
+            embedded = False
+            if page.status is SourceStatus.QUERY_NOT_CACHED and ALLOW_EMBED and limits.take_embed():
+                resp = await service.search(
+                    query,
+                    sources=[primary, SourceName.EXACT_NAME],
+                    limit=limit,
+                    filters=filters,
+                    cache_only=False,
+                )
+                attempts.append(resp.timings_ms)
+                page = resp.sources[primary]
+                embedded = True
+        except GitAffinityError:
+            if mode != "semantic":
+                raise
+            page = None
+            embedded = False
+        if mode == "semantic" and (
+            page is None or page.status in (SourceStatus.QUERY_NOT_CACHED, SourceStatus.UNAVAILABLE)
+        ):
+            primary = SourceName.LEXICAL
+            embedded = False
+            resp = await service.search(
+                query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
+            )
+            attempts.append(resp.timings_ms)
+            page = resp.sources[primary]
     except (GitAffinityError, ValueError) as exc:
         log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
         raise HTTPException(status_code=400, detail="Search could not be completed.") from None
@@ -451,7 +463,10 @@ async def _search(
     exact = None
     if exact_page is not None and exact_page.hits:
         hit = exact_page.hits[0]
-        exact = _card(resp.repositories[hit.repository_id], None)
+        card = resp.repositories[hit.repository_id]
+        full = parse_name(query).full
+        if full is None or card.full_name.lower() == full:
+            exact = _card(card, None)
     results = [_card(resp.repositories[h.repository_id], h.score) for h in page.hits]
     latency_ms = round((time.perf_counter() - started) * 1000)
     served_by = page.served_by.value if page.served_by else None
@@ -484,7 +499,9 @@ async def _exact_match(query: str, filters: SearchFilters) -> dict[str, Any] | N
     page = resp.sources.get(SourceName.EXACT_NAME)
     if page is None or not page.hits:
         return None
-    return _card(resp.repositories[page.hits[0].repository_id], None)
+    card = resp.repositories[page.hits[0].repository_id]
+    full = parse_name(query).full
+    return _card(card, None) if full is None or card.full_name.lower() == full else None
 
 
 async def _hybrid(request: Request, q: str, limit: int, language: str | None) -> JSONResponse:
@@ -507,11 +524,13 @@ async def _hybrid(request: Request, q: str, limit: int, language: str | None) ->
     except (GitAffinityError, ValueError) as exc:
         log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
         raise HTTPException(status_code=400, detail="Search could not be completed.") from None
+    full = parse_name(query).full
     exact = next(
         (
             _card(r.cards[f.repository_id], None)
             for f in r.results
             if f.ranks.get(SourceName.EXACT_NAME) == 1
+            and (full is None or r.cards[f.repository_id].full_name.lower() == full)
         ),
         # The selected configuration does not fuse exact-name hits; an exact full-name
         # match is still surfaced as in the other modes (looked up concurrently).

@@ -75,16 +75,16 @@ test.afterAll(async () => {
   await context.close();
 });
 
-test("search: semantic default, results, no console errors, no nesting", async () => {
+test("search: one default experience, results, no console errors, no nesting", async () => {
   await timed("initial load", async () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /Find open-source projects/ })).toBeVisible();
   });
-  await expect(page.getByRole("button", { name: "Semantic" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Search mode" })).toHaveCount(0);
   await page.getByLabel("Search repositories").fill("voice AI agent framework");
-  await timed("semantic search", async () => {
+  await timed("search", async () => {
     await searchPanel().locator("form[role=search] button[type=submit]").click();
-    await expect(searchPanel().locator(".summary")).toContainText(/results · semantic/, { timeout: 30_000 });
+    await expect(searchPanel().locator(".summary")).toContainText(/results/, { timeout: 30_000 });
   });
   const cards = searchPanel().locator(".grid article.card");
   expect(await cards.count()).toBeGreaterThanOrEqual(5);
@@ -93,15 +93,17 @@ test("search: semantic default, results, no console errors, no nesting", async (
   expectNoConsoleErrors();
 });
 
-test("hybrid: switching mode re-runs search", async () => {
+test("language filter re-runs search", async () => {
   await page.waitForTimeout(1500);
-  await timed("hybrid search", async () => {
-    await page.getByRole("button", { name: "Hybrid" }).click();
-    await expect(page.getByRole("button", { name: "Hybrid" })).toHaveAttribute("aria-pressed", "true");
-    await expect(searchPanel().locator(".summary")).toContainText(/results · hybrid/, { timeout: 30_000 });
+  await timed("filtered search", async () => {
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/api/search") && new URL(r.url()).searchParams.get("language") === "Python"),
+      searchPanel().getByLabel("Language filter").selectOption("Python"),
+    ]);
+    await expect(searchPanel().locator(".summary")).toContainText(/results/, { timeout: 30_000 });
   });
   expect(await searchPanel().locator(".grid article.card").count()).toBeGreaterThan(0);
-  console.log(`[hybrid] summary: ${await searchPanel().locator(".summary").innerText()}`);
+  console.log(`[filtered] summary: ${await searchPanel().locator(".summary").innerText()}`);
   await noNesting();
   expectNoConsoleErrors();
 });

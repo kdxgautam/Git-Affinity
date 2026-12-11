@@ -15,15 +15,16 @@ recommendations built from your public GitHub activity.
 
 | Search | Recommendations |
 |---|---|
-| ![Semantic search](docs/images/search.png) | ![Personalised recommendations with explanations](docs/images/recommendations.png) |
+| ![Repository search](docs/images/search.png) | ![Personalised recommendations with explanations](docs/images/recommendations.png) |
 | ![Similar repositories](docs/images/similar.png) | ![Mobile](docs/images/mobile.png) |
 
 ## What it does
 
-- **Search:** semantic search, the default, over 4,846 repositories from 3,023
-  organisations, plus optional **Hybrid** (weighted RRF of semantic and lexical) and
-  **Keyword** modes. Language filter; an exact `owner/name` match is shown as an exact
-  hit.
+- **Search:** one search box over 4,846 repositories from 3,023 organisations. It uses
+  semantic retrieval by default, promotes verified `owner/name` and GitHub URL matches,
+  and falls back to keyword retrieval when semantic retrieval is unavailable. The
+  language filter remains available. The API retains explicit semantic, hybrid and
+  keyword modes for programmatic use and evaluation.
 - **Recommendations for a GitHub user:**
   - Enter any public username (no login), or sign in with GitHub and use your saved
     interests.
@@ -68,12 +69,13 @@ flowchart LR
 
 1. **Query embedding:** the query is embedded once. Vectors are cached, and new
    embeddings are limited per day and by the ledger.
-2. **Sources:** semantic (HNSW, with metadata filters inside the SQL), lexical
-   (`ts_rank_cd`), exact name and fuzzy name. Hybrid mode runs them concurrently and
-   fuses with weighted RRF (`k=10`, semantic 1.0, lexical 0.25). It is chosen on the
-   validation split, and a source that fails or times out is dropped without failing the
-   request.
-3. **Results:** repository cards with per-source scores and match reasons.
+2. **Sources:** the default API request uses semantic (HNSW, with metadata filters inside
+   the SQL) and exact name. If semantic retrieval is unavailable, it uses lexical
+   (`ts_rank_cd`) with the same filters and exact-name lookup. Explicit API modes also
+   expose lexical and hybrid retrieval; hybrid fuses sources with weighted RRF (`k=10`,
+   semantic 1.0, lexical 0.25). All retrieval engines and evaluation artifacts remain.
+3. **Results:** a verified full-name match is shown first, followed by repository cards.
+   The UI shows each repository once and keeps retrieval details out of result summaries.
 
 ### Recommendation pipeline
 

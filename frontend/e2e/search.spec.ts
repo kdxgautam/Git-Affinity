@@ -1,16 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { json, mockApi } from "./helpers";
+import { json, mockApi, repo } from "./helpers";
 
-test("search loads with semantic default and renders valid cards", async ({ page, context }) => {
+test("search uses the default retrieval and renders valid cards", async ({ page, context }) => {
   const calls = await mockApi(page);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Semantic" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Search mode" })).toHaveCount(0);
   await page.getByLabel("Search repositories").fill("rust database");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.locator("article.card")).toHaveCount(3);
-  await expect(page.getByText("3 results · semantic")).toBeVisible();
+  await expect(page.getByText("3 results", { exact: true })).toBeVisible();
   const search = calls.find((r) => r.url().includes("/api/search"))!;
-  expect(new URL(search.url()).searchParams.get("mode")).toBe("semantic");
+  expect(new URL(search.url()).searchParams.has("mode")).toBe(false);
   expect(await page.locator("a button").count()).toBe(0);
   await expect(page.locator("article.card").first().getByRole("link", { name: "org1/repo-1" })).toHaveAttribute(
     "href",
@@ -24,6 +24,29 @@ test("search loads with semantic default and renders valid cards", async ({ page
   await expect(page).toHaveURL(/#recommend$/);
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
   expect(popups).toBe(0);
+});
+
+test("verified exact hit appears once before other results; language filter remains", async ({ page }) => {
+  const calls = await mockApi(page, {
+    "/api/search": {
+      query: "https://github.com/org2/repo-2",
+      mode: "lexical",
+      status: "ok",
+      exact_match: repo(2),
+      results: [repo(2), repo(3)],
+      latency_ms: 5,
+    },
+  });
+  await page.goto("/");
+  await page.getByLabel("Search repositories").fill("https://github.com/org2/repo-2");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("2 results", { exact: true })).toBeVisible();
+  await expect(page.locator("article.card")).toHaveCount(2);
+  await expect(page.locator("article.card").first()).toContainText("org2/repo-2");
+  await expect(page.locator(".summary").first()).not.toContainText(/semantic|hybrid|keyword|lexical/i);
+  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
+  const searches = calls.filter((r) => r.url().includes("/api/search"));
+  expect(new URL(searches.at(-1)!.url()).searchParams.get("language")).toBe("Rust");
 });
 
 test("search error shows retry; 503 message", async ({ page }) => {

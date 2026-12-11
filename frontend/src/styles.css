@@ -60,9 +60,6 @@ h1 {
 .search button:disabled { opacity: 0.55; cursor: default; }
 
 .controls { display: flex; justify-content: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
-.toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
-.toggle button { background: transparent; border: 0; padding: 7px 14px; cursor: pointer; color: var(--muted); }
-.toggle button[aria-pressed="true"] { background: #252c40; color: var(--text); }
 select { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
 
 .examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
