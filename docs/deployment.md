@@ -4,14 +4,18 @@
 
 All resources are in GCP project `project-2d06ae6e-1f76-495e-809` (number 765180907510), region `asia-southeast1`.
 
-- **Cloud Run service `git-affinity`**: one container (see `Dockerfile`) that serves the FastAPI API under `/api/*` and the compiled React app. It runs as `git-affinity-run@project-2d06ae6e-1f76-495e-809.iam.gserviceaccount.com`. Public URL: `https://git-affinity-cmwmtqckja-as.a.run.app`.
+- **Cloud Run service `git-affinity`**: one container (see `Dockerfile`) that serves the FastAPI API under `/api/*` and the compiled React app. It runs as `git-affinity-run@project-2d06ae6e-1f76-495e-809.iam.gserviceaccount.com`. Public URL: `https://git-affinity-765180907510.asia-southeast1.run.app`.
 - **Cloud Run job `git-affinity-bench`**: runs `git-affinity search benchmark` from the same image. The job `git-affinity-embed` runs embedding batches. CI/CD does not update either job. Their image is changed by hand when needed (`gcloud run jobs update <job> --image=...`).
+- **Cloud Run job `git-affinity-drain`**: runs `git-affinity recommend drain` to finish queued profile enrichment, with a ledger-based daily cap of $0.50. Cloud Scheduler job `git-affinity-drain-hourly` (`17 * * * *`, asia-southeast1) triggers it as `git-affinity-run`. The deploy workflow updates its image together with the service.
 - **Artifact Registry**: `asia-southeast1-docker.pkg.dev/project-2d06ae6e-1f76-495e-809/git-affinity/app`, tagged with the 7-character commit SHA.
 - **Secret Manager**: the secrets are mounted as environment variables on the service and jobs. They are configured on the service, not in CI.
   - `git-affinity-database-url` → `DATABASE_URL`
   - `git-affinity-github-token` → `GITHUB_TOKEN`
+  - `git-affinity-session-secret` → `SESSION_SECRET` (signs session cookies)
+  - `git-affinity-github-client-secret` → `GITHUB_CLIENT_SECRET` (`GITHUB_CLIENT_ID` and `GITHUB_REDIRECT_URI` are plain env vars)
   - `git-affinity-database-direct-url`
   - `git-affinity-openai-key`
+- **GitHub OAuth app**: its callback URL must be `https://git-affinity-765180907510.asia-southeast1.run.app/auth/github/callback`, matching `GITHUB_REDIRECT_URI`. No scopes are requested, and access tokens are revoked right after reading the user's id and login.
 - **Neon PostgreSQL** with pgvector is the production database, reached through `DATABASE_URL`.
 - **Vertex AI** (Gemini embeddings) is called with the runtime service account's credentials (`GOOGLE_CLOUD_PROJECT`, `EMBED_GEMINI_LOCATION`). No API key is needed.
 - **Workload Identity Federation**: GitHub Actions authenticates to GCP with OIDC. No JSON keys exist.

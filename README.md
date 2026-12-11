@@ -1,93 +1,225 @@
 # GitAffinity
 
-GitAffinity helps developers find open-source organisations and repositories to
-contribute to. This repository currently contains **M1: organisation and repository
-ingestion**. It discovers organisation-owned repositories through the official GitHub
-REST API, applies an eligibility policy, normalises metadata and README text, and stores
-the results in PostgreSQL (local or Neon), idempotently and resumably.
+Find open-source repositories worth contributing to: semantic search over
+organisation-owned, openly licensed GitHub repositories, plus personalised
+recommendations built from your public GitHub activity.
 
-Milestone report: [`docs/milestones/M1.md`](docs/milestones/M1.md).
-Spec: [`.kiro/specs/m1-repository-ingestion/`](.kiro/specs/m1-repository-ingestion/).
+**Live demo:** https://git-affinity-765180907510.asia-southeast1.run.app
 
-## Requirements
+| Search | Recommendations |
+|---|---|
+| ![Semantic search](docs/images/search.png) | ![Personalised recommendations with explanations](docs/images/recommendations.png) |
+| ![Similar repositories](docs/images/similar.png) | ![Mobile](docs/images/mobile.png) |
 
-- Python 3.12 and [uv](https://docs.astral.sh/uv/)
-- Docker with Compose (local PostgreSQL for development and integration tests)
-- A GitHub token (read access to public data is enough)
+## What it does
 
-## Setup
+- **Search:** semantic search, the default, over 4,846 repositories from 3,023
+  organisations, plus optional **Hybrid** (weighted RRF of semantic and lexical) and
+  **Keyword** modes. Language filter; an exact `owner/name` match is shown as an exact
+  hit.
+- **Recommendations for a GitHub user:**
+  - Enter any public username (no login), or sign in with GitHub and use your saved
+    interests.
+  - Every result is explained by real signals: *"Similar to torvalds/linux (you own) and
+    subsurface/subsurface (you starred); written in C, like 8 of your repositories."*
+- **Similar repositories:** for any repository, in the catalogue or not.
+- **Cold start:** describe interests, languages and topics instead of (or as well as) a
+  username.
+- **Popular in the catalogue:** a non-personalised discovery list.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U[Browser<br/>React + Vite] -->|/api, /auth| API[FastAPI on Cloud Run<br/>git-affinity service]
+  API -->|pooled SQL| DB[(Neon PostgreSQL<br/>pgvector HNSW, GIN, pg_trgm)]
+  API -->|query + repository embeddings| V[Vertex AI<br/>Gemini Embedding 2, 768-d]
+  API -->|public stars / repos / READMEs| GH[GitHub REST API]
+  API -->|OAuth code exchange| GHO[GitHub OAuth]
+  SCH[Cloud Scheduler<br/>hourly] --> DR[Cloud Run job<br/>git-affinity-drain]
+  DR --> DB
+  DR --> V
+  DR --> GH
+  CI[GitHub Actions<br/>CI + deploy via WIF] -->|image| AR[Artifact Registry]
+  AR --> API
+  SM[Secret Manager] -.-> API
+  SM -.-> DR
+```
+
+- **Data:** repositories are ingested from the GitHub REST API (M1) and pass an
+  eligibility policy: organisation-owned, public, not archived or a fork, an accepted
+  licence.
+- **Representation:** each repository gets a profile document (metadata plus sanitised
+  README), embedded with Gemini Embedding 2 (M2).
+- **Embedding guards:** every embedding goes through a content-addressed cache and a
+  durable spend ledger. The ledger reserves before each call and settles after, under a
+  per-run cap and a global cap.
+- **Indexes (M3):** a pgvector HNSW index (with an exact fallback when filters are
+  selective), a weighted `tsvector` GIN index, and exact and trigram name indexes.
+
+### Search pipeline
+
+1. **Query embedding:** the query is embedded once. Vectors are cached, and new
+   embeddings are limited per day and by the ledger.
+2. **Sources:** semantic (HNSW, with metadata filters inside the SQL), lexical
+   (`ts_rank_cd`), exact name and fuzzy name. Hybrid mode runs them concurrently and
+   fuses with weighted RRF (`k=10`, semantic 1.0, lexical 0.25). It is chosen on the
+   validation split, and a source that fails or times out is dropped without failing the
+   request.
+3. **Results:** repository cards with per-source scores and match reasons.
+
+### Recommendation pipeline
+
+1. **Activity:** a user's public activity (≤ 300 recent stars with `starred_at`, ≤ 100
+   owned non-fork repositories) is fetched with bounded pagination and cached for 24 h.
+   GitHub OAuth only supplies the login; the token is revoked immediately and never
+   stored.
+2. **Repository vectors:**
+   - Catalogue repositories reuse their index vectors.
+   - Other repositories get the same kind of profile document. They are embedded
+     through the same cache and ledger, never block the request, and can never appear
+     in search.
+3. **Fast first response:** the first response uses the vectors that already exist. If
+   none exist yet, it uses a metadata vector built from the user's languages, topics and
+   descriptions.
+4. **Enrichment:** repositories without a vector are queued in a durable job (one per
+   user; concurrent requests share it).
+   - Each poll of `/api/recommendations/status` processes one bounded batch under a
+     per-user, transaction-scoped advisory lock.
+   - The hourly drain job finishes abandoned jobs.
+   - A ledger-based daily cap applies across all instances.
+5. **User vector:** a weighted mean of normalised repository vectors (starred 1.0, owned
+   0.5, 365-day recency half-life). Explicit interests are blended in at 0.3.
+6. **Retrieval and explanations:** retrieval uses the same HNSW index, with the user's
+   own and starred repositories excluded and filters applied. Explanations come from the
+   most similar profile repositories, shared topics and language.
+
+## Evaluation results and trade-offs
+
+All numbers, protocols and caveats are in `docs/milestones/` (M2–M6), and every run is
+recorded in a local MLflow server (`scripts/mlflow_server.sh`). Relevance labels are
+provisional: they come from LLM judges, with AI-assisted human review of 39 pairs.
+
+| Area | Result | Trade-off / caveat |
+|---|---|---|
+| Relevance labels (M4.1) | 5,116 pool pairs labelled for **$2.82**. GPT-6 Luna judges every pair, Gemini models verify selectively, and 2.9% of pairs go to a human. A 234-pair human queue is preserved | 96% of labels are AI reference labels; the human grades used ChatGPT assistance |
+| Search (validation, nDCG@10) | semantic **0.817**; lexical 0.377; equal-weight RRF 0.664–0.677; weighted RRF 0.813 | Fusion never beat semantic, so semantic stays the default. The judges may favour semantic-like relevance |
+| Query-aware routing / star reranking (M4.3) | routing ties semantic; star prior −0.079 nDCG | Neither was adopted |
+| Search latency (production) | semantic p50 **96 ms** / p95 115 ms server-side; hybrid 140 / 188 ms | Hybrid adds a second source |
+| Recommendations (M6; 47 users, temporal star hold-out) | weighted + recency Recall@20 0.19, MRR 0.091, 10.6% catalogue coverage; popularity Recall@20 0.34, MRR 0.090, 0.5% coverage | Small sample, biased towards popular-friendly users. Popularity is offered separately, not blended in |
+| Recommendation latency (production) | cached profile ≈ 0.3–0.6 s; new user's first response 7–12 s; full enrichment in ~4 polls of 2–5 s | The first response is dominated by GitHub (up to 4 pages) and one metadata embedding |
+
+## Local setup
+
+Requirements: Python 3.12 with [uv](https://docs.astral.sh/uv/), Node 22, and Docker with
+Compose.
 
 ```bash
-uv sync                                   # install dependencies (uses uv.lock)
-cp .env.example .env                      # then fill in GITHUB_TOKEN and database URLs
-docker compose up -d --wait postgres      # local PostgreSQL on 127.0.0.1:55432
+uv sync                                   # Python dependencies (uv.lock)
+cp .env.example .env.local                # fill in GITHUB_TOKEN, DATABASE_URL, ...
+docker compose up -d --wait postgres      # local PostgreSQL + pgvector on 127.0.0.1:55432
+uv run git-affinity db migrate            # apply migrations (additive)
+uv run uvicorn git_affinity.api.app:app --reload --port 8000
+cd frontend && npm ci && npm run dev      # http://localhost:5173 (proxies /api and /auth)
 ```
 
-Configuration is read from the environment, then `.env.local`, then `.env`. For a purely
-local setup:
+Configuration is read from the environment, then `.env.local`, then `.env`; see
+`.env.example`.
 
-```env
-DATABASE_URL=postgresql://git_affinity:git_affinity@localhost:55432/git_affinity
-DATABASE_DIRECT_URL=postgresql://git_affinity:git_affinity@localhost:55432/git_affinity
-```
+- **Search:** needs an ingested and embedded catalogue (`git-affinity ingest …`,
+  `embed …`, `search refresh`; see the milestone docs) and Google Cloud credentials for
+  Vertex AI.
+- **Sign-in:** needs `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`
+  and `SESSION_SECRET`.
 
-For Neon, use the pooled URL for `DATABASE_URL` and the direct (non-`-pooler`) URL for
-`DATABASE_DIRECT_URL`. Migrations and ingestion use the direct URL because ingestion
-holds session-level advisory locks. TLS is verified (certificate and hostname).
-
-## Commands
+Useful commands:
 
 ```bash
-uv run git-affinity db migrate                               # apply migrations (additive)
-uv run git-affinity db status                                # revision + row counts
-
-uv run git-affinity ingest discover --limit 100              # partitioned search discovery
-uv run git-affinity ingest discover --limit 1000 --max-requests 2500
-uv run git-affinity ingest discover --limit 50 --domain databases --language rust
-uv run git-affinity ingest organization livekit --limit 50   # one organisation
-uv run git-affinity ingest resume --run-id RUN_ID            # continue partial/failed/cancelled run
-uv run git-affinity ingest runs                              # recent runs and counters
-
-uv run git-affinity dataset report                           # JSON + Markdown in reports/
+uv run git-affinity recommend user torvalds         # recommendations from the CLI
+uv run git-affinity recommend similar livekit/agents
+uv run git-affinity recommend drain                 # process queued profile enrichment
+uv run git-affinity relevance review --reviewer <name>   # human adjudication queue (Streamlit)
 ```
 
-Useful options: `--dry-run` (calls GitHub, writes nothing), `--max-requests`,
-`--max-partitions`, `--max-organizations`, `--max-org-expansions`,
-`--max-repos-per-org`, `--max-readme-fetches`, `--refresh` (re-scan partitions completed
-by earlier runs). Exit codes: `0` completed, `1` failed, `3` partial (budget or
-rate-limit cap reached; resumable), `130` cancelled (resumable).
-
-## Tests and checks
+Tests and checks (the same as CI):
 
 ```bash
-uv run ruff check src tests migrations
-uv run ruff format --check src tests migrations
-uv run mypy                      # strict
-uv run pytest                    # unit + integration (integration needs the Compose DB)
-uv run pytest tests/unit         # offline only
+uv run ruff check src tests migrations scripts && uv run ruff format --check src tests migrations scripts
+uv run mypy                        # strict
+uv run pytest -q                   # unit + integration (integration needs the Compose DB)
+cd frontend && npm run build && npm run test:e2e   # tsc + vite, Playwright with mocked API
 ```
 
-Integration tests use `GIT_AFFINITY_TEST_DATABASE_URL` (default
-`postgresql://git_affinity:git_affinity@localhost:55432/git_affinity_test`). They refuse
-any non-local host or a database name that does not end in `_test`, and they never read
-`DATABASE_URL`.
+Integration tests only accept a local database whose name ends in `_test`
+(`GIT_AFFINITY_TEST_DATABASE_URL`).
 
-## Layout
+## Production deployment
+
+Details: [`docs/deployment.md`](docs/deployment.md).
+
+**Cloud Run service `git-affinity`** (asia-southeast1):
+
+- Runs FastAPI and the built frontend; max 2 instances, 60 s timeout.
+- Secrets are mounted from Secret Manager: database URL, GitHub token, OAuth client
+  secret, session secret.
+
+**Neon PostgreSQL:** pgvector stores data, vectors, caches, the spend ledgers and jobs.
+
+**Vertex AI:** embeddings (Gemini Embedding 2).
+
+**CI/CD (GitHub Actions):**
+
+- **CI on every push:** lint, strict typing, the test suite against a pgvector service
+  container, the frontend build and Playwright tests.
+- **Deploy:** after CI succeeds on `main`, the deploy workflow authenticates with
+  Workload Identity Federation (no keys), builds and pushes the image, updates the
+  service and smoke-tests it.
+- **Rollback:** `gcloud run services update-traffic git-affinity --to-revisions=<rev>=100`.
+
+**Cloud Run job `git-affinity-drain`:** finishes queued profile enrichment, triggered
+hourly by Cloud Scheduler.
+
+**Guards:**
+
+- **Rate limits:** 30 requests per minute per client, with a separate bucket for
+  progress polling.
+- **Embedding spend:**
+  - per-instance daily cap on new query embeddings;
+  - ledger-based global daily cap for repository embeddings ($0.50);
+  - global ledger total cap (`EMBED_MAX_COST_USD_TOTAL`), enforced atomically.
+- **Cost control:** bounded GitHub requests per call; the scale-to-zero service, with
+  `maxScale=2`, bounds load.
+
+## Known limitations
+
+- **Labels:** relevance labels are mostly AI-generated. The human review queue (234
+  pairs) and the pending $0.999 judging-ledger adjustment are preserved but unresolved.
+- **Search quality:** fusion and query routing did not beat plain semantic search on
+  these labels. That may partly reflect judge bias towards topical, semantic relevance.
+- **Recommendation evaluation:** small and biased (47 users, a median of one held-out
+  star). External (non-catalogue) vectors lowered catalogue hold-out recall in a 15-user
+  check, but most real users have no catalogue stars, so production relies on them.
+- **Catalogue scope:** organisation repositories only (4,846). Recommendations can only
+  come from this catalogue.
+- **First-time users:** the first response still waits for the GitHub activity fetch
+  (several seconds for large accounts). Enrichment completes while the page polls or via
+  the hourly drain.
+- **Sign-in:** the GitHub OAuth app's callback URL must point at the production
+  `/auth/github/callback`; otherwise sign-in fails at GitHub. Username-based
+  recommendations work regardless.
+- **Usage limits:** the in-memory rate limiter is per instance (max 2 instances).
+
+## Repository layout
 
 ```text
 src/git_affinity/
-  config.py, errors.py, logging_config.py   shared configuration, errors, redacting logs
-  schemas/      GitHub payloads, domain models, run models, module protocols
-  github/       async REST client: budgets, rate limits, retries, pagination, README cap
-  discovery/    partitions, eligibility, README sanitising, normalisation (pure)
-  quality/      dataset quality report
-  db/           SQLAlchemy models, engine/TLS, Alembic helpers, PostgreSQL store
-  ingestion/    pipeline (discover / organisation / resume), in-memory store
-  cli/          Typer app (`git-affinity`)
-migrations/     Alembic environment and revisions
-tests/          unit/, integration/, fixtures/
-docs/           milestones/M1.md, research/historical-datasets.md
+  api/          FastAPI app (search, recommendations, similar, popular), GitHub OAuth sessions
+  search/       sources, filters, HNSW routing, hybrid RRF, query routing (evaluated)
+  recommend/    activity + profile cache, external embeddings, engine, jobs, preferences
+  embeddings/   providers (Gemini/Vertex, OpenAI), budgeted pipeline, token counting
+  eval/         relevance dataset, pooling, LLM judging, consensus, metrics, recommendation eval
+  github/ discovery/ ingestion/ documents/ db/ cli/ tracking/ review/
+frontend/       React app, Playwright e2e (mocked) and production checks (e2e-prod)
+migrations/     Alembic revisions (additive)
+docs/           milestones/, deployment.md, images/
 ```
-
-Secrets stay in `.env` / `.env.local`, which `.gitignore` excludes. M1 does not read
-the OpenAI, OAuth or Google Cloud variables in those files.

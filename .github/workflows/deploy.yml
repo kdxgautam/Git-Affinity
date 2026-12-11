@@ -69,6 +69,11 @@ jobs:
             --project "$PROJECT_ID" --region "$REGION" \
             --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
 
+      - name: Update the enrichment drain job image
+        run: |
+          gcloud run jobs update git-affinity-drain \
+            --project "$PROJECT_ID" --region "$REGION" --image="$IMAGE" --quiet
+
       - name: Smoke test
         run: |
           url="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" \
