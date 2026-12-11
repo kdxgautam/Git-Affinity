@@ -14,14 +14,15 @@ concurrent requests for the same login share the row). Work then happens in batc
 
 from __future__ import annotations
 
+import contextlib
 import json
+from collections.abc import AsyncIterator
 from dataclasses import asdict
 from typing import Any, Final
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from git_affinity.db.locks import held_advisory_lock
 from git_affinity.recommend.profile import RepoRef
 
 BATCH: Final = 6
@@ -30,6 +31,17 @@ SCOPES: Final = ("recommend-external",)
 
 class _Busy(Exception):
     pass
+
+
+@contextlib.asynccontextmanager
+async def _xact_lock(engine: AsyncEngine, key: str) -> AsyncIterator[None]:
+    async with engine.connect() as conn, conn.begin():
+        got = await conn.scalar(
+            text("SELECT pg_try_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": key}
+        )
+        if not got:
+            raise _Busy
+        yield
 
 
 def status_of(row: Any) -> dict[str, Any]:
@@ -103,9 +115,12 @@ async def advance(
 ) -> dict[str, Any]:
     """Process up to `batch` pending repositories of `login`'s job.
     `embed(refs) -> (vectors, stats)` is `embed_external` bound to its dependencies."""
-    key = f"git_affinity.recommend_job:{login.lower()}"
+    # A transaction-scoped lock: production connects through a transaction-mode pooler,
+    # where session-level advisory locks can be released on the wrong server connection.
+    # The transaction pins one server connection for the batch and its end releases it.
+    key = f"git_affinity.recommend_job.v2:{login.lower()}"
     try:
-        async with held_advisory_lock(engine, key, busy_error=_Busy):
+        async with _xact_lock(engine, key):
             async with engine.connect() as conn:
                 row = (
                     (
