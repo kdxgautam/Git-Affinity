@@ -269,6 +269,9 @@ DryRunOpt = Annotated[
 def maintain_catalogue(
     refresh: Annotated[int, typer.Option(min=0, max=500)] = 200,
     expand: Annotated[int, typer.Option(min=0, max=500)] = 5,
+    discover: Annotated[
+        bool, typer.Option("--discover/--no-discover", help="Include live GitHub candidates.")
+    ] = True,
     min_age_days: Annotated[int, typer.Option(min=0)] = 30,
     gemini_daily_usd: Annotated[
         float,
@@ -299,6 +302,7 @@ def maintain_catalogue(
                 refresh=refresh,
                 expand=expand,
                 age_days=min_age_days,
+                discover=discover,
                 gemini_daily_usd=gemini_daily_usd,
                 max_requests=max_requests,
                 apply=apply,

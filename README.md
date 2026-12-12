@@ -223,6 +223,10 @@ Details: [`docs/deployment.md`](docs/deployment.md).
 **Cloud Run job `git-affinity-drain`:** finishes queued profile enrichment, triggered
 hourly by Cloud Scheduler.
 
+**Cloud Run job `git-affinity-catalogue`** runs daily at 08:45 IST. It checks up to 200 older
+repositories and screens up to five additions from live GitHub searches and the reviewed
+list. Live discovery continues after the list runs out.
+
 **[Production operations](docs/milestones/M15.md)** covers the monitoring dashboard,
 incident policy, scaling limits and rollback. Check `/api/health` for process liveness
 and `/api/ready` for database readiness. The service accepts up to 12 concurrent
@@ -250,7 +254,7 @@ requests per instance and scales to two instances.
   sparse profiles from users with more history. It cannot measure satisfaction with
   saved interests or infer the preferences of all signed-in users.
 - **Catalogue scope:** public organisation repositories only. The [daily catalogue job](docs/milestones/M14.md)
-  rechecks older entries, adds screened projects and automatically fills missing Gemini
+  [discovers projects on GitHub](docs/milestones/M16.md), rechecks older entries and fills missing Gemini
   profiles within a $0.10 daily budget. Exact and keyword search can find
   new projects while they await a matching vector. See `/api/stats` for current coverage.
 - **First-time users:** the first response still waits for the GitHub activity fetch
