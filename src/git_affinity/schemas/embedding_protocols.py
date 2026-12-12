@@ -146,6 +146,7 @@ class EmbeddingStoreProtocol(Protocol):
         *,
         run_limit_usd: float,
         total_limit_usd: float,
+        daily_scope_limit_usd: float | None = None,
     ) -> int:
         """Atomic, globally serialised reservation; raises SpendLimitExceededError."""
         ...

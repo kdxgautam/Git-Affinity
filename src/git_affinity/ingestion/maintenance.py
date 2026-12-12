@@ -1,4 +1,4 @@
-"""Bounded catalogue maintenance. No embedding provider or user data required."""
+"""Bounded catalogue maintenance. Optional Gemini backfill for missing profiles."""
 
 import asyncio
 from typing import Any
@@ -21,6 +21,7 @@ from git_affinity.ingestion.pipeline import IngestionPipeline
 from git_affinity.schemas.embeddings import (
     EmbeddingRunCounters,
     EmbeddingRunStatus,
+    Representation,
     SubjectKind,
     sha256_text,
 )
@@ -62,16 +63,17 @@ AND NOT EXISTS (SELECT FROM embedding_documents d WHERE d.repository_id=r.github
 ORDER BY r.last_verified_at,r.github_id LIMIT 500
 """  # noqa: S608
 _PENDING = f"""
-SELECT d.id,d.title,d.text FROM embedding_documents d
+SELECT d.id,d.title,d.text,d.repository_id FROM embedding_documents d
 JOIN repositories r ON r.github_id=d.repository_id
 WHERE d.is_current AND d.representation='profile' AND d.builder_version=:builder
 AND r.eligibility_status='eligible' AND d.source_content_hash={source_key_sql("r")}
 AND NOT EXISTS (SELECT FROM embedding_index_entries e WHERE e.document_id=d.id
  AND e.space_key=:space AND e.is_active)
+ORDER BY d.id
 """  # noqa: S608
 
 
-async def refresh_profiles(engine: AsyncEngine, settings: Settings) -> int:
+async def refresh_profiles(engine: AsyncEngine, settings: Settings) -> tuple[int, list[int]]:
     """Repair interrupted registrations and activate only exact formatted cache hits."""
     store = PostgresEmbeddingStore(engine)
     async with store.space_lock(SPACE) as guard:
@@ -102,8 +104,9 @@ async def refresh_profiles(engine: AsyncEngine, settings: Settings) -> int:
         keys = {row[0]: sha256_text(gemini_document(row[1], row[2])) for row in rows}
         cached = await store.get_cached(SPACE, list(keys.values()))
         pairs = [(doc, key) for doc, key in keys.items() if key in cached]
+        missing = [row[3] for row in rows if keys[row[0]] not in cached]
         if not pairs:
-            return 0
+            return 0, missing
         guard.ensure()
         run = await store.create_embedding_run(SPACE, BUILDER, "catalog-cache", {})
         counters = EmbeddingRunCounters(
@@ -121,7 +124,39 @@ async def refresh_profiles(engine: AsyncEngine, settings: Settings) -> int:
         await store.update_embedding_run(
             run.id, status=EmbeddingRunStatus.COMPLETED, counters=counters, completed=True
         )
-        return counters.index_entries_activated
+        return counters.index_entries_activated, missing
+
+
+async def embed_missing(
+    engine: AsyncEngine, settings: Settings, ids: list[int], daily_usd: float
+) -> dict[str, Any]:
+    """The pipeline rechecks freshness and cache under the embedding space lock."""
+    from git_affinity.embeddings.gemini import GeminiProvider
+    from git_affinity.embeddings.pipeline import EmbeddingPipeline
+
+    provider = GeminiProvider(settings)
+    try:
+        if provider.space.space_key != SPACE:
+            raise GitAffinityError("Gemini space differs from production search")
+        pipeline = EmbeddingPipeline(
+            settings, provider, PostgresEmbeddingStore(engine), daily_scope_limit_usd=daily_usd
+        )
+        run = await pipeline.run(
+            BUILDER,
+            ids,
+            scope="catalogue-daily-gemini",
+            representations=[Representation.PROFILE],
+            run_limit_usd=min(daily_usd, settings.embed_max_cost_usd_per_run),
+        )
+        return dict(
+            run_id=str(run.id),
+            status=run.status.value,
+            embedded=run.counters.embedded,
+            cost_usd=run.counters.cost_usd,
+            unknown_usd=run.counters.unknown_cost_usd,
+        )
+    finally:
+        await provider.aclose()
 
 
 async def maintain(
@@ -134,6 +169,7 @@ async def maintain(
     age_days: int,
     max_requests: int,
     apply: bool,
+    gemini_daily_usd: float = 0,
 ) -> dict[str, Any]:
     async with held_advisory_lock(
         engine,
@@ -181,6 +217,13 @@ async def maintain(
         if lexical.status != "completed" or lexical.counters.failed:
             result["failed"] = True
         guard.ensure()
-        result["cache_activated"] = await refresh_profiles(engine, settings)
+        result["cache_activated"], missing = await refresh_profiles(engine, settings)
+        if missing and gemini_daily_usd > 0:
+            guard.ensure()
+            result["gemini"] = await embed_missing(
+                engine, settings, missing[:250], gemini_daily_usd
+            )
+            if result["gemini"]["status"] != "completed":
+                result["failed"] = True
         result.update(await catalogue_stats(engine))
         return result

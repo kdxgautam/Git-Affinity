@@ -245,7 +245,8 @@ hourly by Cloud Scheduler.
   sparse profiles from users with more history. It cannot measure satisfaction with
   saved interests or infer the preferences of all signed-in users.
 - **Catalogue scope:** public organisation repositories only. The [daily catalogue job](docs/milestones/M14.md)
-  rechecks older entries and adds screened projects. Exact and keyword search can find
+  rechecks older entries, adds screened projects and automatically fills missing Gemini
+  profiles within a $0.10 daily budget. Exact and keyword search can find
   new projects while they await a matching vector. See `/api/stats` for current coverage.
 - **First-time users:** the first response still waits for the GitHub activity fetch
   (several seconds for large accounts). Enrichment completes while the page polls or via

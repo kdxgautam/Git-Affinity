@@ -92,3 +92,45 @@ async def test_maintenance_budget(pg_engine, estore, make_settings):
     )
     assert result["failed"] and result["status"] == "partial"
     assert result["counters"]["requests"] == 1
+
+
+async def test_daily_gemini_profiles(pg_engine, estore, make_settings, monkeypatch):
+    from git_affinity.embeddings import gemini
+    from tests.integration.db.embedding_builders import GEMINI
+    from tests.integration.test_embedding_pipeline_postgres import FakeProvider
+
+    fake = FakeProvider()
+    fake._space = GEMINI
+    monkeypatch.setattr(gemini, "GeminiProvider", lambda settings: fake)
+    monkeypatch.setattr(m, "CANDIDATES", (1,))
+    client = FakeGitHubClient(details={1: make_repo_payload(1)})
+    settings = make_settings()
+
+    async def run(limit: float, apply: bool = True) -> dict[str, Any]:
+        return await m.maintain(
+            pg_engine,
+            settings,
+            client,
+            refresh=0,
+            expand=1,
+            age_days=30,
+            max_requests=5,
+            apply=apply,
+            gemini_daily_usd=limit,
+        )
+
+    await run(0.1, False)
+    first = await run(0)
+    assert first["semantic_indexed"] == 0 and not fake.calls
+    paid = await run(0.1)
+    assert paid["semantic_indexed"] == 1 and fake.calls == [1]
+    assert paid["gemini"]["cost_usd"] > 0
+    assert "gemini" not in await run(0.1)
+    monkeypatch.setattr(m, "CANDIDATES", (2,))
+    client.details[2] = make_repo_payload(2, "widget-two")
+    # The first run already spent this amount today. A second invocation
+    # cannot reset the daily ledger by creating a new run.
+    blocked = await run(paid["gemini"]["cost_usd"] * 1.8)
+    assert blocked["gemini"]["status"] == "partial" and blocked["failed"]
+    assert blocked["keyword_indexed"] == 2 and blocked["semantic_indexed"] == 1
+    assert fake.calls == [1]

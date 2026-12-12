@@ -153,7 +153,9 @@ class EmbeddingPipeline:
         store: EmbeddingStoreProtocol,
         *,
         rng: random.Random | None = None,
+        daily_scope_limit_usd: float | None = None,
     ) -> None:
+        self._daily_scope_limit_usd = daily_scope_limit_usd
         self._settings = settings
         self._provider = provider
         self._store = store
@@ -279,6 +281,7 @@ class EmbeddingPipeline:
                     "sdk_version": self._provider.sdk_version,
                     "batch_size": self._provider.max_batch_size,
                     "run_limit_usd": limit,
+                    "daily_scope_limit_usd": self._daily_scope_limit_usd,
                     "total_limit_usd": self._settings.embed_max_cost_usd_total,
                     "price_per_mtok_usd": space.price_per_mtok_usd,
                     "max_input_tokens": space.max_input_tokens,
@@ -408,6 +411,7 @@ class EmbeddingPipeline:
                     estimate,
                     run_limit_usd=limit,
                     total_limit_usd=self._settings.embed_max_cost_usd_total,
+                    daily_scope_limit_usd=self._daily_scope_limit_usd,
                 )
             )
             try:

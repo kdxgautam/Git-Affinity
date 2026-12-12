@@ -270,12 +270,18 @@ def maintain_catalogue(
     refresh: Annotated[int, typer.Option(min=0, max=500)] = 200,
     expand: Annotated[int, typer.Option(min=0, max=500)] = 5,
     min_age_days: Annotated[int, typer.Option(min=0)] = 30,
+    gemini_daily_usd: Annotated[
+        float,
+        typer.Option(
+            min=0, max=1, help="UTC daily Gemini profile budget. Zero keeps cache-only indexing."
+        ),
+    ] = 0.0,
     max_requests: Annotated[int, typer.Option(min=1, max=1200)] = 450,
     apply: Annotated[
         bool, typer.Option("--apply", help="Fetch and write. Default is a read-only plan.")
     ] = False,
 ) -> None:
-    """Reverify older repositories, add candidates and refresh indexes without model calls."""
+    """Reverify older repositories, add candidates and refresh indexes. Gemini is opt-in."""
     from git_affinity.cli.m2 import _engine
     from git_affinity.ingestion.maintenance import maintain
 
@@ -293,6 +299,7 @@ def maintain_catalogue(
                 refresh=refresh,
                 expand=expand,
                 age_days=min_age_days,
+                gemini_daily_usd=gemini_daily_usd,
                 max_requests=max_requests,
                 apply=apply,
             )
