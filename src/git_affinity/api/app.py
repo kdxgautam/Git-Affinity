@@ -430,26 +430,9 @@ async def stats() -> dict[str, Any]:
     cached_at, value = state.get("stats", (0.0, None))
     if value is not None and time.monotonic() - cached_at < 300:
         return value  # type: ignore[no-any-return]
-    async with state["engine"].connect() as conn:
-        row = (
-            await conn.execute(
-                text(
-                    "SELECT (SELECT count(*) FROM repositories WHERE eligibility_status = "
-                    "'eligible'), (SELECT count(DISTINCT organization_id) FROM repositories "
-                    "WHERE eligibility_status = 'eligible'), (SELECT count(*) FROM "
-                    "embedding_index_entries WHERE space_key = 'gemini-embedding-2:768:f1' "
-                    "AND builder_version = 'v1' AND representation = 'profile' AND is_active "
-                    "AND subject_kind = 'catalog'), "
-                    "(SELECT count(*) FROM repository_search_documents)"
-                )
-            )
-        ).one()
-    value = {
-        "repositories": int(row[0]),
-        "organizations": int(row[1]),
-        "semantic_indexed": int(row[2]),
-        "keyword_indexed": int(row[3]),
-    }
+    from git_affinity.search.sources import catalogue_stats
+
+    value = await catalogue_stats(state["engine"])
     state["stats"] = (time.monotonic(), value)
     return value
 

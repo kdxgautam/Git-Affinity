@@ -28,7 +28,7 @@ Screenshots show the current interface with representative repository data.
 
 ## What it does
 
-- **Search:** one search box over 4,846 repositories from 3,023 organisations. It uses
+- **Search:** one search box across the public catalogue. It uses
   semantic retrieval by default, promotes verified `owner/name` and GitHub URL matches,
   and falls back to keyword retrieval when semantic retrieval is unavailable. Filter by
   language, minimum stars, license and recent activity. Copy the address to share a
@@ -244,8 +244,9 @@ hourly by Cloud Scheduler.
   [M13 evaluation](docs/milestones/M13.md) measures catalogue coverage and separates
   sparse profiles from users with more history. It cannot measure satisfaction with
   saved interests or infer the preferences of all signed-in users.
-- **Catalogue scope:** organisation repositories only (4,846). Recommendations can only
-  come from this catalogue.
+- **Catalogue scope:** public organisation repositories only. The [daily catalogue job](docs/milestones/M14.md)
+  rechecks older entries and adds screened projects. Exact and keyword search can find
+  new projects while they await a matching vector. See `/api/stats` for current coverage.
 - **First-time users:** the first response still waits for the GitHub activity fetch
   (several seconds for large accounts). Enrichment completes while the page polls or via
   the hourly drain.

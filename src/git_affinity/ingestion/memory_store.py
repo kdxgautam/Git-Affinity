@@ -25,8 +25,11 @@ from git_affinity.errors import (
 from git_affinity.schemas.domain import (
     BatchWriteResult,
     DiscoveryRecord,
+    EligibilityStatus,
+    IngestionSource,
     NormalizedOrganization,
     NormalizedRepository,
+    RejectionReason,
     RepositoryReportRow,
     RepositorySnapshot,
 )
@@ -351,6 +354,21 @@ class InMemoryIngestionStore:
         )
 
     # Reads --------------------------------------------------------------------------
+
+    async def mark_unavailable(
+        self, run_id: uuid.UUID, github_id: int, reason: RejectionReason, observed_at: datetime
+    ) -> None:
+        async with self._lock:
+            stored = self.repositories.get(github_id)
+            if stored and stored.record.last_verified_at <= observed_at:
+                stored.record = stored.record.model_copy(
+                    update={
+                        "eligibility_status": EligibilityStatus.REJECTED,
+                        "rejection_reasons": (reason,),
+                        "last_verified_at": observed_at,
+                        "ingestion_source": IngestionSource.REPO_DETAIL,
+                    }
+                )
 
     async def get_repository_snapshots(
         self, github_ids: Sequence[int]

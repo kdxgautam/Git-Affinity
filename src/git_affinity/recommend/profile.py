@@ -205,15 +205,19 @@ async def save_cached(engine: AsyncEngine, activity: Activity) -> None:
 
 async def catalog_vectors(engine: AsyncEngine, ids: list[int]) -> dict[int, list[float]]:
     """Active production profile vectors of eligible catalogue repositories."""
+    from git_affinity.documents.source_key import source_key_sql
+
     if not ids:
         return {}
     async with engine.connect() as conn:
         rows = (
             await conn.execute(
                 text(
-                    "SELECT e.repository_id, e.embedding::text FROM embedding_index_entries e "
+                    "SELECT e.repository_id, e.embedding::text FROM embedding_index_entries e "  # noqa: S608
                     "JOIN repositories r ON r.github_id = e.repository_id "
-                    "WHERE e.space_key = :s AND e.builder_version = :b "
+                    "JOIN embedding_documents d ON d.id=e.document_id "
+                    f"WHERE d.is_current AND d.source_content_hash={source_key_sql('r')} "
+                    "AND e.space_key = :s AND e.builder_version = :b "
                     "AND e.representation = 'profile' AND e.is_active "
                     "AND r.eligibility_status = 'eligible' "
                     "AND e.repository_id = ANY(CAST(:ids AS bigint[]))"

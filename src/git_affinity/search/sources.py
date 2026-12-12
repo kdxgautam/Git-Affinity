@@ -20,6 +20,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 from git_affinity.documents.source_key import source_key_sql
 from git_affinity.quality.features import FEATURE_VERSION
 from git_affinity.search.documents import LEXICAL_VERSION, lexical_source_key_sql
@@ -351,3 +354,38 @@ def prelude_statement(
         params |= fparams | {"cand_cap": cap}
     sql = "SELECT " + ",\n       ".join(cols)
     return Statement(sql, params)
+
+
+async def catalogue_stats(engine: AsyncEngine) -> dict[str, int]:
+    """Count only entries usable by production retrieval."""
+    from git_affinity.search.service import PRODUCTION_BUILDER, PRODUCTION_SPACE_KEY
+
+    sql = f"""
+    SELECT count(*), count(DISTINCT r.organization_id),
+      (SELECT count(DISTINCT e.repository_id) FROM embedding_index_entries e
+       JOIN embedding_documents d ON d.id=e.document_id
+       JOIN repositories r ON r.github_id=e.repository_id WHERE {SEMANTIC_FRESH}),
+      (SELECT count(*) FROM repository_search_documents d
+       JOIN repositories r ON r.github_id=d.repository_id WHERE {LEXICAL_FRESH})
+    FROM repositories r WHERE r.eligibility_status='eligible'
+    """  # noqa: S608
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(sql),
+                dict(
+                    space_key=PRODUCTION_SPACE_KEY,
+                    builder_version=PRODUCTION_BUILDER,
+                    representation="profile",
+                    lexical_version=LEXICAL_VERSION,
+                    tokenmap_version=TOKENMAP_VERSION,
+                ),
+            )
+        ).one()
+    return dict(
+        zip(
+            ("repositories", "organizations", "semantic_indexed", "keyword_indexed"),
+            row,
+            strict=True,
+        )
+    )

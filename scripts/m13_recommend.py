@@ -181,7 +181,7 @@ def summarize(rows: list[dict[str, Any]], size: int) -> dict[str, Any]:
     return result
 
 
-def score(root: Path) -> dict[str, Any]:
+def score(root: Path, *, original: Path | None = None) -> dict[str, Any]:
     """Exact cosine replay. Inputs contain no saved preferences or account handles."""
     collection = json.loads((root / "collection.json").read_text())
     histories = [json.loads(line) for line in (root / "sample.jsonl").read_text().splitlines()]
@@ -196,6 +196,12 @@ def score(root: Path) -> dict[str, Any]:
     catalog = set(candidates.tolist())
     if len(catalog) != len(candidates):
         raise ValueError("Duplicate catalogue entries")
+    # A separate target universe freezes both the original temporal cutoffs
+    # and cohort membership. Ranking and available evidence use the new snapshot.
+    target_catalog = catalog
+    if original is not None:
+        with np.load(original) as baseline:
+            target_catalog = set(baseline["ids"][baseline["stars"] >= 0].tolist())
     lookup = {int(i): v.tolist() for i, v in zip(ids[~mask], vectors[~mask], strict=True)}
     # A repository previously cached as external may since have entered the catalogue.
     lookup.update({int(i): v.tolist() for i, v in zip(candidates, vectors[mask], strict=True)})
@@ -220,7 +226,7 @@ def score(root: Path) -> dict[str, Any]:
         if refs:
             last = max(r.at for r in refs if r.at)
             latest.append(any(r.github_id in catalog and r.at == last for r in refs))
-        case = split(P.Activity(None, refs), catalog, seed, 0.25, 1)
+        case = split(P.Activity(None, refs), target_catalog, seed, 0.25, 1)
         if case is None:
             continue
         train, targets = case
@@ -233,7 +239,7 @@ def score(root: Path) -> dict[str, Any]:
             "seed": seed,
             "targets": len(targets),
             "held": targets,
-            "catalog_stars": len(cat) + len(targets),
+            "catalog_stars": sum(r.github_id in target_catalog for r in train.items) + len(targets),
             "external": len(prior) - len(cat),
             "truncated": history["truncated"],
             "rankings": rankings,
@@ -271,6 +277,7 @@ def score(root: Path) -> dict[str, Any]:
         ],
     }
     return {
+        **({"original_vectors_sha256": fingerprint(original)} if original else {}),
         "protocol": "m13-stars-v1",
         "seed": 13,
         "seed_repos_requested": SEEDS,
@@ -298,9 +305,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--root", type=Path, default=ROOT, help="Local directory for private evaluation inputs"
     )
+    parser.add_argument(
+        "--original", type=Path, help="Freeze score targets and cohorts using this vectors.npz"
+    )
     args = parser.parse_args()
     if args.step == "score":
-        print(json.dumps(score(args.root), indent=2))
+        print(json.dumps(score(args.root, original=args.original), indent=2))
     else:
         args.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         asyncio.run(snapshot(args.root) if args.step == "snapshot" else collect(args.root))

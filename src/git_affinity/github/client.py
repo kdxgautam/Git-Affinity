@@ -353,6 +353,16 @@ class GitHubClient:
 
     async def get_repository(self, owner: str, name: str) -> GitHubRepository:
         path = f"/repos/{_segment(owner, 'owner login')}/{_segment(name, 'repository name')}"
+        return await self._repository(path)
+
+    async def repository_by_id(self, repository_id: int) -> GitHubRepository:
+        """Resolve the immutable ID even after a transfer or rename."""
+        repo = await self._repository(f"/repositories/{repository_id}")
+        if repo.id != repository_id:
+            raise MalformedResponseError("GitHub repository id mismatch")
+        return repo
+
+    async def _repository(self, path: str) -> GitHubRepository:
         fetched = await self._execute("GET", path)
         try:
             return GitHubRepository.model_validate(self._json(fetched))

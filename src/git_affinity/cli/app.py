@@ -265,6 +265,44 @@ DryRunOpt = Annotated[
 ]
 
 
+@ingest_app.command("maintain")
+def maintain_catalogue(
+    refresh: Annotated[int, typer.Option(min=0, max=500)] = 200,
+    expand: Annotated[int, typer.Option(min=0, max=500)] = 5,
+    min_age_days: Annotated[int, typer.Option(min=0)] = 30,
+    max_requests: Annotated[int, typer.Option(min=1, max=1200)] = 450,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Fetch and write. Default is a read-only plan.")
+    ] = False,
+) -> None:
+    """Reverify older repositories, add candidates and refresh indexes without model calls."""
+    from git_affinity.cli.m2 import _engine
+    from git_affinity.ingestion.maintenance import maintain
+
+    settings = _settings()
+
+    async def go() -> None:
+        async with (
+            _engine(settings) as engine,
+            GitHubClient(settings, budget=RequestBudget(max_requests)) as client,
+        ):
+            result = await maintain(
+                engine,
+                settings,
+                client,
+                refresh=refresh,
+                expand=expand,
+                age_days=min_age_days,
+                max_requests=max_requests,
+                apply=apply,
+            )
+            typer.echo(json.dumps(result, sort_keys=True))
+            if result.get("failed"):
+                raise typer.Exit(1)
+
+    _run_async(go)
+
+
 @ingest_app.command("discover")
 def ingest_discover(
     limit: LimitOpt = 100,

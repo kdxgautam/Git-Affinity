@@ -22,6 +22,7 @@ from git_affinity.schemas.domain import (
     NormalizedOrganization,
     NormalizedRepository,
     ReadmeFetchResult,
+    RejectionReason,
     RepositoryReportRow,
     RepositorySnapshot,
 )
@@ -94,6 +95,8 @@ class GitHubClientProtocol(Protocol):
         repo_type: str = "public",
         sort: str = "pushed",
     ) -> RepositoryListPage: ...
+
+    async def repository_by_id(self, repository_id: int) -> GitHubRepository: ...
 
     async def get_repository(self, owner: str, name: str) -> GitHubRepository: ...
 
@@ -190,6 +193,10 @@ class IngestionStoreProtocol(Protocol):
         ...
 
     # Reads used by the pipeline / reports -------------------------------------------
+    async def mark_unavailable(
+        self, run_id: UUID, github_id: int, reason: RejectionReason, observed_at: datetime
+    ) -> None: ...
+
     async def get_repository_snapshots(
         self, github_ids: Sequence[int]
     ) -> dict[int, RepositorySnapshot]: ...

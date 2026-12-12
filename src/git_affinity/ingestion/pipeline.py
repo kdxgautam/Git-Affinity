@@ -273,9 +273,11 @@ class IngestionPipeline:
             log.info("ingestion run started", extra={"ctx": ctx})
             status: RunStatus
             try:
-                known = await self._store.list_partitions()
+                known = await self._store.list_partitions() if run.params.detail_ids is None else []
                 self._known_partitions = {p.partition_key: p for p in known}
-                if run.run_type is RunType.ORGANIZATION:
+                if run.params.detail_ids is not None:
+                    status = await self._run_details(run.params.detail_ids)
+                elif run.run_type is RunType.ORGANIZATION:
                     status = await self._run_organization(run.params)
                 else:
                     status = await self._run_discover(run.params)
@@ -393,6 +395,70 @@ class IngestionPipeline:
             raise _StopRun("organisation limit reached")
 
     # --- discover --------------------------------------------------------------------
+
+    async def _run_details(self, ids: list[int]) -> RunStatus:
+        """Revalidate by stable ID. Replaying an interrupted batch is safe."""
+        assert self._run is not None
+        run_id = self._run.id
+        batch_size = min(self._run.params.batch_size, 25)
+        failed = False
+        for start in range(0, len(ids), batch_size):
+            batch = ids[start : start + batch_size]
+            observed = self._now()
+            responses = await asyncio.gather(
+                *(self._client.repository_by_id(i) for i in batch), return_exceptions=True
+            )
+            self._ensure_lock()
+            items = []
+            for gid, response in zip(batch, responses, strict=True):
+                reason = None
+                if isinstance(response, NotFoundError):
+                    reason = RejectionReason.NOT_PUBLIC
+                elif isinstance(response, GitHubError) and not isinstance(
+                    response, AuthenticationError
+                ):
+                    self._record_failure(f"detail:{gid}", response)
+                    self._counters.failed += 1
+                    failed = True
+                    continue
+                elif isinstance(response, BaseException):
+                    raise response
+                elif not self._policy.is_public(response):
+                    reason = RejectionReason.NOT_PUBLIC
+                elif not self._policy.is_organization_owned(response):
+                    reason = RejectionReason.NOT_ORGANIZATION_OWNED
+                else:
+                    items.append(response)
+                if reason:
+                    await self._store.mark_unavailable(run_id, gid, reason, observed)
+                    self._counters.discovered += 1
+                    self._count_rejection(self._counters, [reason])
+            result = await self._process_items(items, IngestionSource.REPO_DETAIL, observed)
+            self._ensure_lock()
+            write = await self._store.persist_batch(
+                run_id,
+                organizations=result.organizations,
+                repositories=result.repositories,
+                discoveries=[
+                    DiscoveryRecord(
+                        repository_id=r.github_id,
+                        partition_key="detail:" + str(r.github_id),
+                        source=IngestionSource.REPO_DETAIL,
+                        observed_at=observed,
+                    )
+                    for r in result.repositories
+                ],
+            )
+            result.delta.inserted = write.inserted
+            result.delta.updated = write.updated
+            result.delta.stale_skipped = write.stale_skipped
+            _merge_counters(self._counters, result.delta)
+            self._seen_ids.update(result.seen_ids)
+            self._orgs_seen.update(o.github_id for o in result.organizations)
+            self._counters.organizations_discovered = len(self._orgs_seen)
+            failed |= bool(result.failed_items)
+            await self._heartbeat()
+        return RunStatus.PARTIAL if failed else RunStatus.COMPLETED
 
     async def _run_discover(self, params: RunParams) -> RunStatus:
         assert self._run is not None
@@ -893,6 +959,8 @@ class IngestionPipeline:
 
         limit = self._run.params.max_readme_fetches
         already = self._counters.readme_fetches + result.delta.readme_fetches
+        if self._run.params.detail_ids is not None:
+            already -= self._base.readme_fetches
         if already + len(to_fetch) > limit:
             raise BudgetExhaustedError(f"README fetch budget of {limit} exhausted")
         remaining = self._client.stats.budget_remaining
@@ -912,6 +980,8 @@ class IngestionPipeline:
                 except (AuthenticationError, BudgetExhaustedError, RateLimitExhaustedError):
                     raise
                 except PermanentGitHubError as exc:
+                    if self._run is not None and self._run.params.detail_ids is not None:
+                        return item.id, None, f"{item.full_name}: {_safe_message(exc)}"
                     # Terminal (e.g. 403 blocked / 451): treat as unavailable README.
                     log.info(
                         "readme unavailable",

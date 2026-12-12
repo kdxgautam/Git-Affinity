@@ -210,8 +210,7 @@ class RecommendationService:
         if row is not None:
             ref = P.RepoRef(int(row[0]), row[1], "starred", None, row[2], tuple(row[4]), row[3])
             vec = (await P.catalog_vectors(self.engine, [ref.github_id])).get(ref.github_id)
-            if vec is not None:
-                return ref, vec, True
+            return ref, vec, True
         async with self.github() as gh:
             try:
                 repo = await gh.get_repository(*parsed)

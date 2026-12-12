@@ -295,3 +295,11 @@ async def test_aclose_closes(make_settings: Callable[..., Settings]) -> None:
     client = GitHubClient(make_settings())
     await client.aclose()
     assert client.is_closed is True
+
+
+async def test_stable_repository_identity(build_client: BuildClient) -> None:
+    client, recorder, _ = build_client(sequence(json_response(200, make_repo_payload())))
+    assert (await client.repository_by_id(5001)).id == 5001
+    assert recorder.requests[0].url.path == "/repositories/5001"
+    with pytest.raises(MalformedResponseError, match="id mismatch"):
+        await client.repository_by_id(99)

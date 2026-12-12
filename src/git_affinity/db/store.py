@@ -623,6 +623,23 @@ class PostgresIngestionStore:
 
     # Reads ---------------------------------------------------------------------------
 
+    async def mark_unavailable(
+        self, run_id: uuid.UUID, github_id: int, reason: RejectionReason, observed_at: datetime
+    ) -> None:
+        """Hide an unavailable repo without deleting historical metadata or observations."""
+        async with _db_errors("mark_unavailable"), self._engine.begin() as conn:
+            await conn.execute(
+                update(REPOS)
+                .where(REPOS.c.github_id == github_id, REPOS.c.last_verified_at <= observed_at)
+                .values(
+                    eligibility_status="rejected",
+                    rejection_reasons=[reason.value],
+                    last_verified_at=observed_at,
+                    last_ingestion_run_id=run_id,
+                    ingestion_source="repo_detail",
+                )
+            )
+
     async def get_repository_snapshots(
         self, github_ids: Sequence[int]
     ) -> dict[int, RepositorySnapshot]:

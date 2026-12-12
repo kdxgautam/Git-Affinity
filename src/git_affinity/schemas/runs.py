@@ -114,6 +114,7 @@ class RunParams(BaseModel):
     organization_login: str | None = None  # RunType.ORGANIZATION only
     domains: list[str] | None = None  # None = all configured domains
     languages: list[str] | None = None
+    detail_ids: list[int] | None = None  # bounded, stable-ID catalogue maintenance
     refresh: bool = False  # re-scan partitions already completed by earlier runs
     # M1.1 bias controls (defaults apply to runs created before M1.1 on resume).
     expansion_min_eligible_hits: int = 2

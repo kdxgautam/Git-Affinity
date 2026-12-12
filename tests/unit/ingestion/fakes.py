@@ -22,6 +22,7 @@ PageSpec = tuple[list[dict[str, Any]], int, bool]  # items, total_count, has_nex
 class FakeGitHubClient:
     """Search results are matched by a substring of the query (first match wins)."""
 
+    details: dict[int, dict[str, Any]] = field(default_factory=dict)
     search: dict[str, dict[int, PageSpec]] = field(default_factory=dict)
     org_repos: dict[str, dict[int, tuple[list[dict[str, Any]], bool]]] = field(default_factory=dict)
     orgs: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -98,6 +99,12 @@ class FakeGitHubClient:
             has_next=has_next,
             fetched_at=self.fetched_at,
         )
+
+    async def repository_by_id(self, repository_id: int) -> GitHubRepository:
+        self._consume("detail", str(repository_id), "core")
+        if repository_id not in self.details:
+            raise NotFoundError("missing")
+        return GitHubRepository.model_validate(self.details[repository_id])
 
     async def get_repository(self, owner: str, name: str) -> GitHubRepository:
         raise NotImplementedError

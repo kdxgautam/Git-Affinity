@@ -71,6 +71,12 @@ def test_replay_split_coverage_and_cold_start(tmp_path: Path) -> None:
     assert groups["one_with_external"]["systems"]["recency_cached"]["recall@20"] == 1
     assert systems["recency"]["target_hits"] == 1
     assert systems["recency"]["hits_outside_popular_20"] == 0
+    original = tmp_path / "original.npz"
+    np.savez(original, ids=[4], stars=[1])
+    frozen = score(tmp_path, original=original)
+    assert frozen["cohorts"]["three_or_more"]["users"] == 0
+    assert frozen["cohorts"]["one"]["users"] == 4
+    assert frozen["catalog_size"] == result["catalog_size"]
     meta.write_text(json.dumps({"sampled": 8, "requests": 10}))
     with pytest.raises(ValueError, match="Incomplete"):
         score(tmp_path)

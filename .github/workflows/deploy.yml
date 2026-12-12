@@ -69,11 +69,14 @@ jobs:
             --project "$PROJECT_ID" --region "$REGION" \
             --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
 
-      - name: Update the enrichment drain job image
+      - name: Update enrichment and catalogue job images
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
           gcloud run jobs update git-affinity-drain \
+            --project "$PROJECT_ID" --region "$REGION" --image="$IMAGE" --quiet
+
+          gcloud run jobs update git-affinity-catalogue \
             --project "$PROJECT_ID" --region "$REGION" --image="$IMAGE" --quiet
 
       - name: Smoke test
