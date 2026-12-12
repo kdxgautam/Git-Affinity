@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 
 export type Explanation = {
   text: string;
@@ -163,6 +163,96 @@ export function Skeleton({ count = 6 }: { count?: number }) {
   );
 }
 
+type ContributionGuide = {
+  readme_status: "present" | "missing" | "not_fetched" | "truncated";
+  sections: { title: string; excerpt: string }[];
+};
+
+function ContributionButton({ repo }: { repo: Repo }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useId();
+  const guide = useApi<ContributionGuide>();
+  const base = repo.url.replace(/\/$/, "");
+  const issues = base + "/issues?q=";
+  const issueLinks = [
+    ["Good first issues", 'is:issue is:open label:"good first issue"'],
+    ["Help wanted", 'is:issue is:open label:"help wanted"'],
+    ["All open issues", "is:issue is:open"],
+  ];
+
+  function open() {
+    dialog.current?.showModal();
+    if (!guide.data && !guide.loading) void guide.load(`/api/repositories/${repo.id}/contributing`);
+  }
+
+  return (
+    <>
+      <button
+        className="pill-btn"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`How to contribute to ${repo.full_name}`}
+        onClick={open}
+      >
+        How to contribute
+      </button>
+      <dialog className="guide" ref={dialog} aria-labelledby={heading}>
+        <div className="guide-header">
+          <h2 id={heading}>
+            How to contribute to <span>{repo.full_name}</span>
+          </h2>
+          <button type="button" className="pill-btn" onClick={() => dialog.current?.close()}>
+            Close
+          </button>
+        </div>
+        <section>
+          <h3>Find an issue</h3>
+          <p>Search open issues on GitHub. Some projects use different labels.</p>
+          <div className="row">
+            {issueLinks.map(([label, query]) => (
+              <a
+                key={label}
+                className="pill-btn"
+                href={issues + encodeURIComponent(query)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+        </section>
+        <section aria-busy={guide.loading}>
+          <h3>From the README</h3>
+          {guide.loading && <p role="status">Looking for instructions…</p>}
+          {guide.error && <ErrorNotice message={guide.error} onRetry={guide.retry} />}
+          {guide.data && (
+            <>
+              {guide.data.sections.map(({ title, excerpt }, i) => (
+                <details key={i} open={i === 0}>
+                  <summary>{title}</summary>
+                  <blockquote>{excerpt}</blockquote>
+                </details>
+              ))}
+              {!guide.data.sections.length && (
+                <p>
+                  {["missing", "not_fetched"].includes(guide.data.readme_status)
+                    ? "We don’t have a README for this project yet."
+                    : "We couldn’t find contribution or setup instructions in the saved README."}
+                </p>
+              )}
+              {guide.data.readme_status === "truncated" && <p>Only part of the README was indexed.</p>}
+            </>
+          )}
+          <a href={base + "#readme"} target="_blank" rel="noopener noreferrer">
+            View repository on GitHub ↗
+          </a>
+        </section>
+      </dialog>
+    </>
+  );
+}
+
 export function RepoCard({
   repo,
   badge,
@@ -241,6 +331,9 @@ export function RepoCard({
         </span>
         {repo.license && <span>{repo.license}</span>}
         {pushed && <span>pushed {pushed}</span>}
+      </div>
+      <div className="card-actions">
+        <ContributionButton key={repo.id} repo={repo} />
         {onSimilar && (
           <button
             type="button"

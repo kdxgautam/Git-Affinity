@@ -5,6 +5,7 @@ Endpoints:
 - GET /api/recommendations?interests=&languages=&topics=&language=&limit= (session required)
 - GET /api/similar?repo=&language=&limit=
 - GET /api/popular?language=&limit=
+- GET /api/repositories/{repository_id}/contributing
 - /auth/github/*, /auth/logout, /api/me, /api/me/preferences (see api/auth.py)
 - GET /api/stats
 - GET /api/health
@@ -35,14 +36,17 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from git_affinity.api import auth
 from git_affinity.config import get_settings
+from git_affinity.documents.sections import split_sections
 from git_affinity.errors import GitAffinityError
 from git_affinity.logging_config import configure_logging, redact
+from git_affinity.schemas.embeddings import SectionKind
 from git_affinity.search.contract import SourceName, SourceStatus
 from git_affinity.search.filters import SearchFilters
 from git_affinity.search.query import parse_name
@@ -362,6 +366,61 @@ async def popular(
         cache[key] = (time.monotonic(), cards)
     return JSONResponse(
         {"language": lang, "results": [_card(c, None) for c in cards[:limit]]},
+        headers={"Cache-Control": "public, max-age=300"},
+    )
+
+
+def _contribution_sections(readme: str | None) -> list[dict[str, str]]:
+    """Return short, verbatim README excerpts, preferring contributor-specific sections."""
+    sections = split_sections(readme)
+    excerpts = []
+    for kind in (
+        SectionKind.CONTRIBUTING,
+        SectionKind.DEVELOPMENT,
+        SectionKind.TESTING,
+        SectionKind.BUILDING,
+        SectionKind.GETTING_STARTED,
+        SectionKind.INSTALL,
+    ):
+        section = next((s for s in sections if s.kind == kind and s.body and s.title), None)
+        if section is None or not section.title:
+            continue
+        body = section.body
+        if len(body) > 280:
+            # Avoid leaving a partial command or word at the end of a preview.
+            prefix = body[:280]
+            cut = prefix.rfind("\n", 100)
+            if cut < 0:
+                cut = prefix.rfind(" ", 100)
+            body = prefix[: cut if cut >= 0 else 280].rstrip() + "…"
+        excerpts.append({"title": section.title[:100], "excerpt": body})
+        if len(excerpts) == 3:
+            break
+    return excerpts
+
+
+@app.get("/api/repositories/{repository_id}/contributing")
+async def contributing(
+    request: Request,
+    repository_id: Annotated[int, PathParam(gt=0, le=2**63 - 1)],
+) -> JSONResponse:
+    """Read only the selected catalogue README. No GitHub or model calls."""
+    if not limits.allow(_client(request)):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again in a minute.")
+    async with state["engine"].connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT readme_text, readme_status FROM repositories "
+                    "WHERE github_id = :id AND eligibility_status = 'eligible'"
+                ),
+                {"id": repository_id},
+            )
+        ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Repository not found.")
+    return JSONResponse(
+        {"readme_status": row.readme_status, "sections": _contribution_sections(row.readme_text)},
         headers={"Cache-Control": "public, max-age=300"},
     )
 

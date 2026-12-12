@@ -92,6 +92,17 @@ test("search: one default experience, results, no console errors, no nesting", a
   expectNoConsoleErrors();
 });
 
+test("contribution guidance opens for a public search result", async () => {
+  const card = searchPanel().locator("article.card").first();
+  await card.getByRole("button", { name: /How to contribute/ }).click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.getByRole("link", { name: "Good first issues" })).toBeVisible();
+  await expect(guide.locator("section[aria-busy]")).toHaveAttribute("aria-busy", "false");
+  await expect(guide.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expectNoConsoleErrors();
+});
+
 test("language filter re-runs search", async () => {
   await page.waitForTimeout(1500);
   await timed("filtered search", async () => {

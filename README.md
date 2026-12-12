@@ -18,6 +18,12 @@ recommendations built from your public GitHub activity after sign-in.
 | ![Repository search](docs/images/search.png) | ![GitHub sign-in for personalised discovery](docs/images/recommendations.png) |
 | ![Similar repositories](docs/images/similar.png) | ![Mobile](docs/images/mobile.png) |
 
+<details>
+<summary>How to contribute</summary>
+
+![GitHub issue searches and contribution instructions for livekit/agents-js](docs/images/contributing.png)
+</details>
+
 Screenshots show the current interface with representative repository data.
 
 ## What it does
@@ -38,6 +44,10 @@ Screenshots show the current interface with representative repository data.
     subsurface/subsurface (you starred); written in C, like 8 of your repositories."*
 - **Explore** lets anyone find similar repositories by GitHub URL or `owner/name`
   and browse popular projects by language.
+- **How to contribute** opens a guide on any repository card, including public Search
+  and Explore results. Read excerpts from the saved README and search GitHub for
+  open issues labelled `good first issue` or `help wanted`. Labels vary by project.
+  GitAffinity does not track issue availability.
 - **Cold start:** signed-in users can save interests, languages and topics when their
   GitHub activity provides too little signal.
 
@@ -87,6 +97,16 @@ For `/api/search`, use `language`, `stars_min`, `license_id` (SPDX) and `pushed_
 (ISO 8601, UTC by default). For another page, pass `next_cursor` as `cursor` with
 the same query and filters. Use `mode=keyword` when the previous response reports
 `lexical`. Hybrid search returns a single page.
+
+### Contribution guides
+
+Opening a guide requests `GET /api/repositories/{repository_id}/contributing`.
+The public endpoint reads one eligible repository from the catalogue. It uses the
+existing README heading classifier to select up to three excerpts, prioritising
+contribution instructions, development and tests. The response includes
+`readme_status` so the interface can flag missing or truncated text. The guide
+makes no model calls and fetches no GitHub data. Follow the links to check
+current instructions and issues on GitHub.
 
 ### Recommendation pipeline
 

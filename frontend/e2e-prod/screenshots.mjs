@@ -67,6 +67,11 @@ await pause(2000);
   await section.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16));
   await pause(400);
   await page.screenshot({ path: `${OUT}/similar.png` });
+  await section.getByRole("button", { name: /How to contribute/ }).first().click();
+  const guide = page.getByRole("dialog");
+  await guide.locator('section[aria-busy="false"]').waitFor();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: `${OUT}/contributing.png` });
   await ctx.close();
 }
 await pause(2000);
