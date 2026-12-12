@@ -149,6 +149,9 @@ def explain(
     profile: Sequence[tuple[RepoRef, Sequence[float]]],
     *,
     source: RepoRef | None = None,
+    preferred_languages: Sequence[str] = (),
+    preferred_topics: Sequence[str] = (),
+    from_metadata: bool = False,
 ) -> dict[str, Any]:
     """Deterministic explanation from stored vectors and metadata."""
     card = rec.card
@@ -179,16 +182,33 @@ def explain(
         verb = {"starred": "you starred", "owned": "you own"}
         names = " and ".join(f"{s['full_name']} ({verb[s['relation']]})" for s in similar)
         parts.append(f"Similar to {names}")
-    if shared:
-        parts.append("shares topics " + ", ".join(shared))
+    preferred = {t.casefold() for t in preferred_topics}
+    matched = [t for t in card.topics or () if t.casefold() in preferred][:3]
+    shared = list(dict.fromkeys([*matched, *shared]))[:3]
+    overlap = [t for t in shared if t not in matched]
+    if overlap:
+        parts.append("shares topics " + ", ".join(overlap))
+    if matched:
+        parts.append("matches your chosen topics " + ", ".join(matched))
     if language_match:
         n = langs[card.primary_language]
         parts.append(
             f"written in {card.primary_language}"
             + (f", like {n} of your repositories" if source is None else "")
         )
+    if (
+        card.primary_language
+        and not language_match
+        and any(lang.casefold() == card.primary_language.casefold() for lang in preferred_languages)
+    ):
+        language_match = True
+        parts.append(f"written in {card.primary_language}, one of your chosen languages")
     if not parts:
-        parts.append("Matches your described interests")
+        if from_metadata:
+            parts.append("Based on the languages, topics and descriptions in your GitHub activity")
+        else:
+            parts.append("Matches your described interests")
+    parts[0] = parts[0][0].upper() + parts[0][1:]
     return {
         "text": "; ".join(parts) + ".",
         "similar_to": similar,
@@ -294,6 +314,9 @@ async def recommend(
     *,
     profile: ProfileResult | None,
     interest_vector: list[float] | None,
+    preferred_languages: Sequence[str] = (),
+    preferred_topics: Sequence[str] = (),
+    from_metadata: bool = False,
     exclude: set[int],
     filters: SearchFilters | None,
     limit: int,
@@ -308,13 +331,22 @@ async def recommend(
         if pv is not None and interest_vector is not None
         else ("profile" if pv is not None else "cold_start")
     )
+    if from_metadata:
+        mode = "metadata"
     recs = await retrieve(
         service, vec, exclude=exclude, filters=filters, limit=limit, org_cap=org_cap
     )
-    vecs = await catalog_vectors(engine, [r.repository_id for r in recs])
     used = profile.used if profile else []
+    vecs = await catalog_vectors(engine, [r.repository_id for r in recs]) if used else {}
     for r in recs:
-        r.explanation = explain(r, vecs.get(r.repository_id), used)
+        r.explanation = explain(
+            r,
+            vecs.get(r.repository_id),
+            used,
+            preferred_languages=preferred_languages,
+            preferred_topics=preferred_topics,
+            from_metadata=from_metadata,
+        )
     return mode, recs
 
 

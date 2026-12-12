@@ -6,13 +6,15 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from git_affinity.errors import RateLimitExhaustedError
+from git_affinity.errors import RateLimitExhaustedError, SpendLimitExceededError
 from git_affinity.eval.recommend_eval import metrics, split
 from git_affinity.recommend import engine as E
 from git_affinity.recommend import profile as P
+from git_affinity.recommend.service import Limits, RecommendationService
 from git_affinity.search.contract import SourceName
 
 NOW = datetime(2026, 12, 11, tzinfo=UTC)
@@ -95,7 +97,10 @@ def test_explanation_uses_actual_signals() -> None:
 
 
 def test_holdout_split_has_no_leakage() -> None:
-    items = [ref(i, days=100 - i) for i in range(1, 9)] + [ref(50, "owned"), ref(60, days=1)]
+    items = [ref(i, days=100 - i) for i in range(1, 9)] + [
+        ref(50, "owned", days=101),
+        ref(60, days=1),
+    ]
     act = P.Activity("u", items)
     catalog = set(range(1, 9)) | {50}
     out = split(act, catalog, seed_id=8, holdout_frac=0.25, min_stars=3)
@@ -107,6 +112,23 @@ def test_holdout_split_has_no_leakage() -> None:
     assert 60 not in kept  # external star after the cutoff would leak recency
     assert {1, 2, 3, 4, 5, 50} <= kept
     assert split(P.Activity("u", items[:2]), catalog, 99, 0.25, 3) is None
+
+
+def test_cutoff_ties_and_owned_pushes() -> None:
+    items = [
+        ref(1, days=4),
+        ref(2, days=2),
+        ref(3, days=2),
+        ref(4, "owned", days=1),
+        ref(5, "owned", days=2),
+        ref(6, "owned", days=3),
+        P.RepoRef(7, "org/unknown", "owned", None),
+    ]
+    case = split(P.Activity("u", items), {1, 2, 3}, 99, 0.25, 3)
+    assert case
+    activity, targets = case
+    assert targets == {2, 3}
+    assert [r.github_id for r in activity.items] == [1, 6]
 
 
 def test_metrics() -> None:
@@ -165,3 +187,63 @@ async def test_fetch_activity_bounded_partial_and_not_found() -> None:
         await P.fetch_activity(FakeGH(missing=True), "u")
     rt = P.Activity.from_json(act.to_json())
     assert rt.items == act.items and rt.cached
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+async def test_cold_start_prioritizes_interests_and_explains_only_used_signals(
+    monkeypatch: pytest.MonkeyPatch, fallback: bool
+) -> None:
+    activity = P.Activity("u", [ref(7, language="Rust")])
+    meta = E.metadata_text(activity)
+    preference = E.interest_text(None, ["go"], ["AI"])
+    qv = SimpleNamespace(
+        lookup=AsyncMock(side_effect=lambda texts: {meta: [1.0, 0.0]} if texts == [meta] else {}),
+        embed=AsyncMock(return_value={preference: [0.0, 1.0]}),
+    )
+    if fallback:
+        qv.embed.side_effect = SpendLimitExceededError("limit")
+    search = FakeSearch([(7, "o/r7"), (9, "o/r9")])
+    service = RecommendationService(None, None, search, None, None, lambda: None, qv)
+    monkeypatch.setattr(service, "activity", AsyncMock(return_value=activity))
+    monkeypatch.setattr(P, "external_vectors", AsyncMock(return_value={}))
+    catalog = AsyncMock(return_value={})
+    monkeypatch.setattr(E, "catalog_vectors", catalog)
+    allow = Mock(return_value=True)
+    result = await service.for_user(
+        "u", languages=["go"], topics=["AI"], enrich=False, limits=Limits(allow_query_embed=allow)
+    )
+    allow.assert_called_once()
+    qv.embed.assert_awaited_once_with([preference])
+    catalog.assert_awaited_once()
+    assert [r.repository_id for r in result["results"]] == [9]
+    why = result["results"][0].explanation
+    if fallback:
+        assert result["mode"] == "metadata"
+        assert "GitHub activity" in why["text"]
+        assert not why["language_match"] and not why["shared_topics"]
+        assert search.kw["vector"] == [1.0, 0.0]
+        assert any("apply your interests" in text for text in result["profile"]["notes"])
+    else:
+        assert result["mode"] == "cold_start"
+        assert why["language_match"] and why["shared_topics"] == ["ai"]
+        assert "chosen languages" in why["text"]
+        assert search.kw["vector"] == [0.0, 1.0]
+        qv.lookup.assert_awaited_once_with([preference])
+
+
+async def test_uncached_metadata_does_not_consume_another_query_on_budget_denial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    activity = P.Activity("u", [ref(7, language="Go")])
+    qv = SimpleNamespace(lookup=AsyncMock(return_value={}), embed=AsyncMock())
+    service = RecommendationService(None, None, None, None, None, lambda: None, qv)
+    monkeypatch.setattr(service, "activity", AsyncMock(return_value=activity))
+    monkeypatch.setattr(P, "external_vectors", AsyncMock(return_value={}))
+    monkeypatch.setattr(E, "catalog_vectors", AsyncMock(return_value={}))
+    allow = Mock(return_value=False)
+    result = await service.for_user(
+        "u", topics=["cli"], enrich=False, limits=Limits(allow_query_embed=allow)
+    )
+    assert result["mode"] == "empty"
+    allow.assert_called_once()
+    qv.embed.assert_not_awaited()

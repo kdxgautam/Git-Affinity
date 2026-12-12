@@ -72,9 +72,8 @@ const list = (s: string) =>
     .filter(Boolean);
 
 const MODE_NOTES: Partial<Record<RecommendResult["mode"], string>> = {
-  cold_start: "We found little GitHub activity. Open Edit interests to tell us which languages and topics you like.",
-  metadata:
-    "Initial recommendations from your languages, topics and descriptions. They will improve once your repositories are analysed.",
+  cold_start: "These matches use your interests. Open Edit interests to refine them.",
+  metadata: "These matches use the languages, topics and descriptions in your GitHub activity.",
 };
 
 export default function Recommend({
@@ -318,8 +317,8 @@ export default function Recommend({
               {rec.loading
                 ? "Loading recommendations…"
                 : r &&
-                  `${r.results.length} recommendations ${r.user ? `for @${r.user}` : "for your interests"}` +
-                    (p
+                  `${r.results.length} ${r.results.length === 1 ? "recommendation" : "recommendations"} for @${r.user}` +
+                    (p && (r.mode === "profile" || r.mode === "blended")
                       ? ` · based on ${p.starred} starred and ${p.owned} owned repositories (${p.catalog_matched} matched)`
                       : "") +
                     (r.activity_fetched_at ? ` · Activity synced ${timeAgo(r.activity_fetched_at)}` : "")}

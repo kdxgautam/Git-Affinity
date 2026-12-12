@@ -11,10 +11,12 @@ from typing import Any
 from sqlalchemy import text
 
 from git_affinity.errors import (
+    EmbeddingProviderError,
     GitAffinityError,
     GitHubError,
     NotFoundError,
     RateLimitExhaustedError,
+    SpendLimitExceededError,
 )
 from git_affinity.recommend import engine as E
 from git_affinity.recommend import profile as P
@@ -95,22 +97,21 @@ class RecommendationService:
 
         return resolve
 
-    async def interest_vector(
-        self,
-        interests: str | None,
-        languages: Sequence[str],
-        topics: Sequence[str],
-        limits: Limits,
+    async def _query_vector(
+        self, txt: str, limits: Limits, *, cache_only: bool = False
     ) -> list[float] | None:
-        txt = E.interest_text(interests, languages, topics)
-        if txt is None:
+        try:
+            found = await self.qv.lookup([txt])
+            if txt in found:
+                return list(found[txt])
+            if cache_only or (
+                limits.allow_query_embed is not None and not limits.allow_query_embed()
+            ):
+                return None
+            return list((await self.qv.embed([txt])).get(txt) or []) or None
+        except (SpendLimitExceededError, EmbeddingProviderError):
+            # An optional signal must not suppress a usable cached profile.
             return None
-        found = await self.qv.lookup([txt])
-        if txt in found:
-            return list(found[txt])
-        if limits.allow_query_embed is not None and not limits.allow_query_embed():
-            return None
-        return list((await self.qv.embed([txt])).get(txt) or []) or None
 
     async def for_user(
         self,
@@ -132,7 +133,7 @@ class RecommendationService:
         prof: E.ProfileResult | None = None
         exclude: set[int] = set()
         status: dict[str, Any] = {"state": "ready", "total": 0, "done": 0}
-        meta_vector: list[float] | None = None
+        meta: str | None = None
         activity_fetched_at = None
         if login:
             act = await self.activity(login)
@@ -152,30 +153,28 @@ class RecommendationService:
             if prof.vector is None and act.items:
                 # Initial results from lightweight metadata while profiles are processed.
                 meta = E.metadata_text(act)
-                if meta is not None:
-                    meta_vector = await self.interest_vector(meta, [], [], limits)
-        iv = await self.interest_vector(interests, languages, topics, limits)
+        # Use the available query budget for explicit preferences first. Metadata
+        # is only a fallback when neither preferences nor a profile can be used.
+        preference = E.interest_text(interests, languages, topics)
+        iv = await self._query_vector(preference, limits) if preference else None
+        meta_vector = None
+        if iv is None and meta and meta != preference:
+            meta_vector = await self._query_vector(meta, limits, cache_only=bool(preference))
         mode, recs = await E.recommend(
             self.search,
             self.engine,
             profile=prof,
             interest_vector=iv if iv is not None else meta_vector,
+            preferred_languages=languages if iv is not None else (),
+            preferred_topics=topics if iv is not None else (),
+            from_metadata=meta_vector is not None,
             exclude=exclude,
             filters=filters,
             limit=limit,
         )
-        if mode == "cold_start" and iv is None and meta_vector is not None:
-            mode = "metadata"
         notes = list(prof.notes) if prof else []
-        if prof is not None and prof.vector is None and status["state"] != "enriching":
-            notes.append(
-                "not enough public activity to build a profile"
-                + (
-                    "; using your described interests"
-                    if iv is not None
-                    else "; describe your interests, languages or topics instead"
-                )
-            )
+        if iv is None and preference:
+            notes.append("We couldn’t apply your interests this time. Try refreshing later.")
         return {
             "activity_fetched_at": activity_fetched_at,
             "user": login,

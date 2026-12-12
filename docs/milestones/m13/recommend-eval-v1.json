@@ -1,0 +1,598 @@
+{
+  "protocol": "m13-stars-v1",
+  "seed": 13,
+  "seed_repos_requested": 100,
+  "per_seed": 16,
+  "github_requests": 2108,
+  "sampled": 1433,
+  "failed": 0,
+  "with_dated_stars": 1124,
+  "latest_star_in_catalog": 18,
+  "observed_stars": 99326,
+  "stars_in_catalog": 659,
+  "with_catalog_stars": 328,
+  "catalog_size": 4846,
+  "external_vectors": 535,
+  "input_sha256": {
+    "sample.jsonl": "e9b5fa14cc2406f02cddc1ef13be6ae0e74f6765d10efea53b208dc0ea9df618",
+    "vectors.npz": "dceda17f0e2b10ca53345a6b1177644796f7d3795196c8cbbaf49c6fb43366da"
+  },
+  "cohorts": {
+    "three_or_more": {
+      "users": 81,
+      "fork_seeds": 49,
+      "targets": 94,
+      "median_targets": 1,
+      "users_with_cached_external": 68,
+      "truncated_histories": 54,
+      "systems": {
+        "popularity": {
+          "target_hits": 25,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.2099,
+          "recall@20": 0.2716,
+          "ndcg@10": 0.1018,
+          "mrr@20": 0.0747,
+          "users_served": 81,
+          "unique_repos": 23,
+          "catalog_coverage": 0.0047
+        },
+        "centroid": {
+          "target_hits": 20,
+          "hits_outside_popular_20": 17,
+          "recall@10": 0.1523,
+          "recall@20": 0.1893,
+          "ndcg@10": 0.0932,
+          "mrr@20": 0.0845,
+          "users_served": 81,
+          "unique_repos": 620,
+          "catalog_coverage": 0.1279
+        },
+        "recency": {
+          "target_hits": 20,
+          "hits_outside_popular_20": 17,
+          "recall@10": 0.1276,
+          "recall@20": 0.1831,
+          "ndcg@10": 0.0884,
+          "mrr@20": 0.0892,
+          "users_served": 81,
+          "unique_repos": 627,
+          "catalog_coverage": 0.1294
+        },
+        "recency_cached": {
+          "target_hits": 19,
+          "hits_outside_popular_20": 16,
+          "recall@10": 0.1337,
+          "recall@20": 0.1708,
+          "ndcg@10": 0.0903,
+          "mrr@20": 0.0903,
+          "users_served": 81,
+          "unique_repos": 512,
+          "catalog_coverage": 0.1057
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": -0.0885,
+          "ci95": [
+            -0.2418,
+            0.0766
+          ],
+          "wins": 14,
+          "ties": 45,
+          "losses": 22
+        },
+        "recency_minus_centroid": {
+          "mean_delta": -0.0062,
+          "ci95": [
+            -0.0494,
+            0.0353
+          ],
+          "wins": 2,
+          "ties": 77,
+          "losses": 2
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": -0.0123,
+          "ci95": [
+            -0.0694,
+            0.0411
+          ],
+          "wins": 2,
+          "ties": 76,
+          "losses": 3
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": -0.1008,
+          "ci95": [
+            -0.247,
+            0.0563
+          ],
+          "wins": 13,
+          "ties": 46,
+          "losses": 22
+        }
+      }
+    },
+    "two": {
+      "users": 74,
+      "fork_seeds": 44,
+      "targets": 74,
+      "median_targets": 1.0,
+      "users_with_cached_external": 53,
+      "truncated_histories": 34,
+      "systems": {
+        "popularity": {
+          "target_hits": 33,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.2027,
+          "recall@20": 0.4459,
+          "ndcg@10": 0.0752,
+          "mrr@20": 0.0548,
+          "users_served": 74,
+          "unique_repos": 22,
+          "catalog_coverage": 0.0045
+        },
+        "centroid": {
+          "target_hits": 12,
+          "hits_outside_popular_20": 12,
+          "recall@10": 0.1486,
+          "recall@20": 0.1622,
+          "ndcg@10": 0.0921,
+          "mrr@20": 0.0745,
+          "users_served": 74,
+          "unique_repos": 803,
+          "catalog_coverage": 0.1657
+        },
+        "recency": {
+          "target_hits": 12,
+          "hits_outside_popular_20": 12,
+          "recall@10": 0.1486,
+          "recall@20": 0.1622,
+          "ndcg@10": 0.0921,
+          "mrr@20": 0.0745,
+          "users_served": 74,
+          "unique_repos": 803,
+          "catalog_coverage": 0.1657
+        },
+        "recency_cached": {
+          "target_hits": 10,
+          "hits_outside_popular_20": 10,
+          "recall@10": 0.1216,
+          "recall@20": 0.1351,
+          "ndcg@10": 0.0787,
+          "mrr@20": 0.0652,
+          "users_served": 74,
+          "unique_repos": 686,
+          "catalog_coverage": 0.1416
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": -0.2838,
+          "ci95": [
+            -0.4795,
+            -0.0694
+          ],
+          "wins": 12,
+          "ties": 29,
+          "losses": 33
+        },
+        "recency_minus_centroid": {
+          "mean_delta": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 74,
+          "losses": 0
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": -0.027,
+          "ci95": [
+            -0.0704,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 72,
+          "losses": 2
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": -0.3108,
+          "ci95": [
+            -0.4941,
+            -0.1013
+          ],
+          "wins": 10,
+          "ties": 31,
+          "losses": 33
+        }
+      }
+    },
+    "one": {
+      "users": 173,
+      "fork_seeds": 78,
+      "targets": 173,
+      "median_targets": 1,
+      "users_with_cached_external": 67,
+      "truncated_histories": 41,
+      "systems": {
+        "popularity": {
+          "target_hits": 66,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.237,
+          "recall@20": 0.3815,
+          "ndcg@10": 0.1525,
+          "mrr@20": 0.1364,
+          "users_served": 173,
+          "unique_repos": 21,
+          "catalog_coverage": 0.0043
+        },
+        "centroid": {
+          "target_hits": 0,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.0,
+          "recall@20": 0.0,
+          "ndcg@10": 0.0,
+          "mrr@20": 0.0,
+          "users_served": 0,
+          "unique_repos": 0,
+          "catalog_coverage": 0.0
+        },
+        "recency": {
+          "target_hits": 0,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.0,
+          "recall@20": 0.0,
+          "ndcg@10": 0.0,
+          "mrr@20": 0.0,
+          "users_served": 0,
+          "unique_repos": 0,
+          "catalog_coverage": 0.0
+        },
+        "recency_cached": {
+          "target_hits": 3,
+          "hits_outside_popular_20": 2,
+          "recall@10": 0.0173,
+          "recall@20": 0.0173,
+          "ndcg@10": 0.0103,
+          "mrr@20": 0.0082,
+          "users_served": 67,
+          "unique_repos": 539,
+          "catalog_coverage": 0.1112
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": -0.3815,
+          "ci95": [
+            -0.4677,
+            -0.3064
+          ],
+          "wins": 0,
+          "ties": 107,
+          "losses": 66
+        },
+        "recency_minus_centroid": {
+          "mean_delta": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 173,
+          "losses": 0
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": 0.0173,
+          "ci95": [
+            0.0,
+            0.0402
+          ],
+          "wins": 3,
+          "ties": 170,
+          "losses": 0
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": -0.3642,
+          "ci95": [
+            -0.4487,
+            -0.2887
+          ],
+          "wins": 2,
+          "ties": 106,
+          "losses": 65
+        }
+      }
+    },
+    "one_with_external": {
+      "users": 67,
+      "fork_seeds": 47,
+      "targets": 67,
+      "median_targets": 1,
+      "users_with_cached_external": 67,
+      "truncated_histories": 24,
+      "systems": {
+        "popularity": {
+          "target_hits": 25,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.2388,
+          "recall@20": 0.3731,
+          "ndcg@10": 0.151,
+          "mrr@20": 0.1313,
+          "users_served": 67,
+          "unique_repos": 21,
+          "catalog_coverage": 0.0043
+        },
+        "centroid": {
+          "target_hits": 0,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.0,
+          "recall@20": 0.0,
+          "ndcg@10": 0.0,
+          "mrr@20": 0.0,
+          "users_served": 0,
+          "unique_repos": 0,
+          "catalog_coverage": 0.0
+        },
+        "recency": {
+          "target_hits": 0,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.0,
+          "recall@20": 0.0,
+          "ndcg@10": 0.0,
+          "mrr@20": 0.0,
+          "users_served": 0,
+          "unique_repos": 0,
+          "catalog_coverage": 0.0
+        },
+        "recency_cached": {
+          "target_hits": 3,
+          "hits_outside_popular_20": 2,
+          "recall@10": 0.0448,
+          "recall@20": 0.0448,
+          "ndcg@10": 0.0267,
+          "mrr@20": 0.0211,
+          "users_served": 67,
+          "unique_repos": 539,
+          "catalog_coverage": 0.1112
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": -0.3731,
+          "ci95": [
+            -0.4932,
+            -0.2542
+          ],
+          "wins": 0,
+          "ties": 42,
+          "losses": 25
+        },
+        "recency_minus_centroid": {
+          "mean_delta": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 67,
+          "losses": 0
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": 0.0448,
+          "ci95": [
+            0.0,
+            0.0972
+          ],
+          "wins": 3,
+          "ties": 64,
+          "losses": 0
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": -0.3284,
+          "ci95": [
+            -0.4478,
+            -0.2112
+          ],
+          "wins": 2,
+          "ties": 41,
+          "losses": 24
+        }
+      }
+    },
+    "three_or_more_with_external": {
+      "users": 68,
+      "fork_seeds": 45,
+      "targets": 79,
+      "median_targets": 1.0,
+      "users_with_cached_external": 68,
+      "truncated_histories": 48,
+      "systems": {
+        "popularity": {
+          "target_hits": 21,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.2059,
+          "recall@20": 0.2647,
+          "ndcg@10": 0.1044,
+          "mrr@20": 0.0788,
+          "users_served": 68,
+          "unique_repos": 23,
+          "catalog_coverage": 0.0047
+        },
+        "centroid": {
+          "target_hits": 13,
+          "hits_outside_popular_20": 10,
+          "recall@10": 0.1225,
+          "recall@20": 0.152,
+          "ndcg@10": 0.0755,
+          "mrr@20": 0.0709,
+          "users_served": 68,
+          "unique_repos": 542,
+          "catalog_coverage": 0.1118
+        },
+        "recency": {
+          "target_hits": 13,
+          "hits_outside_popular_20": 10,
+          "recall@10": 0.1078,
+          "recall@20": 0.1446,
+          "ndcg@10": 0.0751,
+          "mrr@20": 0.0787,
+          "users_served": 68,
+          "unique_repos": 534,
+          "catalog_coverage": 0.1102
+        },
+        "recency_cached": {
+          "target_hits": 12,
+          "hits_outside_popular_20": 9,
+          "recall@10": 0.1152,
+          "recall@20": 0.1299,
+          "ndcg@10": 0.0774,
+          "mrr@20": 0.0799,
+          "users_served": 68,
+          "unique_repos": 399,
+          "catalog_coverage": 0.0823
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": -0.1201,
+          "ci95": [
+            -0.2564,
+            0.0202
+          ],
+          "wins": 9,
+          "ties": 41,
+          "losses": 18
+        },
+        "recency_minus_centroid": {
+          "mean_delta": -0.0074,
+          "ci95": [
+            -0.0577,
+            0.0448
+          ],
+          "wins": 2,
+          "ties": 64,
+          "losses": 2
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": -0.0147,
+          "ci95": [
+            -0.0794,
+            0.0484
+          ],
+          "wins": 2,
+          "ties": 63,
+          "losses": 3
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": -0.1348,
+          "ci95": [
+            -0.2603,
+            -0.005
+          ],
+          "wins": 8,
+          "ties": 42,
+          "losses": 18
+        }
+      }
+    },
+    "three_or_more_complete": {
+      "users": 27,
+      "fork_seeds": 23,
+      "targets": 30,
+      "median_targets": 1,
+      "users_with_cached_external": 20,
+      "truncated_histories": 0,
+      "systems": {
+        "popularity": {
+          "target_hits": 7,
+          "hits_outside_popular_20": 0,
+          "recall@10": 0.2222,
+          "recall@20": 0.2593,
+          "ndcg@10": 0.0994,
+          "mrr@20": 0.0633,
+          "users_served": 27,
+          "unique_repos": 22,
+          "catalog_coverage": 0.0045
+        },
+        "centroid": {
+          "target_hits": 13,
+          "hits_outside_popular_20": 12,
+          "recall@10": 0.3148,
+          "recall@20": 0.3704,
+          "ndcg@10": 0.1992,
+          "mrr@20": 0.1723,
+          "users_served": 27,
+          "unique_repos": 342,
+          "catalog_coverage": 0.0706
+        },
+        "recency": {
+          "target_hits": 13,
+          "hits_outside_popular_20": 12,
+          "recall@10": 0.2778,
+          "recall@20": 0.3704,
+          "ndcg@10": 0.1957,
+          "mrr@20": 0.1868,
+          "users_served": 27,
+          "unique_repos": 356,
+          "catalog_coverage": 0.0735
+        },
+        "recency_cached": {
+          "target_hits": 13,
+          "hits_outside_popular_20": 12,
+          "recall@10": 0.2778,
+          "recall@20": 0.3704,
+          "ndcg@10": 0.189,
+          "mrr@20": 0.1695,
+          "users_served": 27,
+          "unique_repos": 333,
+          "catalog_coverage": 0.0687
+        }
+      },
+      "paired_recall@20": {
+        "recency_minus_popularity": {
+          "mean_delta": 0.1111,
+          "ci95": [
+            -0.2308,
+            0.4242
+          ],
+          "wins": 9,
+          "ties": 12,
+          "losses": 6
+        },
+        "recency_minus_centroid": {
+          "mean_delta": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "wins": 0,
+          "ties": 27,
+          "losses": 0
+        },
+        "recency_cached_minus_recency": {
+          "mean_delta": 0.0,
+          "ci95": [
+            -0.1111,
+            0.1111
+          ],
+          "wins": 1,
+          "ties": 25,
+          "losses": 1
+        },
+        "recency_cached_minus_popularity": {
+          "mean_delta": 0.1111,
+          "ci95": [
+            -0.2175,
+            0.4333
+          ],
+          "wins": 9,
+          "ties": 12,
+          "losses": 6
+        }
+      }
+    }
+  }
+}

@@ -79,7 +79,7 @@ def recommend_similar(repo: str, limit: Annotated[int, typer.Option(min=1, max=5
 
 @recommend_app.command("evaluate")
 def recommend_evaluate(
-    run_name: Annotated[str, typer.Option()] = "m6-recommend-eval-v1",
+    run_name: Annotated[str, typer.Option()] = "m13-recommend-eval-v2",
     seeds: Annotated[int, typer.Option(min=5, max=200)] = 60,
     per_seed: Annotated[int, typer.Option(min=1, max=30)] = 6,
     external_sample: Annotated[int, typer.Option(min=0, max=50)] = 0,
@@ -127,7 +127,7 @@ def recommend_evaluate(
                     "kind": "recommend_eval",
                     "protocol": "users = owners of newest forks of catalogue repositories; "
                     "temporal hold-out of the most recent 25% of catalogue stars; profile "
-                    "from earlier stars and owned repositories; seed repository removed",
+                    "from earlier stars and earlier pushes to owned repositories, seed excluded",
                     "seeds": seeds,
                     "per_seed": per_seed,
                     "external_sample": external_sample,

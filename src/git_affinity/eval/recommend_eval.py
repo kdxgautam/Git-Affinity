@@ -5,8 +5,8 @@ stratified by star count; the stargazers endpoint is not available to the token)
 For each user with at least `min_catalog_stars` catalogue stars that carry
 `starred_at`, the most recent `holdout_frac` of those catalogue stars (at least one)
 are held out. The profile uses only stars starred before the earliest held-out star
-and owned repositories; held-out repositories are never in the profile or the
-exclusion set. The seed repository is removed from both (it is how the user was found).
+and owned repositories last pushed before that cutoff. Targets never enter the profile
+or exclusion set. The sampling seed is excluded from both training and recommendations.
 
 Systems: popularity (most-starred catalogue repositories), and the profile strategies
 (`centroid`, `weighted`, `weighted_recency`), with and without the per-organization
@@ -27,6 +27,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime
+from itertools import islice
 from typing import Any
 
 from sqlalchemy import text
@@ -34,6 +35,7 @@ from sqlalchemy import text
 from git_affinity.errors import GitAffinityError
 from git_affinity.recommend import engine as E
 from git_affinity.recommend import profile as P
+from git_affinity.search.sources import SEMANTIC_FRESH
 
 K = 20
 _log = logging.getLogger(__name__)
@@ -58,7 +60,7 @@ async def sample_users(
             await conn.execute(
                 text(
                     "SELECT github_id, full_name, stargazers_count FROM repositories "
-                    "WHERE eligibility_status = 'eligible' AND forks_count >= 10"
+                    "WHERE eligibility_status = 'eligible' AND forks_count >= 10 ORDER BY github_id"
                 )
             )
         ).all()
@@ -77,7 +79,7 @@ async def sample_users(
             logins = await gh.list_fork_owners(owner, name)
         except GitAffinityError as exc:  # one seed failing must not stop sampling
             _log.info(
-                "stargazers skipped", extra={"ctx": {"repo": full, "error": type(exc).__name__}}
+                "fork sampling skipped", extra={"ctx": {"repo": full, "error": type(exc).__name__}}
             )
             continue
         rng.shuffle(logins)
@@ -89,6 +91,8 @@ async def sample_users(
 def split(
     act: P.Activity, catalog: set[int], seed_id: int, holdout_frac: float, min_stars: int
 ) -> tuple[P.Activity, set[int]] | None:
+    if not 0 < holdout_frac < 1 or min_stars < 1:
+        raise ValueError("Expected a fraction in (0, 1) and at least one star")
     stars = [
         r
         for r in act.items
@@ -96,41 +100,49 @@ def split(
     ]
     if len(stars) < min_stars:
         return None
-    stars.sort(key=lambda r: r.when or datetime.min)
+    stars.sort(key=lambda r: (r.when or datetime.min, r.github_id))
     n = max(1, round(len(stars) * holdout_frac))
     held = stars[-n:]
     cutoff = held[0].when
     assert cutoff is not None
-    targets = {r.github_id for r in held}
+    # Events with identical timestamps cannot be ordered reliably.
+    targets = {r.github_id for r in stars if r.when is not None and r.when >= cutoff}
     keep = [
         r
         for r in act.items
         if r.github_id not in targets
         and r.github_id != seed_id
-        and (r.relation == "owned" or (r.when is not None and r.when < cutoff))
+        and r.when is not None
+        and r.when < cutoff
     ]
     return replace(act, items=keep), targets
 
 
-async def popularity(engine: Any, exclude: set[int], k: int) -> list[int]:
+# Use the same freshness rules as production retrieval for both the candidate set
+# and the popularity baseline. This excludes stale and unindexed hold-out targets.
+CATALOG_FROM = (
+    "FROM embedding_index_entries e JOIN repositories r ON e.repository_id=r.github_id "
+    "JOIN embedding_documents d ON d.id=e.document_id "
+    f"WHERE {SEMANTIC_FRESH} "
+)
+CATALOG_PARAMS = {
+    "space_key": P.SPACE_KEY,
+    "builder_version": P.BUILDER,
+    "representation": "profile",
+}
+
+
+async def popular_catalog(engine: Any) -> list[int]:
     async with engine.connect() as conn:
-        ids = (
-            (
-                await conn.execute(
-                    text(
-                        "SELECT r.github_id FROM repositories r JOIN embedding_index_entries e "
-                        "ON e.repository_id = r.github_id AND e.space_key = :s AND e.is_active "
-                        "AND e.representation = 'profile' AND e.builder_version = 'v1' "
-                        "WHERE r.eligibility_status = 'eligible' "
-                        "ORDER BY r.stargazers_count DESC NULLS LAST, r.github_id LIMIT :n"
-                    ),
-                    {"s": P.SPACE_KEY, "n": k + len(exclude)},
-                )
-            )
-            .scalars()
-            .all()
+        rows = await conn.execute(
+            text(
+                "SELECT r.github_id "
+                f"{CATALOG_FROM}"
+                "ORDER BY r.stargazers_count DESC NULLS LAST, r.github_id"
+            ),
+            CATALOG_PARAMS,
         )
-    return [int(i) for i in ids if int(i) not in exclude][:k]
+        return [int(i) for i in rows.scalars()]
 
 
 async def evaluate(
@@ -146,14 +158,8 @@ async def evaluate(
     external_sample: int = 0,
     log: Any = print,
 ) -> dict[str, Any]:
-    async with engine.connect() as conn:
-        catalog = set(
-            (
-                await conn.execute(
-                    text("SELECT github_id FROM repositories WHERE eligibility_status = 'eligible'")
-                )
-            ).scalars()
-        )
+    popular = await popular_catalog(engine)
+    catalog = set(popular)
     users = await sample_users(engine, gh, seeds=seeds, per_seed=per_seed)
     log(f"sampled {len(users)} users")
     gate = asyncio.Semaphore(4)
@@ -167,20 +173,22 @@ async def evaluate(
 
     acts = await asyncio.gather(*(fetch(u) for u, _ in users))
     cases = []
-    for (login, seed_id), act in zip(users, acts, strict=True):
+    for (_login, seed_id), act in zip(users, acts, strict=True):
         if act is None:
             continue
         s = split(act, catalog, seed_id, holdout_frac, min_catalog_stars)
         if s is not None:
-            cases.append((login, act, s[0], s[1]))
+            cases.append((seed_id, s[0], s[1]))
     log(f"{len(cases)} users with >= {min_catalog_stars} catalogue stars")
     systems = [(st, cap) for st in E.STRATEGIES for cap in (E.ORG_CAP, None)]
     per: dict[str, list[dict[str, float]]] = {"popularity": []}
     recommended: dict[str, set[int]] = {"popularity": set()}
     latency: dict[str, list[float]] = {}
-    for _login, _full, prof_act, targets in cases:
-        exclude = {r.github_id for r in prof_act.items}
-        pop = await popularity(engine, exclude, K)
+    for st, cap in systems:
+        per[f"{st}{'' if cap else '_nocap'}"] = []
+    for seed_id, prof_act, targets in cases:
+        exclude = {seed_id, *(r.github_id for r in prof_act.items)}
+        pop = list(islice((i for i in popular if i not in exclude), K))
         per["popularity"].append(metrics(pop, targets))
         recommended["popularity"].update(pop)
         for st, cap in systems:
@@ -194,7 +202,7 @@ async def evaluate(
             )
             latency.setdefault(name, []).append((time.perf_counter() - t0) * 1000)
             ids = [r.repository_id for r in recs]
-            per.setdefault(name, []).append(metrics(ids, targets))
+            per[name].append(metrics(ids, targets))
             recommended.setdefault(name, set()).update(ids)
     # Users whose profile had no catalogue vector are scored 0 for profile systems.
     n = len(cases)
@@ -205,7 +213,9 @@ async def evaluate(
         out[name] = {k: round(sum(r[k] for r in rows) / n, 4) if n else None for k in keys} | {
             "users_scored": len(rows),
             "users_without_profile_vector": missing,
-            "catalog_coverage": round(len(recommended.get(name, set())) / len(catalog), 4),
+            "catalog_coverage": round(len(recommended.get(name, set())) / len(catalog), 4)
+            if catalog
+            else None,
             "latency_p50_ms": round(statistics.median(latency[name]), 1)
             if name in latency
             else None,
@@ -216,13 +226,13 @@ async def evaluate(
             ),
         }
     ext_out = None
-    if external is not None and external_sample:
-        sample = cases[:external_sample]
+    if external is not None and external_sample and cases:
+        sample = random.Random(13).sample(cases, min(len(cases), external_sample))
         rows_cat: list[dict[str, float]] = []
         rows_ext: list[dict[str, float]] = []
         cost = 0.0
-        for _login, _full, prof_act, targets in sample:
-            exclude = {r.github_id for r in prof_act.items}
+        for seed_id, prof_act, targets in sample:
+            exclude = {seed_id, *(r.github_id for r in prof_act.items)}
             for use_ext, rows in ((False, rows_cat), (True, rows_ext)):
                 prof = await E.profile_vectors(
                     engine,
@@ -238,7 +248,12 @@ async def evaluate(
                     else [
                         r.repository_id
                         for r in await E.retrieve(
-                            service, prof.vector, exclude=exclude, filters=None, limit=K
+                            service,
+                            prof.vector,
+                            exclude=exclude,
+                            filters=None,
+                            limit=K,
+                            org_cap=E.DEFAULT_ORG_CAP,
                         )
                     ]
                 )
@@ -256,7 +271,7 @@ async def evaluate(
             "embedding_cost_usd": round(cost, 4),
         }
     targets_per_user = [len(t) for *_, t in cases]
-    profile_sizes = [sum(1 for r in a.items if r.github_id in catalog) for _, _, a, _ in cases]
+    profile_sizes = [sum(1 for r in a.items if r.github_id in catalog) for _, a, _ in cases]
     return {
         "users_sampled": len(users),
         "users_evaluated": n,

@@ -42,6 +42,7 @@ dev = [
     "ir-measures>=0.3",
     "mlflow-skinny==3.18.0",
     "mypy>=2.4.1",
+    "numpy>=2.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "ruff>=0.17.6",

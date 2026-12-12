@@ -46,6 +46,32 @@ test("signed-in For You loads automatically and refreshes the same cached profil
   expect(requests()[1].url()).toBe(requests()[0].url());
 });
 
+test("cold start describes explicit interests without implying activity matches", async ({ page }) => {
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/recommendations": recs({
+      mode: "cold_start",
+      profile: { ...recs().profile, starred: 0, owned: 0, catalog_matched: 0 },
+      results: [
+        {
+          ...explained(1),
+          explanation: {
+            text: "Matches your chosen topics cli.",
+            similar_to: [],
+            shared_topics: ["cli"],
+            language_match: true,
+          },
+        },
+      ],
+    }),
+  });
+  await page.goto("/#recommend");
+  await expect(page.getByText("These matches use your interests.")).toBeVisible();
+  await expect(page.locator(".explain")).toHaveText("Matches your chosen topics cli.");
+  await expect(page.locator(".chips")).toHaveCount(0);
+  await expect(page.locator("#panel-recommend .summary")).not.toContainText("based on 0");
+});
+
 test("rate-limit error has a retry", async ({ page }) => {
   let status = 429;
   await mockApi(page, {

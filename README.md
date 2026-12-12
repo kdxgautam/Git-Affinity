@@ -120,9 +120,10 @@ current instructions and issues on GitHub.
    - Other repositories get the same kind of profile document. They are embedded
      through the same cache and ledger, never block the request, and can never appear
      in search.
-3. **Fast first response:** the first response uses the vectors that already exist. If
-   none exist yet, it uses a metadata vector built from the user's languages, topics and
-   descriptions.
+3. **First response** uses existing repository vectors. If none are available, For You
+   prioritises explicit interests, languages and topics. Without preferences it uses
+   GitHub activity metadata. If preferences are unavailable because of a budget or
+   provider error, a cached activity vector can still supply matches.
 4. **Enrichment:** repositories without a vector are queued in a durable job (one per
    user; concurrent requests share it).
    - Each authenticated poll of `/api/recommendations/status` processes one bounded
@@ -133,11 +134,12 @@ current instructions and issues on GitHub.
    0.5, 365-day recency half-life). Explicit interests are blended in at 0.3.
 6. **Retrieval and explanations:** retrieval uses the same HNSW index, with the user's
    own and starred repositories excluded and filters applied. Explanations come from the
-   most similar profile repositories, shared topics and language.
+   most similar profile repositories, shared topics and languages, and exact matches
+   to the preferences used for the request.
 
 ## Evaluation results and trade-offs
 
-All numbers, protocols and caveats are in `docs/milestones/` (M2–M6), and every run is
+Protocols and caveats are in `docs/milestones/` (M2–M6 and M13). Results are
 recorded in a local MLflow server (`scripts/mlflow_server.sh`). Relevance labels are
 provisional: they come from LLM judges, with AI-assisted human review of 39 pairs.
 
@@ -148,6 +150,7 @@ provisional: they come from LLM judges, with AI-assisted human review of 39 pair
 | Query-aware routing / star reranking (M4.3) | routing ties semantic; star prior −0.079 nDCG | Neither was adopted |
 | Search latency (production) | semantic p50 **96 ms** / p95 115 ms server-side; hybrid 140 / 188 ms | Hybrid adds a second source |
 | Recommendations (M6; 47 users, temporal star hold-out) | weighted + recency Recall@20 0.19, MRR 0.091, 10.6% catalogue coverage; popularity Recall@20 0.34, MRR 0.090, 0.5% coverage | Small sample, biased towards popular-friendly users. Popularity is offered separately, not blended in |
+| [Recommendations M13](docs/milestones/M13.md) (81 users with at least three catalogue stars) | Catalogue recency Recall@20 0.183 across 627 distinct recommendations, popularity 0.272 across 23 | 17 of 20 targets recovered by recency fell outside the popular top 20. Paired uncertainty remains wide |
 | Recommendation latency (production) | cached profile ≈ 0.3–0.6 s; new user's first response 7–12 s; full enrichment in ~4 polls of 2–5 s | The first response is dominated by GitHub (up to 4 pages) and one metadata embedding |
 
 ## Local setup
@@ -237,9 +240,10 @@ hourly by Cloud Scheduler.
   pairs) and the pending $0.999 judging-ledger adjustment are preserved but unresolved.
 - **Search quality:** fusion and query routing did not beat plain semantic search on
   these labels. That may partly reflect judge bias towards topical, semantic relevance.
-- **Recommendation evaluation:** small and biased (47 users, a median of one held-out
-  star). External (non-catalogue) vectors lowered catalogue hold-out recall in a 15-user
-  check, but most real users have no catalogue stars, so production relies on them.
+- **Recommendation evaluation** uses public stars from sampled fork owners. The
+  [M13 evaluation](docs/milestones/M13.md) measures catalogue coverage and separates
+  sparse profiles from users with more history. It cannot measure satisfaction with
+  saved interests or infer the preferences of all signed-in users.
 - **Catalogue scope:** organisation repositories only (4,846). Recommendations can only
   come from this catalogue.
 - **First-time users:** the first response still waits for the GitHub activity fetch
