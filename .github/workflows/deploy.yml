@@ -60,14 +60,14 @@ jobs:
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
 
-      - name: Deploy to Cloud Run (image and GIT_COMMIT only)
+      - name: Deploy to Cloud Run with bounded concurrency
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
           SHA: ${{ steps.meta.outputs.sha }}
         run: |
           gcloud run services update "$SERVICE" \
             --project "$PROJECT_ID" --region "$REGION" \
-            --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
+            --concurrency=12 --max-instances=2 --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
 
       - name: Update enrichment and catalogue job images
         env:
@@ -97,4 +97,5 @@ jobs:
             return 1
           }
           check "/api/health"
+          check "/api/ready"
           check "/api/search?q=voice%20agents&limit=3"

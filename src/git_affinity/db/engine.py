@@ -162,13 +162,16 @@ def prepare_async_url(url: str) -> tuple[URL, dict[str, Any]]:
     return converted, connect_args
 
 
-def create_engine(url: str, *, pool_size: int = 5, echo: bool = False) -> AsyncEngine:
+def create_engine(
+    url: str, *, pool_size: int = 5, echo: bool = False, pool_timeout: float = 30
+) -> AsyncEngine:
     """Create the application AsyncEngine (pre-ping enabled, asyncpg driver)."""
     async_url, connect_args = prepare_async_url(url)
     return create_async_engine(
         async_url,
         pool_size=pool_size,
         max_overflow=max(2, pool_size // 2),
+        pool_timeout=pool_timeout,
         pool_pre_ping=True,
         pool_recycle=1800,
         echo=echo,

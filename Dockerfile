@@ -26,4 +26,4 @@ RUN useradd --system --uid 10001 app && chown -R app /app
 USER app
 ENV GA_STATIC_DIR=/app/frontend/dist PORT=8080
 EXPOSE 8080
-CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn git_affinity.api.app:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "exec /app/.venv/bin/uvicorn git_affinity.api.app:app --host 0.0.0.0 --port ${PORT} --no-access-log --proxy-headers --forwarded-allow-ips='*'"]

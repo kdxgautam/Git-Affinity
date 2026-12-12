@@ -8,7 +8,7 @@ Endpoints:
 - GET /api/repositories/{repository_id}/contributing
 - /auth/github/*, /auth/logout, /api/me, /api/me/preferences (see api/auth.py)
 - GET /api/stats
-- GET /api/health
+- GET /api/health (liveness), /api/ready (database readiness)
 - everything else: the compiled React app (`frontend/dist`, or $GA_STATIC_DIR).
 
 Safeguards against uncontrolled API usage:
@@ -40,6 +40,8 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeout
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from git_affinity.api import auth
 from git_affinity.config import get_settings
@@ -115,7 +117,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if url is None:
         raise RuntimeError("DATABASE_URL is not configured")
     # Hybrid runs its four sources concurrently, one connection each.
-    engine = create_engine(url.get_secret_value(), pool_size=8)
+    engine = create_engine(url.get_secret_value(), pool_size=8, pool_timeout=5)
     provider = build_provider("gemini", settings)
     vectors = ProviderQueryVectors(settings, provider, PostgresEmbeddingStore(engine))
     state["engine"] = engine
@@ -149,6 +151,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         vectors,
     )
     state["stats"] = (0.0, None)
+    state["popular"] = {}
+    state["locks"] = {}
+    state.pop("ready", None)
     state["started"] = time.monotonic()
     try:
         yield
@@ -157,8 +162,61 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 
 
+class ApiTiming:
+    """Record route templates only. Never attach URLs, identities or bodies."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.active = 0
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(("/api/", "/auth/")):
+            await self.app(scope, receive, send)
+            return
+        started = time.perf_counter()
+        self.active += 1
+        active = self.active
+        status = 500
+
+        async def observe(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, observe)
+        except asyncio.CancelledError:
+            status = 499
+            raise
+        finally:
+            self.active -= 1
+            pool = getattr(state.get("engine"), "pool", None)
+            route = getattr(scope.get("route"), "path", "unmatched")
+            ctx = {
+                "event": "api_request",
+                "route": route,
+                "revision": REVISION,
+                "status": status,
+                "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+                "active_at_start": active,
+                "pool_checked_out": pool.checkedout()
+                if pool is not None and hasattr(pool, "checkedout")
+                else None,
+                "severity": "ERROR" if status >= 500 else "WARNING" if status == 429 else "INFO",
+            }
+            log.info("api request", extra={"ctx": ctx})
+
+
+def _cache_lock(key: str) -> asyncio.Lock:
+    # Fixed slots bound memory even when users supply arbitrary language filters.
+    locks: dict[str, asyncio.Lock] = state.setdefault("locks", {})
+    return locks.setdefault(key, asyncio.Lock())
+
+
 app = FastAPI(title="GitAffinity", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.include_router(auth.router)
+app.add_middleware(ApiTiming)
 
 
 def _client(request: Request) -> str:
@@ -186,6 +244,44 @@ def _card(card: Any, score: float | None) -> dict[str, Any]:
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.exception_handler(PoolTimeout)
+async def _busy(_: Request, exc: PoolTimeout) -> JSONResponse:
+    log.warning(
+        "database pool timeout", extra={"ctx": {"event": "pool_timeout", "revision": REVISION}}
+    )
+    return JSONResponse(
+        {"detail": "Service busy. Please retry shortly."},
+        status_code=503,
+        headers={"Retry-After": "5", "Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/ready")
+async def ready() -> JSONResponse:
+    """Probe the serving database once per short window, including during outages."""
+    async with _cache_lock("ready"):
+        expires, ok = state.get("ready", (0.0, False))
+        if time.monotonic() >= expires:
+            try:
+                async with asyncio.timeout(5), state["engine"].connect() as conn:
+                    await conn.execute(text("SELECT github_id FROM repositories LIMIT 1"))
+                ok = True
+            except Exception as exc:
+                ok = False
+                log.warning(
+                    "readiness failed",
+                    extra={"ctx": {"event": "readiness_failed", "error": type(exc).__name__}},
+                )
+            state["ready"] = (time.monotonic() + (5 if ok else 1), ok)
+    return JSONResponse(
+        {"status": "ready" if ok else "unavailable"},
+        status_code=200 if ok else 503,
+        headers={"Cache-Control": "no-store"}
+        if ok
+        else {"Cache-Control": "no-store", "Retry-After": "1"},
+    )
 
 
 def _csv(value: str | None, max_items: int = 8) -> list[str]:
@@ -255,7 +351,7 @@ async def recommendations(
                 "event": "recommend",
                 "mode": out["mode"],
                 "latency_ms": out["latency_ms"],
-                "profile": out["profile"],
+                "has_profile": bool(out["profile"]),
                 "results": len(out["results"]),
             }
         },
@@ -356,14 +452,15 @@ async def popular(
     lang = language.strip() if language and language.strip() else None
     key = (lang or "").lower()
     cache: dict[str, tuple[float, list[Any]]] = state.setdefault("popular", {})
-    hit = cache.get(key)
-    if hit is not None and time.monotonic() - hit[0] < POPULAR_TTL_SECONDS:
-        cards = hit[1]
-    else:
-        cards = await _popular_cards(lang)
-        if len(cache) > 500:  # bound memory (language is free text)
-            cache.clear()
-        cache[key] = (time.monotonic(), cards)
+    async with _cache_lock(f"popular:{hash(key) % 32}"):
+        hit = cache.get(key)
+        if hit is not None and time.monotonic() - hit[0] < POPULAR_TTL_SECONDS:
+            cards = hit[1]
+        else:
+            cards = await _popular_cards(lang)
+            if len(cache) > 500:  # bound memory (language is free text)
+                cache.clear()
+            cache[key] = (time.monotonic(), cards)
     return JSONResponse(
         {"language": lang, "results": [_card(c, None) for c in cards[:limit]]},
         headers={"Cache-Control": "public, max-age=300"},
@@ -427,14 +524,15 @@ async def contributing(
 
 @app.get("/api/stats")
 async def stats() -> dict[str, Any]:
-    cached_at, value = state.get("stats", (0.0, None))
-    if value is not None and time.monotonic() - cached_at < 300:
-        return value  # type: ignore[no-any-return]
-    from git_affinity.search.sources import catalogue_stats
+    async with _cache_lock("stats"):
+        cached_at, value = state.get("stats", (0.0, None))
+        if value is not None and time.monotonic() - cached_at < 300:
+            return value  # type: ignore[no-any-return]
+        from git_affinity.search.sources import catalogue_stats
 
-    value = await catalogue_stats(state["engine"])
-    state["stats"] = (time.monotonic(), value)
-    return value
+        value = await catalogue_stats(state["engine"])
+        state["stats"] = (time.monotonic(), value)
+        return value
 
 
 @app.get("/api/search")
@@ -620,6 +718,7 @@ async def _hybrid(request: Request, q: str, limit: int, filters: SearchFilters) 
         extra={
             "ctx": {
                 "event": "search_timing",
+                "fallback": False,
                 "revision": REVISION,
                 "mode": "hybrid",
                 "latency_ms": latency_ms,
@@ -664,6 +763,8 @@ def _log_request(
     trace. The query text is not logged (only its length)."""
     ctx: dict[str, Any] = {
         "event": "search_timing",
+        "fallback": request.query_params.get("mode", "semantic") == "semantic"
+        and mode == SourceName.LEXICAL.value,
         "revision": REVISION,
         "mode": mode,
         "served_by": served_by,

@@ -223,13 +223,18 @@ Details: [`docs/deployment.md`](docs/deployment.md).
 **Cloud Run job `git-affinity-drain`:** finishes queued profile enrichment, triggered
 hourly by Cloud Scheduler.
 
+**[Production operations](docs/milestones/M15.md)** covers the monitoring dashboard,
+incident policy, scaling limits and rollback. Check `/api/health` for process liveness
+and `/api/ready` for database readiness. The service accepts up to 12 concurrent
+requests per instance and scales to two instances.
+
 **Guards:**
 
 - **Rate limits:** 30 requests per minute per client, plus per-user recommendation
   and progress-polling limits for signed-in sessions.
 - **Embedding spend:**
   - per-instance daily cap on new query embeddings;
-  - ledger-based global daily cap for repository embeddings ($0.50);
+  - daily ledger limits for external profile enrichment ($0.50) and catalogue updates ($0.10);
   - global ledger total cap (`EMBED_MAX_COST_USD_TOTAL`), enforced atomically.
 - **Cost control:** bounded GitHub requests per call; the scale-to-zero service, with
   `maxScale=2`, bounds load.
