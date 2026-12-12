@@ -59,6 +59,7 @@ class _Service:
                 status=SourceStatus.OK,
                 served_by=ServedBy.HNSW_ITERATIVE_STRICT,
                 timing_ms=3.0,
+                next_cursor="another",
             ),
             SourceName.EXACT_NAME: SourcePage(
                 source=SourceName.EXACT_NAME, status=SourceStatus.NOT_NAME_LIKE
@@ -206,7 +207,7 @@ async def test_keyword_mode_remains_available_for_api_callers(
         r = await client.get("/api/search", params={"q": "voice agents", "mode": "keyword"})
     assert r.status_code == 200
     assert r.json()["mode"] == "lexical"
-    assert svc.calls[0]["sources"] == [SourceName.LEXICAL, SourceName.EXACT_NAME]
+    assert svc.calls[0]["sources"] == [SourceName.LEXICAL]
 
 
 async def test_hybrid_mode_fuses_sources_and_reports_degradation(
@@ -240,3 +241,28 @@ async def test_hybrid_mode_fuses_sources_and_reports_degradation(
     assert body["exact_match"]["id"] == 2
     assert body["sources"]["fuzzy_name"] == {"status": "failed", "outcome": "failed"}
     assert all(c["filters"].languages == ["Go"] for c in svc.calls)
+
+
+async def test_search_filters_and_continuation(monkeypatch: pytest.MonkeyPatch) -> None:
+    svc = _Service()
+    monkeypatch.setitem(api.state, "service", svc)
+    monkeypatch.setitem(api.state, "engine", _Engine())
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        params = {
+            "q": "rust",
+            "stars_min": "100",
+            "license_id": "MIT",
+            "pushed_from": "2026-01-01",
+        }
+        first = await client.get("/api/search", params=params)
+        page = await client.get(
+            "/api/search", params={**params, "cursor": first.json()["next_cursor"]}
+        )
+    assert page.status_code == 200
+    assert svc.calls[0]["sources"] == [SourceName.SEMANTIC]
+    assert svc.calls[1]["cursors"] == {SourceName.SEMANTIC: "another"}
+    filters = svc.calls[1]["filters"]
+    assert filters == svc.calls[0]["filters"]
+    assert filters.stars_min == 100 and filters.licenses == ["MIT"]
+    assert filters.pushed_from.year == 2026 and filters.pushed_from.tzinfo is not None

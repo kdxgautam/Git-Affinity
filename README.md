@@ -24,20 +24,22 @@ Screenshots show the current interface with representative repository data.
 
 - **Search:** one search box over 4,846 repositories from 3,023 organisations. It uses
   semantic retrieval by default, promotes verified `owner/name` and GitHub URL matches,
-  and falls back to keyword retrieval when semantic retrieval is unavailable. The
-  language filter remains available. The API retains explicit semantic, hybrid and
+  and falls back to keyword retrieval when semantic retrieval is unavailable. Filter by
+  language, minimum stars, license and recent activity. Copy the address to share a
+  search or select **Load more** to see the next page. The API retains explicit semantic, hybrid and
   keyword modes for programmatic use and evaluation.
 - **For You:** sign in with GitHub to automatically discover repositories based on your
   own public activity and saved interests, languages and topics. Refresh reuses cached
-  profile data when available.
+  profile data when available. Open **Edit interests** to update preferences. Saving
+  or changing the language filter updates your matches automatically.
   - The API uses the authenticated session for recommendations and enrichment; callers
     cannot select another user's profile.
   - Every result is explained by real signals: *"Similar to torvalds/linux (you own) and
     subsurface/subsurface (you starred); written in C, like 8 of your repositories."*
-- **Similar repositories:** public discovery for any repository, in the catalogue or not.
+- **Explore** lets anyone find similar repositories by GitHub URL or `owner/name`
+  and browse popular projects by language.
 - **Cold start:** signed-in users can save interests, languages and topics when their
   GitHub activity provides too little signal.
-- **Popular in the catalogue:** a public, non-personalised discovery list.
 
 ## Architecture
 
@@ -74,12 +76,17 @@ flowchart LR
 1. **Query embedding:** the query is embedded once. Vectors are cached, and new
    embeddings are limited per day and by the ledger.
 2. **Sources:** the default API request uses semantic (HNSW, with metadata filters inside
-   the SQL) and exact name. If semantic retrieval is unavailable, it uses lexical
+   the SQL) and looks up exact names for explicit repository identifiers. If semantic retrieval is unavailable, it uses lexical
    (`ts_rank_cd`) with the same filters and exact-name lookup. Explicit API modes also
    expose lexical and hybrid retrieval; hybrid fuses sources with weighted RRF (`k=10`,
    semantic 1.0, lexical 0.25). All retrieval engines and evaluation artifacts remain.
 3. **Results:** a verified full-name match is shown first, followed by repository cards.
    The UI shows each repository once and keeps retrieval details out of result summaries.
+
+For `/api/search`, use `language`, `stars_min`, `license_id` (SPDX) and `pushed_from`
+(ISO 8601, UTC by default). For another page, pass `next_cursor` as `cursor` with
+the same query and filters. Use `mode=keyword` when the previous response reports
+`lexical`. Hybrid search returns a single page.
 
 ### Recommendation pipeline
 
@@ -133,7 +140,7 @@ uv sync                                   # Python dependencies (uv.lock)
 cp .env.example .env.local                # fill in GITHUB_TOKEN, DATABASE_URL, ...
 docker compose up -d --wait postgres      # local PostgreSQL + pgvector on 127.0.0.1:55432
 uv run git-affinity db migrate            # apply migrations (additive)
-uv run uvicorn git_affinity.api.app:app --reload --port 8000
+uv run uvicorn git_affinity.api.app:app --reload --port 8080
 cd frontend && npm ci && npm run dev      # http://localhost:5173 (proxies /api and /auth)
 ```
 

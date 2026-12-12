@@ -262,6 +262,7 @@ async def embed_external(
     *,
     max_new: int,
     run_limit_usd: float,
+    daily_cap_usd: float | None = None,
     allow: Any = None,
 ) -> tuple[dict[int, list[float]], ExternalStats]:
     """Vectors for repositories outside the catalogue: cached ones are reused; up to
@@ -332,7 +333,9 @@ async def embed_external(
     docs: list[tuple[RepoRef, Any]] = list(await asyncio.gather(*(build(r) for r in allowed)))
     if not docs:
         return found, stats
-    vectors, cost = await _embed_documents(settings, provider, store, docs, run_limit_usd)
+    vectors, cost = await _embed_documents(
+        settings, provider, store, docs, run_limit_usd, daily_cap_usd
+    )
     stats.embedded, stats.cost_usd = len(vectors), cost
     if len(vectors) < len(docs):
         stats.notes.append("some repositories could not be embedded (budget)")
@@ -374,7 +377,12 @@ async def _upsert_external(
 
 
 async def _embed_documents(
-    settings: Any, provider: Any, store: Any, docs: list[tuple[RepoRef, Any]], run_limit_usd: float
+    settings: Any,
+    provider: Any,
+    store: Any,
+    docs: list[tuple[RepoRef, Any]],
+    run_limit_usd: float,
+    daily_cap_usd: float | None,
 ) -> tuple[dict[int, list[float]], float]:
     """Embed stored external profile documents (cache first), ledger-accounted, and
     activate their index entries. Mirrors the query embedding path (`embed_queries`)."""
@@ -432,6 +440,7 @@ async def _embed_documents(
                 est,
                 run_limit_usd=run_limit_usd,
                 total_limit_usd=settings.embed_max_cost_usd_total,
+                daily_scope_limit_usd=daily_cap_usd,
             )
             holder["ledger"] = lid
             try:

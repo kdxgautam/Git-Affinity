@@ -191,3 +191,11 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 .popular summary h2 { margin: 0; }
 .popular .summary { text-align: center; }
 .section .search { margin-bottom: 16px; }
+
+.preferences { margin-top: 16px; }
+.preferences summary { cursor: pointer; color: var(--accent); }
+@media (max-width: 480px) {
+  .tabs button { padding-inline: 12px; }
+  #panel-search .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #panel-search select { min-width: 0; font-size: 14px; }
+}

@@ -51,12 +51,12 @@ export async function errorMessage(r: Response): Promise<string> {
     r.status === 401
       ? "Your session has expired. Please sign in again."
       : r.status === 404
-      ? "GitHub user (or repository) not found."
-      : r.status === 429
-        ? RATE_LIMIT_MESSAGE
-        : r.status === 503
-          ? "This service is temporarily unavailable. Please try again in a moment."
-          : "Something went wrong. Please try again.";
+        ? "GitHub user (or repository) not found."
+        : r.status === 429
+          ? RATE_LIMIT_MESSAGE
+          : r.status === 503
+            ? "This service is temporarily unavailable. Please try again in a moment."
+            : "Something went wrong. Please try again.";
   try {
     const body = (await r.json()) as { detail?: unknown };
     if (typeof body.detail === "string" && body.detail.length > 0 && body.detail.length <= 160) {
@@ -71,40 +71,51 @@ export async function errorMessage(r: Response): Promise<string> {
 type ApiState<T> = { data: T | null; error: string | null; loading: boolean };
 
 /** Fetch JSON with abort-previous semantics, shared loading/error state and retry. */
-export function useApi<T>() {
+export function useApi<T>(onUnauthorized?: () => void) {
   const [state, setState] = useState<ApiState<T>>({ data: null, error: null, loading: false });
   const controller = useRef<AbortController | null>(null);
   const last = useRef("");
+  const mergeLast = useRef<((page: T) => T) | undefined>(undefined);
 
   /** `silent` keeps current data visible and ignores failures (used for background refreshes). */
-  const load = useCallback(async (url: string, silent = false): Promise<boolean> => {
-    controller.current?.abort();
-    const ctrl = new AbortController();
-    controller.current = ctrl;
-    last.current = url;
-    if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
-    try {
-      const r = await fetch(url, { signal: ctrl.signal });
-      if (!r.ok) throw new Error(await errorMessage(r));
-      const data = (await r.json()) as T;
-      if (controller.current === ctrl) setState({ data, error: null, loading: false });
-      return true;
-    } catch (e) {
-      if ((e as Error).name === "AbortError" || controller.current !== ctrl) return false;
-      const error = e instanceof TypeError ? NETWORK_MESSAGE : (e as Error).message;
-      setState((s) => (silent ? s : { data: null, error, loading: false }));
-      return false;
-    }
-  }, []);
+  const load = useCallback(
+    async (url: string, silent = false, merge?: (page: T) => T): Promise<boolean> => {
+      controller.current?.abort();
+      const ctrl = new AbortController();
+      controller.current = ctrl;
+      last.current = url;
+      mergeLast.current = merge;
+      if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const r = await fetch(url, { signal: ctrl.signal });
+        if (r.status === 401 && controller.current === ctrl) onUnauthorized?.();
+        if (!r.ok) throw new Error(await errorMessage(r));
+        const data = (await r.json()) as T;
+        if (controller.current !== ctrl) return false;
+        setState({ data: merge ? merge(data) : data, error: null, loading: false });
+        return true;
+      } catch (e) {
+        if ((e as Error).name === "AbortError" || controller.current !== ctrl) return false;
+        const error = e instanceof TypeError ? NETWORK_MESSAGE : (e as Error).message;
+        setState((s) => (silent ? s : { data: merge ? s.data : null, error, loading: false }));
+        return false;
+      }
+    },
+    [onUnauthorized],
+  );
 
-  const retry = useCallback(() => void load(last.current), [load]);
-  const refresh = useCallback(() => load(last.current, true), [load]);
+  const retry = useCallback(() => void load(last.current, false, mergeLast.current), [load]);
 
   return {
     ...state,
     load,
     retry,
-    refresh,
+    clear: () => {
+      controller.current?.abort();
+      controller.current = null;
+      mergeLast.current = undefined;
+      setState({ data: null, error: null, loading: false });
+    },
     fail: (error: string) => {
       controller.current?.abort();
       setState({ data: null, error, loading: false });

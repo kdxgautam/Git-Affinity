@@ -21,7 +21,7 @@ test("search uses the default retrieval and renders valid cards", async ({ page,
   let popups = 0;
   context.on("page", () => popups++);
   await page.getByRole("button", { name: "Find repositories similar to org1/repo-1" }).click();
-  await expect(page).toHaveURL(/#recommend$/);
+  await expect(page).toHaveURL(/#explore$/);
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
   expect(popups).toBe(0);
 });
@@ -69,7 +69,7 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
   await mockApi(page);
   await page.goto("/");
   const tablist = page.getByRole("tablist");
-  await expect(tablist.getByRole("tab")).toHaveCount(2);
+  await expect(tablist.getByRole("tab")).toHaveCount(3);
   const search = page.getByRole("tab", { name: "Search" });
   const recommend = page.getByRole("tab", { name: "For You" });
   await expect(search).toHaveAttribute("aria-selected", "true");
@@ -83,6 +83,8 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
 
   await recommend.focus();
   await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "Explore" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(/#search$/);
   await expect(search).toBeFocused();
   await expect(search).toHaveAttribute("aria-selected", "true");
@@ -91,4 +93,40 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
   await expect(page).toHaveURL(/#recommend$/);
   await page.keyboard.press("ArrowRight"); // wraps around
   await expect(page).toHaveURL(/#search$/);
+});
+
+test("shareable filters and fallback pagination preserve results", async ({ page }) => {
+  const calls = await mockApi(page, {
+    "/api/search": (route: Parameters<typeof json>[0]) => {
+      const next = new URL(route.request().url()).searchParams.has("cursor");
+      return json(route, {
+        query: "tools",
+        mode: "lexical",
+        exact_match: null,
+        results: next ? [repo(1), repo(2)] : [repo(1)],
+        next_cursor: next ? null : "abc",
+      });
+    },
+  });
+  await page.goto("/");
+  await page.getByLabel("Minimum stars").selectOption("100");
+  await page.getByLabel("License", { exact: true }).selectOption("MIT");
+  await page.getByLabel("Recent activity").selectOption("30");
+  await page.getByLabel("Search repositories").fill("tools");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("1 result", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Minimum stars")).toHaveValue("100");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.locator("article.card")).toHaveCount(2);
+  const searches = calls.filter((r) => r.url().includes("/api/search")).map((r) => new URL(r.url()).searchParams);
+  expect(Object.fromEntries(searches.at(-1)!)).toMatchObject({
+    q: "tools",
+    license_id: "MIT",
+    stars_min: "100",
+    cursor: "abc",
+    mode: "keyword",
+    pushed_from: searches.at(-2)!.get("pushed_from"),
+  });
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
 });

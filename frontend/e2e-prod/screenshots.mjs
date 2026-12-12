@@ -49,13 +49,14 @@ await pause(2000);
   await page.getByRole("tab", { name: "For You" }).click();
   await page.getByRole("heading", { name: "Find projects that fit you" }).waitFor();
   await page.mouse.move(0, 0);
-  await page.locator("#panel-recommend .hero h1").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16));
+  await page.evaluate(() => window.scrollTo(0, 0));
   await pause(500);
   await page.screenshot({ path: `${OUT}/recommendations.png` });
 
   // similar.png (same page, reuses session)
   await pause(1500);
-  const section = page.locator("#panel-recommend section[aria-labelledby='similar-title']");
+  await page.getByRole("tab", { name: "Explore" }).click();
+  const section = page.locator("#panel-explore section[aria-labelledby='similar-title']");
   await section.getByLabel("Repository").fill("livekit/agents");
   await section.getByRole("button", { name: "Find similar" }).click();
   await section.locator(".summary", { hasText: "Similar to livekit/agents" }).waitFor({ timeout: 30_000 });

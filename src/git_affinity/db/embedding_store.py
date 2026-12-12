@@ -660,6 +660,7 @@ class PostgresEmbeddingStore:
         *,
         run_limit_usd: float,
         total_limit_usd: float,
+        daily_scope_limit_usd: float | None = None,
     ) -> int:
         estimate = _usd(estimated_usd, "estimated_usd")
         run_limit = _limit(run_limit_usd, "run_limit_usd")
@@ -684,6 +685,19 @@ class PostgresEmbeddingStore:
                     f"per-run spend limit ${run_limit} reached "
                     f"(run counted ${spent_run}, requested ${estimate})"
                 )
+            if daily_scope_limit_usd is not None:
+                daily_limit = _limit(daily_scope_limit_usd, "daily_scope_limit_usd")
+                daily = await conn.scalar(
+                    text(
+                        f"SELECT COALESCE(SUM({_SPENT_CASE}), 0) FROM spend_ledger "  # noqa: S608
+                        "WHERE created_at >= date_trunc('day', now(), 'UTC') "
+                        "AND run_id IN (SELECT id FROM embedding_runs WHERE scope = "
+                        "(SELECT scope FROM embedding_runs WHERE id = :run_id))"
+                    ),
+                    {"run_id": run_id},
+                )
+                if Decimal(daily or 0) + estimate > daily_limit:
+                    raise SpendLimitExceededError("daily spend limit reached")
             ledger_id = await conn.scalar(
                 pg_insert(LEDGER)
                 .values(

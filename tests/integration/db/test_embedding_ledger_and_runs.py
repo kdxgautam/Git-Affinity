@@ -249,3 +249,17 @@ async def test_space_lock_is_exclusive_per_space(
             pass
     async with other.space_lock(SPACE):  # released on exit
         pass
+
+
+async def test_daily_scope_limit_is_atomic(store: PostgresEmbeddingStore, run_a: UUID) -> None:
+    limits = dict(run_limit_usd=2.0, total_limit_usd=5.0, daily_scope_limit_usd=0.5)
+    await store.reserve_spend(run_a, SPACE, 0.5, **limits)
+    runs = [
+        await store.create_embedding_run(SPACE, "v1", "recommend-external", {}) for _ in range(2)
+    ]
+    results = await asyncio.gather(
+        *(store.reserve_spend(run.id, SPACE, 0.3, **limits) for run in runs),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(x, int) for x in results) == 1
+    assert sum(isinstance(x, SpendLimitExceededError) for x in results) == 1

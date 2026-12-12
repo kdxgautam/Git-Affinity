@@ -17,8 +17,12 @@ test("signed-out For You prompts for GitHub and leaves public discovery availabl
   const calls = await mockApi(page);
   await page.goto("/#recommend");
   await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
-  await expect(page.locator("#panel-recommend").getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute("href", "/auth/github/login");
+  await expect(page.locator("#panel-recommend").getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute(
+    "href",
+    "/auth/github/login",
+  );
   await expect(page.getByLabel("GitHub username")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Explore" }).click();
   await expect(page.locator("details.popular article.card")).toHaveCount(2);
   await page.getByLabel("Repository", { exact: true }).fill("livekit/agents");
   await page.getByRole("button", { name: "Find similar" }).click();
@@ -77,23 +81,34 @@ test("enrichment polls only the signed-in user's job and refreshes when done", a
   const calls = await mockApi(page, {
     "/api/me": signedIn,
     "/api/recommendations": (route: Parameters<typeof json>[0]) =>
-      json(route, ++recCalls === 1
-        ? recs({ mode: "metadata", status: { state: "enriching", total: 4, done: 1 }, results: [explained(1)] })
-        : recs({ results: [explained(1), explained(2), explained(3)] })),
+      json(
+        route,
+        ++recCalls === 1
+          ? recs({ mode: "metadata", status: { state: "enriching", total: 4, done: 1 }, results: [explained(1)] })
+          : recs({ results: [explained(1), explained(2), explained(3)] }),
+      ),
     "/api/recommendations/status": (route: Parameters<typeof json>[0]) =>
-      json(route, ++statusCalls === 1
-        ? { login: "octocat", state: "running", total: 4, done: 2, failed: 0 }
-        : { login: "octocat", state: "done", total: 4, done: 4, failed: 0 }),
+      json(
+        route,
+        ++statusCalls === 1
+          ? { login: "octocat", state: "running", total: 4, done: 2, failed: 0 }
+          : { login: "octocat", state: "done", total: 4, done: 4, failed: 0 },
+      ),
   });
   await page.goto("/#recommend");
   await expect(page.getByText("Analysing your repositories: 1/4")).toBeVisible();
   await page.clock.runFor(2000);
   await expect(page.getByText("Analysing your repositories: 2/4")).toBeVisible();
   await page.clock.runFor(2000);
-  await expect(page.getByText("Updated with your full profile")).toBeVisible();
+  await expect(page.getByText("Updated with your latest matches")).toBeVisible();
   expect(recCalls).toBe(2);
+  expect(calls.some((r) => r.url().includes("enrich=false"))).toBe(true);
   expect(statusCalls).toBe(2);
-  expect(calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations/status").every((r) => !new URL(r.url()).searchParams.has("user"))).toBe(true);
+  expect(
+    calls
+      .filter((r) => new URL(r.url()).pathname === "/api/recommendations/status")
+      .every((r) => !new URL(r.url()).searchParams.has("user")),
+  ).toBe(true);
 });
 
 test("expired recommendation session returns to the sign-in prompt", async ({ page }) => {
@@ -108,6 +123,39 @@ test("expired recommendation session returns to the sign-in prompt", async ({ pa
   await page.getByRole("button", { name: "Refresh recommendations" }).click();
   await expect(page.getByText("Your session has expired. Please sign in again.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
-  await expect(page.locator("#panel-recommend main article.card")).toHaveCount(2);
+  await expect(page.locator("#panel-recommend main article.card")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   expect(calls).toBe(2);
 });
+
+test("For You language changes request new recommendations", async ({ page }) => {
+  const calls = await mockApi(page, { "/api/me": signedIn });
+  await openForYou(page);
+  await page.locator("#panel-recommend").getByLabel("Language filter").selectOption("Rust");
+  await expect.poll(() => calls.some((r) => r.url().includes("/api/recommendations?language=Rust"))).toBe(true);
+});
+
+for (const expired of [true, false]) {
+  test(
+    expired ? "background refresh handles expiry" : "partial enrichment reports missing repositories",
+    async ({ page }) => {
+      await page.clock.install();
+      let n = 0;
+      await mockApi(page, {
+        "/api/me": signedIn,
+        "/api/recommendations": (route: Parameters<typeof json>[0]) =>
+          ++n === 1
+            ? json(route, recs({ status: { state: "enriching", total: 2, done: 0 } }))
+            : json(route, recs(), expired ? 401 : 200),
+        "/api/recommendations/status": { state: "done", done: 1, failed: 1, total: 2, login: "octocat" },
+      });
+      await openForYou(page);
+      await expect(page.getByText("Analysing your repositories")).toBeVisible();
+      await page.clock.runFor(2000);
+      await expect(
+        page.getByText(expired ? "Your session has expired" : "Some repositories could not be analysed"),
+      ).toBeVisible();
+      await expect(page.locator("#panel-recommend article.card")).toHaveCount(expired ? 0 : 2);
+    },
+  );
+}

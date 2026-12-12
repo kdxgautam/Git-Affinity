@@ -209,6 +209,7 @@ async def recommendations(
     topics: Annotated[str | None, Query(max_length=300)] = None,
     language: Annotated[str | None, Query(max_length=40)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 18,
+    enrich: bool = True,
 ) -> JSONResponse:
     from git_affinity.recommend.profile import UserNotFoundError
 
@@ -230,6 +231,7 @@ async def recommendations(
     try:
         out = await state["recommend"].for_user(
             session.login,
+            enrich=enrich,
             interests=interests,
             languages=langs,
             topics=tops,
@@ -400,42 +402,66 @@ async def search(
     mode: Literal["hybrid", "semantic", "keyword"] = "semantic",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 12,
     language: Annotated[str | None, Query(max_length=40)] = None,
+    stars_min: Annotated[int | None, Query(ge=0, le=2147483647)] = None,
+    license_id: Annotated[str | None, Query(max_length=50)] = None,
+    pushed_from: datetime | None = None,
+    cursor: Annotated[str | None, Query(min_length=1, max_length=1024)] = None,
 ) -> JSONResponse:
     if not limits.allow(_client(request)):
         raise HTTPException(status_code=429, detail="Too many searches; try again in a minute.")
+    if pushed_from is not None and pushed_from.tzinfo is None:
+        pushed_from = pushed_from.replace(tzinfo=UTC)
+    filters = SearchFilters(
+        languages=[language] if language else None,
+        stars_min=stars_min,
+        licenses=[license_id] if license_id else None,
+        pushed_from=pushed_from,
+    )
     state["in_flight"] += 1
     state["requests"] += 1
     try:
         if mode == "hybrid":
-            return await _hybrid(request, q, limit, language)
-        return await _search(request, q, mode, limit, language)
+            if cursor:
+                raise HTTPException(
+                    status_code=400, detail="Pagination is unavailable in hybrid mode."
+                )
+            return await _hybrid(request, q, limit, filters)
+        return await _search(request, q, mode, limit, filters, cursor)
     finally:
         state["in_flight"] -= 1
 
 
 async def _search(
-    request: Request, q: str, mode: str, limit: int, language: str | None
+    request: Request, q: str, mode: str, limit: int, filters: SearchFilters, cursor: str | None
 ) -> JSONResponse:
     query = " ".join(q.split())
     in_flight = state["in_flight"]
     request_no = state["requests"]
     attempts: list[dict[str, Any]] = []
     service = state["service"]
+    full = parse_name(query).full
     primary = SourceName.SEMANTIC if mode == "semantic" else SourceName.LEXICAL
-    filters = SearchFilters(languages=[language] if language else None)
+    sources = [primary, SourceName.EXACT_NAME] if full and not cursor else [primary]
+    cursors = {primary: cursor} if cursor else {}
     started = time.perf_counter()
     try:
         try:
             resp = await service.search(
-                query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
+                query, sources=sources, cursors=cursors, limit=limit, filters=filters
             )
             attempts.append(resp.timings_ms)
             page = resp.sources[primary]
             embedded = False
-            if page.status is SourceStatus.QUERY_NOT_CACHED and ALLOW_EMBED and limits.take_embed():
+            if (
+                not cursor
+                and page.status is SourceStatus.QUERY_NOT_CACHED
+                and ALLOW_EMBED
+                and limits.take_embed()
+            ):
                 resp = await service.search(
                     query,
-                    sources=[primary, SourceName.EXACT_NAME],
+                    sources=sources,
+                    cursors=cursors,
                     limit=limit,
                     filters=filters,
                     cache_only=False,
@@ -444,17 +470,22 @@ async def _search(
                 page = resp.sources[primary]
                 embedded = True
         except GitAffinityError:
-            if mode != "semantic":
+            if mode != "semantic" or cursor:
                 raise
             page = None
             embedded = False
         if mode == "semantic" and (
             page is None or page.status in (SourceStatus.QUERY_NOT_CACHED, SourceStatus.UNAVAILABLE)
         ):
+            if cursor:
+                raise HTTPException(status_code=503, detail="Please restart your search.")
             primary = SourceName.LEXICAL
             embedded = False
             resp = await service.search(
-                query, sources=[primary, SourceName.EXACT_NAME], limit=limit, filters=filters
+                query,
+                sources=[primary, SourceName.EXACT_NAME] if full else [primary],
+                limit=limit,
+                filters=filters,
             )
             attempts.append(resp.timings_ms)
             page = resp.sources[primary]
@@ -467,8 +498,7 @@ async def _search(
     if exact_page is not None and exact_page.hits:
         hit = exact_page.hits[0]
         card = resp.repositories[hit.repository_id]
-        full = parse_name(query).full
-        if full is None or card.full_name.lower() == full:
+        if card.full_name.lower() == full:
             exact = _card(card, None)
     results = [_card(resp.repositories[h.repository_id], h.score) for h in page.hits]
     latency_ms = round((time.perf_counter() - started) * 1000)
@@ -480,6 +510,7 @@ async def _search(
         {
             "query": query,
             "mode": primary.value,
+            "next_cursor": page.next_cursor,
             "status": page.status.value,
             "exact_match": exact,
             "results": results,
@@ -493,6 +524,9 @@ async def _search(
 
 
 async def _exact_match(query: str, filters: SearchFilters) -> dict[str, Any] | None:
+    full = parse_name(query).full
+    if not full:
+        return None
     try:
         resp = await state["service"].search(
             query, sources=[SourceName.EXACT_NAME], limit=1, filters=filters
@@ -503,15 +537,13 @@ async def _exact_match(query: str, filters: SearchFilters) -> dict[str, Any] | N
     if page is None or not page.hits:
         return None
     card = resp.repositories[page.hits[0].repository_id]
-    full = parse_name(query).full
-    return _card(card, None) if full is None or card.full_name.lower() == full else None
+    return _card(card, None) if card.full_name.lower() == full else None
 
 
-async def _hybrid(request: Request, q: str, limit: int, language: str | None) -> JSONResponse:
+async def _hybrid(request: Request, q: str, limit: int, filters: SearchFilters) -> JSONResponse:
     from git_affinity.search import hybrid as H
 
     query = " ".join(q.split())
-    filters = SearchFilters(languages=[language] if language else None)
     started = time.perf_counter()
     try:
         r, exact_lookup = await asyncio.gather(
@@ -533,7 +565,7 @@ async def _hybrid(request: Request, q: str, limit: int, language: str | None) ->
             _card(r.cards[f.repository_id], None)
             for f in r.results
             if f.ranks.get(SourceName.EXACT_NAME) == 1
-            and (full is None or r.cards[f.repository_id].full_name.lower() == full)
+            and r.cards[f.repository_id].full_name.lower() == full
         ),
         # The selected configuration does not fuse exact-name hits; an exact full-name
         # match is still surfaced as in the other modes (looked up concurrently).

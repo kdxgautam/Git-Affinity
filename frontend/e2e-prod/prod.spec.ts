@@ -17,7 +17,7 @@ let allowedErrors: RegExp[] = [];
 const SHOTS = "test-results/prod-shots";
 const searchPanel = () => page.locator("#panel-search");
 const recPanel = () => page.locator("#panel-recommend");
-const similarSection = () => recPanel().locator("section.section[aria-labelledby='similar-title']");
+const similarSection = () => page.locator("#panel-explore").locator("section.section[aria-labelledby='similar-title']");
 
 async function newPage(browser: Browser) {
   context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -107,13 +107,13 @@ test("language filter re-runs search", async () => {
   expectNoConsoleErrors();
 });
 
-test("similar: Similar on first card opens For You with public results", async () => {
+test("similar: Similar on first card opens Explore with public results", async () => {
   await page.waitForTimeout(1500);
   const first = searchPanel().locator(".grid article.card").first();
   const name = (await first.locator(".repo-name").innerText()).trim();
   await timed("similar (from card)", async () => {
     await first.getByRole("button", { name: /Find repositories similar to/ }).click();
-    await expect(page.getByRole("tab", { name: "For You" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Explore" })).toHaveAttribute("aria-selected", "true");
     await expect(similarSection().locator(".summary")).toContainText(`Similar to ${name}`, { timeout: 30_000 });
   });
   expect(await similarSection().locator(".grid article.card").count()).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ test("similar: Similar on first card opens For You with public results", async (
 });
 
 test("popular section renders", async () => {
-  const popular = recPanel().locator("details.popular");
+  const popular = page.locator("#panel-explore").locator("details.popular");
   await expect(popular.getByRole("heading", { name: "Popular in the catalogue" })).toBeVisible();
   await expect(popular.locator(".grid article.card").first()).toBeVisible({ timeout: 30_000 });
   console.log(`[popular] ${await popular.locator(".grid article.card").count()} cards`);
@@ -131,6 +131,7 @@ test("popular section renders", async () => {
 });
 
 test("signed-out For You explains sign-in without requesting a profile", async () => {
+  await page.getByRole("tab", { name: "For You" }).click();
   await expect(recPanel().getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
   const link = recPanel().getByRole("link", { name: "Sign in with GitHub" });
   await expect(link).toBeVisible();
@@ -140,11 +141,11 @@ test("signed-out For You explains sign-in without requesting a profile", async (
   expectNoConsoleErrors();
 });
 
-test("mobile 375x812: no horizontal overflow on both tabs", async () => {
+test("mobile 375x812: no horizontal overflow on all tabs", async () => {
   await page.setViewportSize({ width: 375, height: 812 });
   const overflow = () =>
     page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
-  for (const tab of ["For You", "Search"]) {
+  for (const tab of ["Explore", "For You", "Search"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(500);
     const o = await overflow();

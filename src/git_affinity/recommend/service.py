@@ -10,7 +10,12 @@ from typing import Any
 
 from sqlalchemy import text
 
-from git_affinity.errors import GitHubError, NotFoundError, RateLimitExhaustedError
+from git_affinity.errors import (
+    GitAffinityError,
+    GitHubError,
+    NotFoundError,
+    RateLimitExhaustedError,
+)
 from git_affinity.recommend import engine as E
 from git_affinity.recommend import profile as P
 from git_affinity.search.filters import SearchFilters
@@ -84,6 +89,7 @@ class RecommendationService:
                     refs,
                     max_new=limits.max_new_external,
                     run_limit_usd=limits.external_run_usd,
+                    daily_cap_usd=limits.daily_external_usd,
                     allow=limits.allow_external,
                 )
 
@@ -110,6 +116,7 @@ class RecommendationService:
         self,
         login: str | None,
         *,
+        enrich: bool = True,
         interests: str | None = None,
         languages: Sequence[str] = (),
         topics: Sequence[str] = (),
@@ -126,8 +133,10 @@ class RecommendationService:
         exclude: set[int] = set()
         status: dict[str, Any] = {"state": "ready", "total": 0, "done": 0}
         meta_vector: list[float] | None = None
+        activity_fetched_at = None
         if login:
             act = await self.activity(login)
+            activity_fetched_at = act.fetched_at
             # Only vectors that already exist: the request never waits for embeddings.
             prof = await E.profile_vectors(
                 self.engine, act, external=self._reuse_only(), strategy=strategy
@@ -136,7 +145,7 @@ class RecommendationService:
             external_have = len(prof.used) - int(prof.stats["catalog_matched"])
             room = max(0, limits.profile_target - external_have)
             missing = E.missing_external(act, prof, strategy)[: min(room, limits.max_new_external)]
-            if missing:
+            if missing and enrich:
                 job = await jobs.ensure_job(self.engine, login, missing)
                 if job["state"] in ("queued", "running"):
                     status = {"state": "enriching", "total": job["total"], "done": job["done"]}
@@ -168,6 +177,7 @@ class RecommendationService:
                 )
             )
         return {
+            "activity_fetched_at": activity_fetched_at,
             "user": login,
             "mode": mode,
             "strategy": strategy if prof is not None and prof.vector is not None else None,
@@ -226,6 +236,7 @@ class RecommendationService:
                 [ref],
                 max_new=1,
                 run_limit_usd=limits.external_run_usd,
+                daily_cap_usd=limits.daily_external_usd,
                 allow=allow,
             )
         return ref, vecs.get(ref.github_id), False
@@ -243,7 +254,7 @@ class RecommendationService:
         try:
             ref, vec, in_catalog = await self.resolve_repository(value, limits)
         except (GitHubError, RateLimitExhaustedError) as exc:
-            raise RepositoryNotFoundError(f"GitHub unavailable: {type(exc).__name__}") from exc
+            raise GitAffinityError("GitHub unavailable") from exc
         recs = (
             []
             if vec is None

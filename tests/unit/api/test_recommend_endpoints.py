@@ -164,3 +164,30 @@ async def test_per_user_limits_apply_across_client_addresses(client: Any) -> Non
             assert r.status_code == 200
         r = await c.get("/api/recommendations/status", headers={"x-forwarded-for": "last-client"})
         assert r.status_code == 429
+
+
+async def test_profile_refresh_can_skip_enrichment(client: Any) -> None:
+    c, rs = client
+    async with c:
+        r = await c.get("/api/recommendations", params={"enrich": "false"})
+    assert r.status_code == 200
+    assert rs.kw["enrich"] is False
+
+
+async def test_github_outage_is_not_a_missing_repository(
+    client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from git_affinity.errors import GitHubError
+    from git_affinity.recommend.service import RecommendationService
+
+    c, _ = client
+    service = RecommendationService(None, None, None, None, None, lambda: None, None)
+    monkeypatch.setattr(
+        service, "resolve_repository", AsyncMock(side_effect=GitHubError("unavailable"))
+    )
+    monkeypatch.setitem(api.state, "recommend", service)
+    async with c:
+        r = await c.get("/api/similar", params={"repo": "org/project"})
+    assert r.status_code == 503
