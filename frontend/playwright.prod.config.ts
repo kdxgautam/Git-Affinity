@@ -9,7 +9,7 @@ export default defineConfig({
   timeout: 120_000,
   reporter: "list",
   use: {
-    baseURL: "https://git-affinity-765180907510.asia-southeast1.run.app",
+    baseURL: "https://gitaffinity.kdxgautam.tech",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -84,7 +84,9 @@ async def test_search_reports_served_path_and_logs_timing(
     monkeypatch.setattr(api, "PROJECT", "p")
     transport = httpx.ASGITransport(app=api.app)
     caplog.set_level(logging.INFO, logger="git_affinity.api")
-    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+    async with httpx.AsyncClient(
+        transport=transport, base_url="https://gitaffinity.kdxgautam.tech"
+    ) as client:
         r = await client.get(
             "/api/search",
             params={"q": "voice agents"},

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-const site = new URL(process.env.VITE_SITE_ORIGIN || "https://git-affinity-765180907510.asia-southeast1.run.app");
+const site = new URL(process.env.VITE_SITE_ORIGIN || "https://gitaffinity.kdxgautam.tech");
 if (!["https:", "http:"].includes(site.protocol)) throw new Error("Expected an HTTP(S) site origin");
 const pages = ["index.html", "privacy.html", "terms.html"];
 

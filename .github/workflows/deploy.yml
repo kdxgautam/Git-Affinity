@@ -20,6 +20,8 @@ env:
   PROJECT_ID: project-2d06ae6e-1f76-495e-809
   REGION: asia-southeast1
   SERVICE: git-affinity
+  # Keep the original origin until DNS, managed HTTPS and GitHub are ready.
+  SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://git-affinity-765180907510.asia-southeast1.run.app' }}
   IMAGE_REPO: asia-southeast1-docker.pkg.dev/project-2d06ae6e-1f76-495e-809/git-affinity/app
 
 jobs:
@@ -52,12 +54,23 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v3
 
+      - name: Check production origin before switching traffic
+        run: |
+          case "$SITE_ORIGIN" in
+            https://git-affinity-765180907510.asia-southeast1.run.app) ;;
+            https://gitaffinity.kdxgautam.tech)
+              curl --fail --silent --show-error --max-time 60 "$SITE_ORIGIN/google4d16f22d302dc003.html" |
+                cmp - frontend/public/google4d16f22d302dc003.html
+              ;;
+            *) exit 1 ;;
+          esac
+
       - name: Build and push image
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
           gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-          docker build -t "$IMAGE" .
+          docker build --build-arg "VITE_SITE_ORIGIN=$SITE_ORIGIN" -t "$IMAGE" .
           docker push "$IMAGE"
 
       - name: Deploy to Cloud Run with bounded concurrency
@@ -67,7 +80,7 @@ jobs:
         run: |
           gcloud run services update "$SERVICE" \
             --project "$PROJECT_ID" --region "$REGION" \
-            --concurrency=12 --max-instances=2 --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA}" --quiet
+            --concurrency=12 --max-instances=2 --image="$IMAGE" --update-env-vars="GIT_COMMIT=${SHA},GITHUB_REDIRECT_URI=${SITE_ORIGIN}/auth/github/callback" --quiet
 
       - name: Update enrichment and catalogue job images
         env:
@@ -98,6 +111,33 @@ jobs:
           }
           check "/api/health"
           check "/api/ready"
+          url="$SITE_ORIGIN"
           check "/privacy.html"
           check "/terms.html"
           check "/api/search?q=voice%20agents&limit=3"
+          check "/"
+          grep -F "rel=\"canonical\" href=\"${SITE_ORIGIN}/\"" /tmp/body
+          check "/robots.txt"
+          grep -F "Sitemap: ${SITE_ORIGIN}/sitemap.xml" /tmp/body
+          check "/sitemap.xml"
+          grep -F "<loc>${SITE_ORIGIN}/</loc>" /tmp/body
+          python - <<'PY'
+          import os
+          from http.client import HTTPSConnection
+          from urllib.parse import parse_qs, urlsplit
+
+          site = os.environ["SITE_ORIGIN"]
+          conn = HTTPSConnection(urlsplit(site).hostname, timeout=30)
+          conn.request("GET", "/auth/github/login")
+          login = conn.getresponse()
+          target = urlsplit(login.getheader("Location", ""))
+          assert login.status == 302 and target.hostname == "github.com"
+          assert parse_qs(target.query)["redirect_uri"] == [site + "/auth/github/callback"]
+          conn.close()
+          if site == "https://gitaffinity.kdxgautam.tech":
+              conn = HTTPSConnection("git-affinity-765180907510.asia-southeast1.run.app", timeout=30)
+              conn.request("GET", "/?feedback=1")
+              page = conn.getresponse()
+              assert page.status == 308 and page.getheader("Location") == site + "/?feedback=1"
+              conn.close()
+          PY

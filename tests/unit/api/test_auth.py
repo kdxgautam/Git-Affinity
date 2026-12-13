@@ -384,3 +384,50 @@ async def test_popular_shape_cache_and_limits(
         assert (await client.get("/api/popular", params=bad)).status_code == 422
     monkeypatch.setattr(api.limits, "allow", lambda _c: False)
     assert (await client.get("/api/popular")).status_code == 429
+
+
+async def test_custom_domain_session_and_redirects(
+    monkeypatch: pytest.MonkeyPatch, rs: FakeRS, prefs: FakePrefs, github: GitHubFake
+) -> None:
+    from git_affinity.api.http_guard import RUN_HOSTS, HttpGuard
+
+    site = "https://gitaffinity.kdxgautam.tech"
+    callback = site + "/auth/github/callback"
+    monkeypatch.setenv("GITHUB_REDIRECT_URI", callback)
+    monkeypatch.setattr(auth, "_settings", lambda: _settings(github_redirect_uri=callback))
+    erase = AsyncMock(return_value=True)
+    monkeypatch.setattr(auth, "erase_account", erase)
+    transport = httpx.ASGITransport(app=HttpGuard(api.app))
+    async with httpx.AsyncClient(transport=transport, base_url=site) as c:
+        for host in RUN_HOSTS:
+            old = f"https://{host}"
+            for page in ("/", "/privacy.html", "/terms.html", "/index.html"):
+                r = await c.get(old + page + "?q=a%2Bb&lang=Go")
+                assert r.status_code == 308
+                assert r.headers["location"] == site + page + "?q=a%2Bb&lang=Go"
+            login = await c.get(old + "/auth/github/login")
+            assert login.headers["location"] == site + "/auth/github/login"
+            assert "set-cookie" not in login.headers
+            assert (await c.get(old + "/auth/github/callback?code=abc")).status_code == 400
+            assert (await c.get(old + "/api/health")).status_code == 200
+            for path in ("/api/ready", "/google4d16f22d302dc003.html", "/assets/logo.svg"):
+                assert not (await c.get(old + path)).is_redirect
+        assert (await c.get("https://other.example/")).status_code == 400
+        login = await c.get("/auth/github/login")
+        params = parse_qs(urlsplit(login.headers["location"]).query)
+        assert params["redirect_uri"] == [callback]
+        result = await c.get(callback, params={"state": params["state"][0], "code": "abc"})
+        for response in (login, result):
+            cookies = response.headers["set-cookie"].lower()
+            assert "secure" in cookies and "httponly" in cookies and "samesite=lax" in cookies
+            assert "domain=" not in cookies
+        assert (await c.get("/api/recommendations")).json()["user"] == "octocat"
+        assert (await c.get(old + "/api/recommendations")).status_code == 401
+        headers = {**FETCH, "X-Confirm-Login": "octocat"}
+        denied = await c.delete("/api/me", headers={**headers, "Origin": old})
+        assert denied.status_code == 403
+        erase.assert_not_awaited()
+        deleted = await c.delete("/api/me", headers={**headers, "Origin": site})
+        assert deleted.status_code == 204
+        erase.assert_awaited_once()
+        assert (await c.get("/api/recommendations")).status_code == 401

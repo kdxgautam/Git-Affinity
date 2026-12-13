@@ -4,7 +4,7 @@
 
 All resources are in GCP project `project-2d06ae6e-1f76-495e-809` (number 765180907510), region `asia-southeast1`.
 
-- **Cloud Run service `git-affinity`**: one container (see `Dockerfile`) that serves the FastAPI API under `/api/*` and the compiled React app. It runs as `git-affinity-run@project-2d06ae6e-1f76-495e-809.iam.gserviceaccount.com`. Public URL: `https://git-affinity-765180907510.asia-southeast1.run.app`.
+- **Cloud Run service `git-affinity`**: one container (see `Dockerfile`) that serves the FastAPI API under `/api/*` and the compiled React app. It runs as `git-affinity-run@project-2d06ae6e-1f76-495e-809.iam.gserviceaccount.com`. Production domain [GitAffinity](https://gitaffinity.kdxgautam.tech). The [original endpoint](https://git-affinity-765180907510.asia-southeast1.run.app) stays enabled for clients and probes.
 - **Cloud Run job `git-affinity-bench`**: runs `git-affinity search benchmark` from the same image. The job `git-affinity-embed` runs embedding batches. CI/CD does not update either job. Their image is changed by hand when needed (`gcloud run jobs update <job> --image=...`).
 - **Cloud Run job `git-affinity-drain`**: runs `git-affinity recommend drain` to finish queued profile enrichment, with a ledger-based daily cap of $0.50. Cloud Scheduler job `git-affinity-drain-hourly` (`17 * * * *`, asia-southeast1) triggers it as `git-affinity-run`. The deploy workflow updates its image together with the service.
 - **Artifact Registry**: `asia-southeast1-docker.pkg.dev/project-2d06ae6e-1f76-495e-809/git-affinity/app`, tagged with the 7-character commit SHA.
@@ -15,7 +15,7 @@ All resources are in GCP project `project-2d06ae6e-1f76-495e-809` (number 765180
   - `git-affinity-github-client-secret` → `GITHUB_CLIENT_SECRET` (`GITHUB_CLIENT_ID` and `GITHUB_REDIRECT_URI` are plain env vars)
   - `git-affinity-database-direct-url`
   - `git-affinity-openai-key`
-- **GitHub OAuth app**: its callback URL must be `https://git-affinity-765180907510.asia-southeast1.run.app/auth/github/callback`, matching `GITHUB_REDIRECT_URI`. No scopes are requested, and access tokens are revoked right after reading the user's id and login.
+- **GitHub OAuth app**: after the domain switch the callback URL must be `https://gitaffinity.kdxgautam.tech/auth/github/callback`, matching `GITHUB_REDIRECT_URI`. No scopes are requested, and access tokens are revoked right after reading the user's id and login.
 - **Neon PostgreSQL** with pgvector is the production database, reached through `DATABASE_URL`.
 - **Vertex AI** (Gemini embeddings) is called with the runtime service account's credentials (`GOOGLE_CLOUD_PROJECT`, `EMBED_GEMINI_LOCATION`). No API key is needed.
 - **Workload Identity Federation**: GitHub Actions authenticates to GCP with OIDC. No JSON keys exist.
@@ -68,8 +68,7 @@ Use the direct connection from an operator environment and run
 in 0012_launch and 0013_abuse. The web service uses pooled SQL. Do not
 grant the public API database migration privileges just to automate this step.
 Old cookies require a new sign-in. Keep the GitHub callback, public origin
-and canonical URL aligned. To use another domain set the Docker build argument
-`VITE_SITE_ORIGIN=https://your-host`, update the callback and verify TLS first.
+and canonical URL aligned. Follow the [production domain procedure](#production-domain).
 
 The daily catalogue job runs at 03:15 UTC with `ingest maintain --apply
 --gemini-daily-usd 0.10`. It also cleans up expired data. Keep the daily
@@ -110,3 +109,63 @@ The report command returns aggregate event counts without messages.
   traffic, since old code cannot enforce revoked sessions. Leave the additive
   tables intact. Restore both worker images separately and verify readiness,
   deletion, scheduler state and the next successful executions.
+
+## Production domain
+
+The target is [gitaffinity.kdxgautam.tech](https://gitaffinity.kdxgautam.tech).
+Use the existing Singapore service. [Cloud Run direct mapping](https://cloud.google.com/run/docs/mapping-custom-domains)
+is Preview. Google warns about latency and limited support. It manages certificate
+issuance and renewal without a separate load balancer. Leave DNS in place.
+
+1. Verify the **Domain** property `kdxgautam.tech` in [Search Console](https://search.google.com/search-console)
+   as the account creating the mapping. If required, add Google's exact TXT
+   token at the apex alongside existing values. Keep portfolio records,
+   nameservers and other services untouched. The HTML file for a URL prefix
+   cannot establish ownership of the parent domain.
+2. Check ownership and create the mapping once. Do not override another mapping.
+
+   ```sh
+   gcloud domains list-user-verified
+   gcloud beta run domain-mappings create --service git-affinity --region asia-southeast1 --domain gitaffinity.kdxgautam.tech
+   gcloud beta run domain-mappings describe --region asia-southeast1 --domain gitaffinity.kdxgautam.tech --format='yaml(status.resourceRecords,status.conditions)'
+   ```
+
+3. Add only the returned record for `gitaffinity` (expected CNAME to
+   `ghs.googlehosted.com.`, TTL 300). Stop if an unrelated record conflicts.
+   Wait for Ready and check HTTPS without bypassing certificate verification.
+   The verification file should match the committed copy exactly.
+
+   ```sh
+   curl -fsS https://gitaffinity.kdxgautam.tech/google4d16f22d302dc003.html | cmp - frontend/public/google4d16f22d302dc003.html
+   ```
+
+4. Coordinate the [GitHub OAuth app](https://github.com/settings/developers)
+   change with deployment. Use homepage `https://gitaffinity.kdxgautam.tech`
+   and callback `https://gitaffinity.kdxgautam.tech/auth/github/callback`.
+   Sign-in can be interrupted while the two settings differ. Set the Actions
+   repository variable and run Deploy against the CI-tested main commit.
+
+   ```sh
+   gh variable set SITE_ORIGIN --body https://gitaffinity.kdxgautam.tech
+   gh workflow run deploy.yml --ref main
+   ```
+
+   Deploy checks HTTPS, builds the SEO files with `VITE_SITE_ORIGIN`, and sets
+   `GITHUB_REDIRECT_URI` on the same revision. Without the variable the pipeline
+   keeps the original endpoint. Both Cloud Run aliases preserve API, worker,
+   validation, static asset and health requests. Public pages redirect with 308
+   and preserve query strings. Browsers carry the search fragment. Login starts
+   on the callback host. Cookies remain host-only, Secure, HttpOnly and SameSite
+   Lax. Users sign in again on the new host. Writes require same-origin browser
+   requests. No credential sharing with the portfolio.
+5. Check a shared search link from the old site, filters and signed-out For You.
+   Using a disposable account, sign in, save an interest, reload recommendations
+   and verify deletion revokes access in a second session. Confirm worker and
+   monitoring status. In Search Console add the URL prefix
+   `https://gitaffinity.kdxgautam.tech/`, verify ownership, submit
+   [sitemap.xml](https://gitaffinity.kdxgautam.tech/sitemap.xml) and inspect the
+   homepage. Keep the verification file and domain TXT record.
+6. For rollback, reset GitHub's callback and homepage to the original
+   `https://git-affinity-765180907510.asia-southeast1.run.app` host with
+   the same paths. Delete the Actions `SITE_ORIGIN` variable and redeploy,
+   or restore the previous revision immediately using the incident procedure.

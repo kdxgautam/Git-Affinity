@@ -1,8 +1,19 @@
 """Small ASGI boundary for the public API and static site."""
 
+import os
+from urllib.parse import urlsplit
+
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+OFFICIAL_HOST = "gitaffinity.kdxgautam.tech"
+RUN_HOSTS = {
+    "git-affinity-765180907510.asia-southeast1.run.app",
+    "git-affinity-cmwmtqckja-as.a.run.app",
+}
+PUBLIC_PAGES = {"/", "/index.html", "/privacy.html", "/terms.html"}
+
 
 MAX_BODY = 16 * 1024
 MAX_QUERY = 8192
@@ -23,6 +34,9 @@ SECURITY = {
 class HttpGuard:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        # Deploy sets the callback and Vite origin together in a single revision.
+        callback = urlsplit(os.getenv("GITHUB_REDIRECT_URI", ""))
+        self.primary = callback.hostname if callback.scheme == "https" else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -52,6 +66,27 @@ class HttpGuard:
         if len(scope["query_string"]) > MAX_QUERY:
             await reject(414, "URL too long.")
             return
+        if self.primary in RUN_HOSTS | {OFFICIAL_HOST}:
+            host = headers.get("host", "").lower().removesuffix(":443")
+            if host not in RUN_HOSTS and host != OFFICIAL_HOST:
+                await reject(400, "Unknown host.")
+                return
+            if host != self.primary and scope["method"] in {"GET", "HEAD"}:
+                # Issue state only on the callback host. Never forward an OAuth code.
+                if path == "/auth/github/login":
+                    await RedirectResponse(f"https://{self.primary}{path}", 302)(
+                        scope, receive, secure
+                    )
+                    return
+                if self.primary == OFFICIAL_HOST and path in PUBLIC_PAGES:
+                    query = scope["query_string"].decode("latin-1")
+                    target = f"https://{OFFICIAL_HOST}{path}"
+                    await RedirectResponse(
+                        target + ("?" + query if query else ""),
+                        308,
+                        headers={"Cache-Control": "no-store"},
+                    )(scope, receive, secure)
+                    return
         length = headers.get("content-length", "0")
         if (
             not length.isascii()

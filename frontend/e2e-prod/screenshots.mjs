@@ -3,7 +3,7 @@ import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-const BASE = "https://git-affinity-765180907510.asia-southeast1.run.app";
+const BASE = "https://gitaffinity.kdxgautam.tech";
 const OUT = resolve(import.meta.dirname, "../../docs/images");
 mkdirSync(OUT, { recursive: true });
 

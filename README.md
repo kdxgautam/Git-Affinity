@@ -11,7 +11,7 @@ Find open-source repositories worth contributing to: semantic search over
 organisation-owned, openly licensed GitHub repositories, plus personalised
 recommendations built from your public GitHub activity after sign-in.
 
-**Live demo:** https://git-affinity-765180907510.asia-southeast1.run.app
+**Production domain:** [https://gitaffinity.kdxgautam.tech](https://gitaffinity.kdxgautam.tech) · [Cloud Run access](https://git-affinity-765180907510.asia-southeast1.run.app) · [Domain rollout](docs/deployment.md#production-domain)
 
 | Search | For You |
 |---|---|

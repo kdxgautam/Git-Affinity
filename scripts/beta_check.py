@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 import httpx
 
-BASE = "https://git-affinity-765180907510.asia-southeast1.run.app"
+BASE = "https://gitaffinity.kdxgautam.tech"
 STAGES = (1, 5, 10, 20, 50)
 QUERY = "/api/search?q=voice%20agents&limit=3"
 
