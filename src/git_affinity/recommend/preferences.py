@@ -66,7 +66,10 @@ async def load_preferences(engine: AsyncEngine, github_id: int) -> Preferences |
 async def save_preferences(
     engine: AsyncEngine, github_id: int, login: str, prefs: Preferences
 ) -> Preferences:
+    from git_affinity.db.sessions import guard_write
+
     async with engine.begin() as conn:
+        await guard_write(conn)
         row = (
             await conn.execute(
                 text(

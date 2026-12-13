@@ -226,3 +226,57 @@ body:has(.guide[open]) { overflow: hidden; }
 .guide details { margin-bottom: 10px; }
 .guide summary { font-weight: 600; font-size: 14px; cursor: pointer; }
 .guide blockquote { margin: 10px 0; border-left: 2px solid var(--accent-2); padding-left: 12px; font-size: 14px; white-space: pre-wrap; color: #c3c8d4; line-height: 1.5; }
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+footer > button, footer > a, .rec-feedback button {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  border: 0;
+  padding: 0;
+  background: none;
+  min-height: 40px;
+  cursor: pointer;
+  text-decoration: none;
+}
+footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aac4ff; text-decoration: underline; }
+.feedback { text-align: left; font-size: 16px; }
+.feedback p { margin: 12px 0; }
+.feedback .interests p { margin: 0 0 6px; }
+.feedback .interests select, .feedback .interests textarea { background: var(--bg); min-width: 0; }
+.feedback .danger { color: #ffb4c0; border-color: #7a3843; }
+.feedback .danger:hover { color: #fff; background: #7a3843; }
+.feedback .pill-btn { min-height: 40px; }
+.rec-feedback {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 15px;
+  margin-bottom: -9px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.rec-feedback .saved { color: #8ee6b0; text-decoration: none; cursor: default; }
+.rec-feedback button:last-of-type { margin-left: auto; }
+.rec-feedback .err-text { width: 100%; margin-bottom: 8px; }
+.ok-text:not(:empty) + .grid { margin-top: 12px; }
+.account { max-width: 100%; flex-wrap: wrap; justify-content: center; overflow-wrap: anywhere; }
+.policy { max-width: 730px; line-height: 1.65; color: #c3c8d4; }
+.policy h1 { margin: 36px 0 8px; }
+.policy h2 { margin: 28px 0 4px; color: var(--text); font-size: 20px; }
+.policy p { margin-top: 8px; }
+.policy a { color: #aac4ff; text-underline-offset: 3px; }
+@media (max-width: 480px) {
+  .feedback .row { flex-direction: column; align-items: stretch; }
+  .rec-feedback { gap: 0 12px; }
+  .rec-feedback button { min-height: 44px; }
+}

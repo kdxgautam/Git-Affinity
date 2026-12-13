@@ -185,7 +185,10 @@ async def load_cached(
 
 async def save_cached(engine: AsyncEngine, activity: Activity) -> None:
     assert activity.login is not None
+    from git_affinity.db.sessions import guard_write
+
     async with engine.begin() as conn:
+        await guard_write(conn)
         await conn.execute(
             text(
                 "INSERT INTO github_user_profiles (login, fetched_at, complete, payload) "
@@ -334,12 +337,23 @@ async def embed_external(
             )
         return ref, stored[0]
 
-    docs: list[tuple[RepoRef, Any]] = list(await asyncio.gather(*(build(r) for r in allowed)))
-    if not docs:
-        return found, stats
-    vectors, cost = await _embed_documents(
-        settings, provider, store, docs, run_limit_usd, daily_cap_usd
-    )
+    from git_affinity.db.abuse import claim
+
+    # The same external repository can appear in many users' queues or a
+    # simultaneous public "similar" request. Recheck after acquiring the lease.
+    pending = {str(r.github_id): r for r in allowed}
+    async with claim(engine, "external", list(pending)) as owned:
+        fresh = await external_vectors(engine, [r.github_id for r in allowed])
+        found.update(fresh)
+        stats.reused += len(fresh)
+        selected = [r for key, r in pending.items() if key in owned and r.github_id not in fresh]
+        stats.skipped += len(pending) - len(fresh) - len(selected)
+        if not selected:
+            return found, stats
+        docs: list[tuple[RepoRef, Any]] = list(await asyncio.gather(*(build(r) for r in selected)))
+        vectors, cost = await _embed_documents(
+            settings, provider, store, docs, run_limit_usd, daily_cap_usd
+        )
     stats.embedded, stats.cost_usd = len(vectors), cost
     if len(vectors) < len(docs):
         stats.notes.append("some repositories could not be embedded (budget)")

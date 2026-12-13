@@ -6,6 +6,7 @@ import json
 import time
 from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -92,6 +93,11 @@ def github(monkeypatch: pytest.MonkeyPatch) -> GitHubFake:
 @pytest.fixture
 def prefs(monkeypatch: pytest.MonkeyPatch) -> FakePrefs:
     fake = FakePrefs()
+    monkeypatch.setattr(auth, "register_session", AsyncMock(return_value="actor"))
+    monkeypatch.setattr(auth, "verify_session", AsyncMock(return_value="actor"))
+    monkeypatch.setattr(auth, "hidden_repositories", AsyncMock(return_value=set()))
+    monkeypatch.setattr(auth, "revoke_session", AsyncMock())
+    monkeypatch.setattr(auth, "record", AsyncMock())
     monkeypatch.setattr(auth, "load_preferences", fake.load)
     monkeypatch.setattr(auth, "save_preferences", fake.save)
     monkeypatch.setitem(auth.auth_state, "engine", object())
@@ -186,7 +192,7 @@ async def test_callback_success_sets_session_and_revokes_token(
     value = session.split(";")[0].split("=", 1)[1]
     payload = auth._b64d(value.split(".")[0])
     assert TOKEN.encode() not in payload
-    assert set(json.loads(payload)) == {"uid", "login", "avatar", "exp"}
+    assert set(json.loads(payload)) == {"uid", "login", "avatar", "exp", "nonce"}
     # Exchange, profile, then best-effort revocation with basic auth.
     exchange = github.by_url(auth.TOKEN_URL)[0]
     assert exchange.method == "POST" and exchange.headers["accept"] == "application/json"

@@ -50,7 +50,7 @@ EXPECTED_TABLES = {
     *JUDGE_TABLES,
     *RECOMMEND_TABLES,
 }
-HEAD = "0011_recommend_jobs"
+HEAD = "0013_abuse"
 
 
 def _load_initial_migration() -> ModuleType:

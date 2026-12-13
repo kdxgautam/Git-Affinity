@@ -29,6 +29,7 @@ from urllib.parse import quote
 
 import httpx
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.config import Settings
 from git_affinity.errors import (
@@ -115,11 +116,13 @@ class GitHubClient:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         budget: RequestBudget | None = None,
+        public_engine: AsyncEngine | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.time,
         rng: random.Random | None = None,
     ) -> None:
         self._settings = settings
+        self._public_engine = public_engine
         self._budget = budget if budget is not None else RequestBudget(settings.ingest_max_requests)
         self._sleep = sleep
         self._clock = clock
@@ -408,7 +411,16 @@ class GitHubClient:
 
     async def _before_send(self, request: httpx.Request) -> None:
         """httpx request hook: runs before each HTTP request is sent (redirects too)."""
+        base = self._http.base_url
+        url = request.url
+        if (url.scheme, url.host, url.port) != (base.scheme, base.host, base.port) or url.userinfo:
+            raise PermanentGitHubError("GitHub redirected outside the configured API origin")
         self._budget.consume()  # raises BudgetExhaustedError before anything is sent
+        if self._public_engine is not None:
+            from git_affinity.api.limits import allow
+
+            if not await allow(self._public_engine, "github", ""):
+                raise RateLimitExhaustedError("Interactive GitHub request quota reached")
         self._requests += 1
         resource = infer_resource(request.url.path)
         self._by_resource[resource] = self._by_resource.get(resource, 0) + 1
@@ -463,7 +475,7 @@ class GitHubClient:
                     extra={
                         "ctx": {
                             "method": method,
-                            "path": fetched.response.request.url.path,
+                            "resource": resource,
                             "status": status,
                             "attempt": attempt,
                         }
@@ -479,7 +491,7 @@ class GitHubClient:
                     extra={
                         "ctx": {
                             "method": method,
-                            "path": path,
+                            "resource": resource,
                             "status": error.status_code,
                             "attempt": attempt,
                             "error": type(error).__name__,
@@ -487,13 +499,18 @@ class GitHubClient:
                     },
                 )
                 raise error
+            if isinstance(error, RateLimitedError):
+                log.warning(
+                    "GitHub quota reached",
+                    extra={"ctx": {"event": "github_rate_limited", "resource": resource}},
+                )
             if retries >= max_retries:
                 log.warning(
                     "github retries exhausted",
                     extra={
                         "ctx": {
                             "method": method,
-                            "path": path,
+                            "resource": resource,
                             "status": error.status_code,
                             "attempt": attempt,
                         }
@@ -533,7 +550,7 @@ class GitHubClient:
                 extra={
                     "ctx": {
                         "method": method,
-                        "path": path,
+                        "resource": resource,
                         "status": error.status_code,
                         "attempt": attempt,
                         "wait": round(wait, 3),
@@ -617,7 +634,7 @@ class GitHubClient:
         self._rate_limit_wait_seconds += wait
         log.info(
             "github rate limit exhausted, waiting for reset",
-            extra={"ctx": {"path": path, "resource": resource, "wait": round(wait, 3)}},
+            extra={"ctx": {"resource": resource, "wait": round(wait, 3)}},
         )
         await self._sleep(wait)
 
@@ -626,7 +643,7 @@ class GitHubClient:
         if wait > cap:
             log.warning(
                 "github rate limit wait exceeds cap",
-                extra={"ctx": {"path": path, "resource": resource, "wait": round(wait, 3)}},
+                extra={"ctx": {"resource": resource, "wait": round(wait, 3)}},
             )
             raise RateLimitExhaustedError(
                 f"rate limit wait of {wait:.0f}s for {resource} ({path}) exceeds cap of {cap:.0f}s"

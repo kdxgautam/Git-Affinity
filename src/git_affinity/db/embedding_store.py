@@ -275,6 +275,24 @@ _DOC_COLUMNS = (
     DOCS.c.source_content_hash,
 )
 
+# Defence in depth if a web or worker caller forgets its per-scope ceiling.
+# Other operator-initiated CLI/benchmark work has independent explicit budgets.
+_PUBLIC_DAY_LIMITS: Final = {
+    "search": Decimal("0.10"),
+    "catalogue-daily-gemini": Decimal("0.10"),
+    "recommend-external": Decimal("0.50"),
+}
+_PUBLIC_DAY_TOTAL: Final = sum(_PUBLIC_DAY_LIMITS.values(), Decimal(0))
+
+
+def _budget_blocked(reason: str) -> SpendLimitExceededError:
+    logger.warning(
+        "embedding reservation refused",
+        extra={"ctx": {"event": "embedding_budget_exhausted", "reason": reason}},
+    )
+    return SpendLimitExceededError(reason)
+
+
 _SPENT_CASE = (
     "CASE WHEN status = 'committed' THEN actual_usd "
     "WHEN status IN ('reserved', 'unknown') THEN estimated_usd ELSE 0 END"
@@ -676,17 +694,37 @@ class PostgresEmbeddingStore:
             spent_total = Decimal(totals["total"])
             spent_run = Decimal(totals["run_total"])
             if spent_total + estimate > total_limit:
-                raise SpendLimitExceededError(
+                raise _budget_blocked(
                     f"total spend limit ${total_limit} reached "
                     f"(counted ${spent_total}, requested ${estimate})"
                 )
             if spent_run + estimate > run_limit:
-                raise SpendLimitExceededError(
+                raise _budget_blocked(
                     f"per-run spend limit ${run_limit} reached "
                     f"(run counted ${spent_run}, requested ${estimate})"
                 )
-            if daily_scope_limit_usd is not None:
-                daily_limit = _limit(daily_scope_limit_usd, "daily_scope_limit_usd")
+            scope = await conn.scalar(select(EMB_RUNS.c.scope).where(EMB_RUNS.c.id == run_id))
+            daily_limit = (
+                _limit(daily_scope_limit_usd, "daily_scope_limit_usd")
+                if daily_scope_limit_usd is not None
+                else None
+            )
+            if scope in _PUBLIC_DAY_LIMITS:
+                public_cap = _PUBLIC_DAY_LIMITS[scope]
+                daily_limit = (
+                    min(public_cap, daily_limit) if daily_limit is not None else public_cap
+                )
+                spent_today = await conn.scalar(
+                    text(
+                        f"SELECT COALESCE(SUM({_SPENT_CASE}),0) FROM spend_ledger "  # noqa: S608
+                        "WHERE created_at >= date_trunc('day',now(),'UTC') "
+                        "AND run_id IN (SELECT id FROM embedding_runs WHERE scope=ANY(:scopes))"
+                    ),
+                    {"scopes": list(_PUBLIC_DAY_LIMITS)},
+                )
+                if Decimal(spent_today or 0) + estimate > _PUBLIC_DAY_TOTAL:
+                    raise _budget_blocked("global daily spend limit reached")
+            if daily_limit is not None:
                 daily = await conn.scalar(
                     text(
                         f"SELECT COALESCE(SUM({_SPENT_CASE}), 0) FROM spend_ledger "  # noqa: S608
@@ -697,7 +735,7 @@ class PostgresEmbeddingStore:
                     {"run_id": run_id},
                 )
                 if Decimal(daily or 0) + estimate > daily_limit:
-                    raise SpendLimitExceededError("daily spend limit reached")
+                    raise _budget_blocked("daily spend limit reached")
             ledger_id = await conn.scalar(
                 pg_insert(LEDGER)
                 .values(

@@ -11,7 +11,7 @@ Endpoints:
 The GitHub access token is used for one profile request and then revoked; it is never
 stored, logged or sent to the browser. The session cookie is
 base64url(json payload) "." base64url(HMAC-SHA256(SESSION_SECRET, payload)), verified with
-a constant-time comparison and an expiry check on every read. Sign-in is disabled
+a constant-time comparison, expiry check and revocable session registry. Sign-in is disabled
 (503 / unauthenticated) unless GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_SECRET
 are configured.
 """
@@ -35,8 +35,22 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.background import BackgroundTask
 
+from git_affinity.api.insights import VISITOR_COOKIE, record, visitor_key
+from git_affinity.api.insights import router as insights_router
 from git_affinity.config import Settings, get_settings
+from git_affinity.db.sessions import (
+    SessionScope as SessionScope,
+)
+from git_affinity.db.sessions import (
+    erase_account,
+    hidden_repositories,
+    register_session,
+    revoke_session,
+    verify_session,
+)
 from git_affinity.recommend.preferences import Preferences, load_preferences, save_preferences
 
 log = logging.getLogger("git_affinity.api.auth")
@@ -61,6 +75,7 @@ auth_state: dict[str, Any] = {}
 
 def configure(engine: Any) -> None:
     auth_state["engine"] = engine
+    auth_state["quota_engine"] = engine
 
 
 def _settings() -> Settings:
@@ -127,7 +142,13 @@ def _sign(secret: bytes, payload: str) -> str:
 
 
 def encode_session(secret: bytes, user: SessionUser) -> str:
-    body = {"uid": user.uid, "login": user.login, "avatar": user.avatar, "exp": user.exp}
+    body = {
+        "uid": user.uid,
+        "login": user.login,
+        "avatar": user.avatar,
+        "exp": user.exp,
+        "nonce": secrets.token_hex(24),
+    }
     payload = _b64e(json.dumps(body, separators=(",", ":")).encode())
     return f"{payload}.{_sign(secret, payload)}"
 
@@ -163,7 +184,7 @@ def decode_session(secret: bytes, value: str, now: float | None = None) -> Sessi
 
 
 def current_user(request: Request) -> SessionUser | None:
-    """The signed-in user from a valid, unexpired session cookie, else None."""
+    """Verify signature only. Endpoints must use session_user to check revocation."""
     value = request.cookies.get(SESSION_COOKIE)
     if not value:
         return None
@@ -171,6 +192,26 @@ def current_user(request: Request) -> SessionUser | None:
     if cfg is None:
         return None
     return decode_session(cfg.session_secret, value)
+
+
+async def issue_session(engine: AsyncEngine, user: SessionUser, cookie: str) -> str:
+    return await register_session(engine, user.uid, user.login, user.exp, cookie)
+
+
+async def session_user(request: Request) -> SessionUser | None:
+    user = current_user(request)
+    if user is None:
+        return None
+    actor = await verify_session(auth_state["engine"], request.cookies[SESSION_COOKIE])
+    if not actor:
+        return None
+    request.state.actor = actor
+    return user
+
+
+async def visible_recommendations(user: SessionUser, results: list[Any]) -> list[Any]:
+    hidden = await hidden_repositories(auth_state["engine"], user.uid)
+    return [r for r in results if r.repository_id not in hidden]
 
 
 def _is_https(request: Request) -> bool:
@@ -300,6 +341,11 @@ async def github_callback(
         raise HTTPException(status_code=400, detail="Invalid or expired sign-in state.")
     if not code or len(code) > 200:
         raise HTTPException(status_code=400, detail="Missing authorization code.")
+    from git_affinity.api.limits import allow, client_identity
+
+    quota = auth_state.get("quota_engine")
+    if quota is not None and not await allow(quota, "oauth", client_identity(request)):
+        raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.")
     try:
         profile = await _exchange_and_fetch(cfg, code, _redirect_uri(request, cfg))
     except (httpx.HTTPError, ValueError) as exc:
@@ -307,16 +353,31 @@ async def github_callback(
     if profile is None:
         return _failed(request, "exchange")
     uid, login, avatar = profile.get("id"), profile.get("login"), profile.get("avatar_url")
-    if not isinstance(uid, int) or not isinstance(login, str) or not _LOGIN.match(login):
+    if (
+        type(uid) is not int
+        or not 0 < uid < 2**63
+        or not isinstance(login, str)
+        or not _LOGIN.fullmatch(login)
+    ):
         return _failed(request, "profile")
-    if not (isinstance(avatar, str) and avatar.startswith("https://")):
+    if not (
+        isinstance(avatar, str)
+        and avatar.startswith("https://avatars.githubusercontent.com/")
+        and len(avatar) <= 512
+    ):
         avatar = None
     user = SessionUser(uid, login, avatar, int(time.time()) + cfg.max_age)
-    response = RedirectResponse(DONE_URL, status_code=302)
+    cookie = encode_session(cfg.session_secret, user)
+    actor = await issue_session(auth_state["engine"], user, cookie)
+    response = RedirectResponse(
+        DONE_URL,
+        status_code=302,
+        background=BackgroundTask(record, auth_state["engine"], actor, True, [{"event": "signin"}]),
+    )
     _clear(response, request, STATE_COOKIE)
     response.set_cookie(
         SESSION_COOKIE,
-        encode_session(cfg.session_secret, user),
+        cookie,
         max_age=cfg.max_age,
         path="/",
         secure=_is_https(request),
@@ -331,6 +392,8 @@ async def github_callback(
 @router.post("/auth/logout", status_code=204, include_in_schema=False)
 async def logout(request: Request) -> Response:
     _require_fetch_header(request)
+    if current_user(request):
+        await revoke_session(auth_state["engine"], request.cookies[SESSION_COOKIE])
     response = Response(status_code=204)
     _clear(response, request, SESSION_COOKIE)
     return response
@@ -345,7 +408,7 @@ async def saved_preferences(user: SessionUser) -> Preferences | None:
 
 @router.get("/api/me")
 async def me(request: Request) -> JSONResponse:
-    user = current_user(request)
+    user = await session_user(request)
     if user is None:
         body: dict[str, Any] = {
             "authenticated": False,
@@ -363,12 +426,15 @@ async def me(request: Request) -> JSONResponse:
             "preferences": None if prefs is None else prefs.model_dump(),
             "signin_available": True,
         }
-    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+    response = JSONResponse(body, headers={"Cache-Control": "no-store"})
+    if user is None and SESSION_COOKIE in request.cookies:
+        _clear(response, request, SESSION_COOKIE)
+    return response
 
 
 @router.put("/api/me/preferences")
 async def put_preferences(request: Request) -> JSONResponse:
-    user = current_user(request)
+    user = await session_user(request)
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
     _require_fetch_header(request)
@@ -382,3 +448,24 @@ async def put_preferences(request: Request) -> JSONResponse:
         return JSONResponse({"detail": errors}, status_code=422)
     saved = await save_preferences(auth_state["engine"], user.uid, user.login, prefs)
     return JSONResponse(saved.model_dump(), headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/api/me", status_code=204)
+async def delete_account(request: Request) -> Response:
+    _require_fetch_header(request)
+    user = await session_user(request)
+    if user is None:
+        raise HTTPException(401, "Sign in with GitHub first.")
+    if request.headers.get("X-Confirm-Login") != user.login:
+        raise HTTPException(409, "Your account changed. Reload before deleting.")
+    if not await erase_account(
+        auth_state["engine"], user.uid, request.cookies[SESSION_COOKIE], visitor_key(request)
+    ):
+        raise HTTPException(401, "Session expired.")
+    response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+    for name in (SESSION_COOKIE, STATE_COOKIE, VISITOR_COOKIE):
+        _clear(response, request, name)
+    return response
+
+
+router.include_router(insights_router)

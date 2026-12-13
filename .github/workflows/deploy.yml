@@ -98,4 +98,6 @@ jobs:
           }
           check "/api/health"
           check "/api/ready"
+          check "/privacy.html"
+          check "/terms.html"
           check "/api/search?q=voice%20agents&limit=3"

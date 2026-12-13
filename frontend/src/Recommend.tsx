@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ErrorNotice,
@@ -41,7 +42,7 @@ type RecommendResult = {
   activity_fetched_at?: string;
   user: string | null;
   mode: "profile" | "blended" | "cold_start" | "metadata" | "empty";
-  strategy: string;
+  strategy: string | null;
   profile: Profile | null;
   status?: { state: "ready" | "enriching"; total: number; done: number };
   results: Repo[];
@@ -76,6 +77,69 @@ const MODE_NOTES: Partial<Record<RecommendResult["mode"], string>> = {
   metadata: "These matches use the languages, topics and descriptions in your GitHub activity.",
 };
 
+function RecommendationFeedback({
+  repo,
+  position,
+  mode,
+  strategy,
+  onRemove,
+  onExpired,
+}: {
+  repo: Repo;
+  position: number;
+  mode: string;
+  strategy: string | null;
+  onRemove: (card: HTMLElement | null) => void;
+  onExpired: () => void;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState(false);
+  const [interested, setInterested] = useState(false);
+  const [error, setError] = useState("");
+  async function send(action: "interested" | "not_interested" | "hide") {
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/recommendations/feedback", {
+        method: "POST",
+        headers: { ...FETCH_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ action, position, mode, strategy, repository_id: repo.id }),
+      });
+      if (response.status === 401) onExpired();
+      else if (!response.ok) setError(await errorMessage(response));
+      else if (action === "interested") setInterested(true);
+      else onRemove(group.current?.closest("article") ?? null);
+    } catch {
+      setError("Could not save your choice. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="rec-feedback" ref={group} role="group" aria-label={`Feedback for ${repo.full_name}`}>
+      <button
+        type="button"
+        disabled={pending || interested}
+        className={interested ? "saved" : ""}
+        onClick={() => void send("interested")}
+      >
+        {interested ? "✓ Interested" : "Interested"}
+      </button>
+      <button type="button" disabled={pending} onClick={() => void send("not_interested")}>
+        Not interested
+      </button>
+      <button type="button" disabled={pending} onClick={() => void send("hide")}>
+        Hide<span className="sr-only"> repository</span>
+      </button>
+      {error && (
+        <span role="alert" className="err-text">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function Recommend({
   onSimilar,
   sessionExpired,
@@ -90,6 +154,9 @@ export default function Recommend({
   active: boolean;
 }) {
   const [language, setLanguage] = useState("");
+  const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const feedbackStatus = useRef<HTMLDivElement>(null);
+  const [feedbackNote, setFeedbackNote] = useState("");
   const [prefs, setPrefs] = useState({ interests: "", languages: "", topics: "" });
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -228,6 +295,7 @@ export default function Recommend({
 
   const r = rec.data?.user === me?.login ? rec.data : null;
   const p = r?.profile;
+  const count = r?.results.filter((repo) => !removed.has(repo.id)).length ?? 0;
 
   return (
     <>
@@ -241,8 +309,8 @@ export default function Recommend({
           <section className="mine" aria-labelledby="mine-title">
             <h2 id="mine-title">Find projects that fit you</h2>
             <p>
-              Sign in with GitHub to get suggestions based on your starred and owned repositories, then save the topics
-              and languages you want to explore.
+              Sign in with GitHub to get suggestions based on your public starred and owned repositories, then save the
+              topics and languages you want to explore.
             </p>
             {me?.signin_available === false ? (
               <p>GitHub sign-in is temporarily unavailable.</p>
@@ -317,7 +385,7 @@ export default function Recommend({
               {rec.loading
                 ? "Loading recommendations…"
                 : r &&
-                  `${r.results.length} ${r.results.length === 1 ? "recommendation" : "recommendations"} for @${r.user}` +
+                  `${count} ${count === 1 ? "recommendation" : "recommendations"} for @${r.user}` +
                     (p && (r.mode === "profile" || r.mode === "blended")
                       ? ` · based on ${p.starred} starred and ${p.owned} owned repositories (${p.catalog_matched} matched)`
                       : "") +
@@ -348,15 +416,40 @@ export default function Recommend({
                       {n}
                     </div>
                   ))}
-                  {r.results.length === 0 && (
+                  <div role="status" ref={feedbackStatus} tabIndex={-1} className="ok-text">
+                    {feedbackNote}
+                  </div>
+                  {count === 0 && (
                     <div className="notice">
                       No recommendations found. Try describing your interests or adding languages and topics.
                     </div>
                   )}
                   <div className="grid">
-                    {r.results.map((x) => (
-                      <RepoCard key={x.id} repo={x} onSimilar={onSimilar} />
-                    ))}
+                    {r.results.map((x, i) =>
+                      removed.has(x.id) ? null : (
+                        <RepoCard key={x.id} repo={x} onSimilar={onSimilar} recommendationPosition={i + 1}>
+                          <RecommendationFeedback
+                            repo={x}
+                            position={i + 1}
+                            mode={r.mode}
+                            strategy={r.strategy}
+                            onExpired={onExpired}
+                            onRemove={(activeCard) => {
+                              if (
+                                activeCard &&
+                                (document.activeElement === document.body ||
+                                  activeCard.contains(document.activeElement))
+                              ) {
+                                const neighbor = activeCard.nextElementSibling ?? activeCard.previousElementSibling;
+                                (neighbor?.querySelector<HTMLElement>(".stretched") ?? feedbackStatus.current)?.focus();
+                              }
+                              setRemoved((prev) => new Set(prev).add(x.id));
+                              setFeedbackNote(`${x.full_name} removed from For You.`);
+                            }}
+                          />
+                        </RepoCard>
+                      ),
+                    )}
                   </div>
                 </>
               )
@@ -383,6 +476,7 @@ export function Explore({ similarRequest, active }: { similarRequest: SimilarReq
   function runSimilar(value: string, lang = language) {
     const v = value.trim();
     if (!v) return;
+    track("similar");
     submitted.current = v;
     const params = new URLSearchParams({ repo: v, limit: "12" });
     if (lang) params.set("language", lang);
@@ -476,6 +570,9 @@ export function Explore({ similarRequest, active }: { similarRequest: SimilarReq
           <Skeleton count={3} />
         ) : (
           <div className="grid">
+            {popular.data?.results.length === 0 && (
+              <div className="notice">No popular projects found. Try another language.</div>
+            )}
             {popular.data?.results.map((x) => (
               <RepoCard key={x.id} repo={x} onSimilar={selectSimilar} />
             ))}

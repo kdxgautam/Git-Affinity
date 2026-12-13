@@ -28,7 +28,7 @@ All resources are in GCP project `project-2d06ae6e-1f76-495e-809` (number 765180
 - `.github/workflows/ci.yml` runs on pushes and pull requests to `main`. Newer runs on the same ref cancel older ones.
   - The `python` job starts a `pgvector/pgvector:pg17` service container with database `git_affinity_test` on `localhost:55432`. The migrations create the extensions. The job then runs `uv sync --frozen`, `ruff check`, `ruff format --check`, `mypy` and `pytest -q`. The unit tests use dummy settings and never read `.env*`. The `live` tests are skipped. No secrets are used.
   - The `frontend` job runs `npm ci`, `npm run build`, installs Playwright Chromium and runs `npm run test:e2e`. The e2e tests mock every API route.
-- `.github/workflows/deploy.yml` runs after a successful CI run for a push to `main` (`workflow_run`). It can also be started by hand (`workflow_dispatch`). It checks out the commit that CI tested and authenticates through WIF. It then builds and pushes `app:<short-sha>` and runs `gcloud run services update git-affinity --image=... --update-env-vars=GIT_COMMIT=<short-sha>`, which changes only the image and `GIT_COMMIT`. Finally it checks that `/api/health` and `/api/search?q=voice%20agents&limit=3` return 200. Deployments are serialized and never cancelled.
+- `.github/workflows/deploy.yml` runs after a successful CI run for a push to `main` (`workflow_run`). It can also be started by hand (`workflow_dispatch`). It checks out the commit that CI tested and authenticates through WIF. It then builds and pushes `app:<short-sha>` and runs `gcloud run services update git-affinity --image=... --update-env-vars=GIT_COMMIT=<short-sha>`, with concurrency 12 and max instances 2. It also updates the drain and catalogue job images. Finally it checks that `/api/health`, `/api/ready`, the policy pages and `/api/search?q=voice%20agents&limit=3` return 200. Deployments are serialized and never cancelled.
 
 ### Repository variables
 
@@ -59,3 +59,54 @@ gcloud run services update-traffic git-affinity --region asia-southeast1 --to-re
 ```
 
 After a rollback, traffic stays pinned to that revision. Later deployments, from CI or by hand, create new revisions that receive 0% of traffic, and the smoke test then checks the pinned revision. When the fix is deployed, send traffic to the newest revision again with `gcloud run services update-traffic git-affinity --region asia-southeast1 --to-latest`.
+
+
+## Public beta rollout and operations
+
+Use the direct connection from an operator environment and run
+`uv run git-affinity db migrate` before switching traffic. M17 adds tables
+in 0012_launch and 0013_abuse. The web service uses pooled SQL. Do not
+grant the public API database migration privileges just to automate this step.
+Old cookies require a new sign-in. Keep the GitHub callback, public origin
+and canonical URL aligned. To use another domain set the Docker build argument
+`VITE_SITE_ORIGIN=https://your-host`, update the callback and verify TLS first.
+
+The daily catalogue job runs at 03:15 UTC with `ingest maintain --apply
+--gemini-daily-usd 0.10`. It also cleans up expired data. Keep the daily
+schedule independent of the hourly drain. Check last successful executions,
+scheduler attempts, coverage_gap and the spend ledger after deploying.
+
+The dashboard and policies in ops/monitoring scope to the production region.
+Attach the existing verified email channel when provisioning the policies.
+The beta policy watches dependency and quota events and incomplete indexing.
+The latency policy watches sustained p95 latency. A service-specific exclusion
+on the default logging sink drops new API, OAuth and query-bearing Cloud Run
+request records. Retain structured timings. Check other sinks separately.
+
+For private export use a protected workstation and a private directory outside
+the repository. Set `umask 077`, then run
+`uv run git-affinity launch feedback --limit 100 > feedback.jsonl`.
+Paginate using `--before` with the last ID. Delete copies promptly.
+The report command returns aggregate event counts without messages.
+
+### Incident response
+
+- **GitHub outage.** Check provider status and quota warnings. Leave public
+  search enabled. Pause the drain and discovery schedule during sustained
+  failures. Sign-in may fail and cached activity can be used for seven days.
+  Resume both schedules and verify cleanup on recovery.
+- **Gemini outage or unexpected spend.** Set PUBLIC_SEMANTIC_EMBEDDING=false
+  and PUBLIC_DAILY_EXTERNAL_EMBED_USD=0 on the service. Pause the hourly drain
+  and remove the catalogue job's Gemini flag. Check reserved and unknown
+  charges with `git-affinity embed status` before resuming. Keep keyword search.
+- **Neon outage.** Compare health with readiness, verify pooled and direct
+  endpoints and inspect pool timeouts. Pause workers, avoid reconnect storms,
+  and verify a cached query and session lookup before resuming.
+- **Traffic spike.** Compare 429s with 5xx, CPU and pool_peak. Keep the two
+  instance ceiling. Shed uncached inference first. Check for shared-IP effects.
+- **Broken deployment.** Review the failing revision and CI smoke tests.
+  Use the traffic rollback procedure only to a compatible image. If returning
+  to M16, disable sign-in or rotate the session signing secret before routing
+  traffic, since old code cannot enforce revoked sessions. Leave the additive
+  tables intact. Restore both worker images separately and verify readiness,
+  deletion, scheduler state and the next successful executions.

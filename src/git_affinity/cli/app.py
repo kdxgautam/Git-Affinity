@@ -48,6 +48,9 @@ app.add_typer(dataset_app, name="dataset")
 
 
 def _register_m2() -> None:
+    from git_affinity.cli.launch import launch_app
+
+    app.add_typer(launch_app, name="launch")
     from git_affinity.cli.m2 import embed_app, eval_app, features_app
 
     app.add_typer(features_app, name="features")
@@ -295,6 +298,10 @@ def maintain_catalogue(
             _engine(settings) as engine,
             GitHubClient(settings, budget=RequestBudget(max_requests)) as client,
         ):
+            if apply:
+                from git_affinity.cli.launch import purge_expired
+
+                await purge_expired(engine)
             result = await maintain(
                 engine,
                 settings,

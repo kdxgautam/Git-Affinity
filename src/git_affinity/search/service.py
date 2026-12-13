@@ -25,6 +25,7 @@ Pagination limitations (R10.5):
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import json
@@ -165,7 +166,15 @@ class QueryVectorSource(Protocol):
 class ProviderQueryVectors:
     """`QueryVectorSource` over an M2 provider and `PostgresEmbeddingStore`."""
 
-    def __init__(self, settings: Settings, provider: Any, store: Any) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        provider: Any,
+        store: Any,
+        *,
+        public_engine: AsyncEngine | None = None,
+    ) -> None:
+        self._public_engine = public_engine
         self._settings = settings
         self._provider = provider
         self._store = store
@@ -184,9 +193,37 @@ class ProviderQueryVectors:
     async def embed(self, texts: Sequence[str]) -> dict[str, list[float]]:
         from git_affinity.eval.harness import embed_queries
 
-        return await embed_queries(
-            self._settings, self._provider, self._store, list(texts), scope="search"
-        )
+        if self._public_engine is None:
+            return await embed_queries(
+                self._settings, self._provider, self._store, list(texts), scope="search"
+            )
+
+        from git_affinity.api.limits import allow
+        from git_affinity.db.abuse import claim
+
+        # Public searches and recommendation interests share the same cache and cap.
+        # Use the provider's canonical input hash so equivalent texts cannot race.
+        result: dict[str, list[float]] = {}
+        for phrase in dict.fromkeys(texts):
+            digest = (await self._provider.prepare_query(phrase)).input_sha256
+            async with claim(self._public_engine, self.space_key + ":query", [digest]) as owned:
+                if not owned:
+                    # Briefly let the owner finish; otherwise use existing fallback.
+                    for delay in (0.1, 0.2, 0.4):
+                        await asyncio.sleep(delay)
+                        result.update(await self.lookup([phrase]))
+                        if phrase in result:
+                            break
+                    continue
+                result.update(await self.lookup([phrase]))
+                if phrase in result or not await allow(self._public_engine, "query", ""):
+                    continue
+                result.update(
+                    await embed_queries(
+                        self._settings, self._provider, self._store, [phrase], scope="search"
+                    )
+                )
+        return result
 
 
 @contextlib.contextmanager

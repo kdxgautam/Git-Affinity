@@ -281,4 +281,7 @@ async def maintain(
             if result["gemini"]["status"] != "completed":
                 result["failed"] = True
         result.update(await catalogue_stats(engine))
+        result["coverage_gap"] = result["repositories"] - min(
+            result["semantic_indexed"], result["keyword_indexed"]
+        )
         return result

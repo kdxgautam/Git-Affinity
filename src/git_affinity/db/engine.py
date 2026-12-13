@@ -172,6 +172,7 @@ def create_engine(
         pool_size=pool_size,
         max_overflow=max(2, pool_size // 2),
         pool_timeout=pool_timeout,
+        hide_parameters=True,
         pool_pre_ping=True,
         pool_recycle=1800,
         echo=echo,

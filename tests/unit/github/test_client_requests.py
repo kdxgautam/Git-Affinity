@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from git_affinity.config import Settings
-from git_affinity.errors import MalformedResponseError
+from git_affinity.errors import MalformedResponseError, PermanentGitHubError
 from git_affinity.github import GitHubClient
 from git_affinity.schemas.protocols import GitHubClientProtocol
 from tests.fixtures.factories import (
@@ -303,3 +303,20 @@ async def test_stable_repository_identity(build_client: BuildClient) -> None:
     assert recorder.requests[0].url.path == "/repositories/5001"
     with pytest.raises(MalformedResponseError, match="id mismatch"):
         await client.repository_by_id(99)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "https://other.example/repo",
+        "http://api.github.com/repo",
+        "https://api.github.com:4433/repo",
+    ],
+)
+async def test_redirect_must_stay_on_configured_origin(
+    build_client: BuildClient, target: str
+) -> None:
+    client, recorder, _ = build_client(sequence(httpx.Response(302, headers={"Location": target})))
+    with pytest.raises(PermanentGitHubError, match="configured API origin"):
+        await client.get_repository("acme-labs", "widget")
+    assert recorder.calls == client.stats.requests == 1

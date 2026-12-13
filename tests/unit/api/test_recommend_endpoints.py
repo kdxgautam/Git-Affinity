@@ -65,6 +65,8 @@ class FakeRS:
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> tuple[httpx.AsyncClient, FakeRS]:
+    from unittest.mock import AsyncMock
+
     rs = FakeRS()
 
     async def no_prefs(_user: SessionUser) -> None:
@@ -73,9 +75,11 @@ def client(monkeypatch: pytest.MonkeyPatch) -> tuple[httpx.AsyncClient, FakeRS]:
     monkeypatch.setitem(api.state, "recommend", rs)
     monkeypatch.setattr(api, "limits", api._Limits())
     monkeypatch.setattr(
-        auth, "current_user", lambda _request: SessionUser(7, "octocat", None, 9999999999)
+        auth, "session_user", AsyncMock(return_value=SessionUser(7, "octocat", None, 9999999999))
     )
     monkeypatch.setattr(auth, "saved_preferences", no_prefs)
+    monkeypatch.setitem(auth.auth_state, "engine", object())
+    monkeypatch.setattr(auth, "hidden_repositories", AsyncMock(return_value=set()))
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://t"), rs
 
 

@@ -74,7 +74,10 @@ async def ensure_job(engine: AsyncEngine, login: str, refs: list[RepoRef]) -> di
     """Queue `refs` for `login` unless a job is already queued or running (dedup).
     A finished job is replaced only when there is new work."""
     payload = json.dumps([asdict(r) | {"topics": list(r.topics)} for r in refs])
+    from git_affinity.db.sessions import guard_write
+
     async with engine.begin() as conn:
+        await guard_write(conn)
         await conn.execute(
             text(
                 "INSERT INTO recommend_jobs (login, state, total, done, failed, pending) "

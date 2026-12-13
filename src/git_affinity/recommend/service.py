@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -55,11 +57,33 @@ class RecommendationService:
         cached = await P.load_cached(self.engine, login)
         if cached is not None:
             return cached
-        async with self.github() as gh:
-            act = await P.fetch_activity(gh, login)
-        if act.items:  # never cache a failed fetch
-            await P.save_cached(self.engine, act)
-        return act
+        from git_affinity.api.limits import allow
+        from git_affinity.db.abuse import claim
+
+        async with claim(self.engine, "profile", [login.lower()]) as owned:
+            if not owned:
+                for delay in (0.1, 0.3, 0.6, 1.0):
+                    await asyncio.sleep(delay)
+                    cached = await P.load_cached(self.engine, login)
+                    if cached is not None:
+                        return cached
+            cached = await P.load_cached(self.engine, login)
+            if cached is not None:
+                return cached
+            act = None
+            if owned and await allow(self.engine, "profile", login.lower()):
+                async with self.github() as gh:
+                    act = await P.fetch_activity(gh, login)
+                if act.items:
+                    await P.save_cached(self.engine, act)
+                    return act
+                if act.complete:  # genuinely empty GitHub profile
+                    return act
+            stale = await P.load_cached(self.engine, login, ttl=timedelta(days=7))
+            if stale is not None:
+                stale.notes.append("GitHub refresh unavailable. Using saved public activity.")
+                return stale
+            return act or P.Activity(login, [], False, ["Profile refresh temporarily unavailable."])
 
     def _reuse_only(self) -> Callable[[list[P.RepoRef]], Any]:
         """Existing external vectors only: the request path never embeds repositories."""
@@ -217,7 +241,7 @@ class RecommendationService:
             except NotFoundError:
                 raise RepositoryNotFoundError(full) from None
             ref = P._ref(repo, "starred", None)
-            if repo.private:
+            if repo.private or repo.visibility not in (None, "public"):
                 raise RepositoryNotFoundError(full)
             allow = limits.allow_external
             if limits.daily_external_usd is not None:

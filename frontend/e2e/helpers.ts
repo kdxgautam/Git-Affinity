@@ -32,7 +32,7 @@ export const explained = (id: number) =>
 export const recs = (extra: Record<string, unknown> = {}) => ({
   user: "octocat",
   mode: "profile",
-  strategy: "profile",
+  strategy: "weighted_recency",
   profile: { starred: 10, owned: 3, catalog_matched: 5, external_embedded: 2, external_reused: 0, external_skipped: 0, complete: true, cached: false, notes: [] },
   status: { state: "ready", total: 0, done: 0 },
   results: [explained(1), explained(2)],
@@ -51,6 +51,7 @@ export async function mockApi(page: Page, overrides: Record<string, unknown> = {
   const calls: Request[] = [];
   const defaults: Record<string, unknown> = {
     "/api/me": anonymous,
+    "/api/events": (route: Route) => route.fulfill({ status: 204 }),
     "/api/stats": { repositories: 1000, organizations: 50, semantic_indexed: 900, keyword_indexed: 1000 },
     "/api/search": (route: Route, req: Request) => {
       const q = new URL(req.url()).searchParams.get("q");

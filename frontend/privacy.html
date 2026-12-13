@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — GitAffinity</title>
+    <meta
+      name="description"
+      content="How GitAffinity uses public GitHub activity, preferences, feedback and cookies, and how to delete your account data."
+    />
+    <link rel="canonical" href="__SITE_ORIGIN__/privacy.html" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main class="page policy">
+      <a href="/"><img src="/brand/gitaffinity-wordmark-dark.svg" alt="GitAffinity home" height="32" /></a>
+      <h1>Privacy Policy</h1>
+      <p class="sub">Public beta · 13 December 2026</p>
+      <p>
+        You can search and explore projects without signing in. For You uses your public GitHub activity and the
+        interests you choose to share.
+      </p>
+      <h2>What happens when you sign in</h2>
+      <p>
+        GitHub supplies your account ID, username and avatar URL. We use your OAuth access token to fetch your public
+        profile, then request revocation and discard the token. We do not request access to private repositories.
+      </p>
+      <p>
+        We compare public repositories you own or have starred with projects in our catalogue. We use repository
+        details, languages, topics and the timing of your activity to suggest projects and explain matches. We can
+        refresh cached activity after 24 hours. Cached profiles and background jobs are scheduled for removal after 30
+        days.
+      </p>
+      <p>
+        We keep your GitHub account ID, username and a pseudonymous account key until deletion. We keep your saved
+        interests, languages, topics and recommendation choices until you change them or delete your data. Choices
+        include the project, your action, its position and how the recommendation was generated. Choosing Not interested
+        or Hide removes the project from future For You results.
+      </p>
+      <h2>Search and service providers</h2>
+      <p>
+        GitAffinity runs on Google Cloud and stores data in Neon PostgreSQL. We use GitHub for public repository data
+        and sign-in. We may send your search, preferences and public repository content to Gemini on Google Cloud Vertex
+        AI to calculate numerical representations used to compare projects. Shared repository records, content, hashes
+        and cached vectors can remain indefinitely.
+      </p>
+      <p>
+        A shared search link contains the query and filters. Hosting logs can include IP addresses, request URLs and
+        error information. Keep private information out of searches, interests and feedback.
+      </p>
+      <h2>Cookies and first-party analytics</h2>
+      <p>
+        We use short-lived identifiers derived from connection information or account details to limit abuse. We use
+        cookies to validate sign-in, maintain a signed session for up to 30 days and recognise returning browsers with a
+        random identifier for up to 30 days. We use pseudonymous identifiers to count signed-in and anonymous visitors
+        separately.
+      </p>
+      <p>
+        We measure visits, sign-ins, searches, empty results, repository and issue clicks, similar project lookups,
+        contribution guide opens, recommendation views and clicks, and feedback submissions. Events can include
+        repository IDs and result positions. We keep events for 90 days and do not send them to third-party analytics
+        services. A click does not count as an endorsement.
+      </p>
+      <h2>Feedback and deletion</h2>
+      <p>
+        Feedback messages and categories go to the project maintainer for review. We keep them for up to 180 days. You
+        can send a message without signing in. Messages sent while signed in are linked to your account.
+      </p>
+      <p>
+        To remove your GitAffinity data, sign in and choose <strong>Delete my data</strong> at the bottom of the app.
+        Confirm to remove your saved preferences, cached profile, background jobs, recommendation choices, linked
+        feedback and associated analytics. This signs you out. It leaves your GitHub account and shared public
+        repository data intact. This also clears feedback and analytics linked by the current browser’s visitor cookie.
+        We cannot identify anonymous activity from other browsers through your account.
+      </p>
+      <p>
+        Cleanup runs periodically. Standard Google Cloud logs are retained for 30 days. Separate audit logs and backups
+        follow the hosting providers’ retention schedules.
+      </p>
+      <footer>
+        <a href="/">GitAffinity</a><a href="/terms.html">Terms of Use</a
+        ><a href="/?feedback=1">Contact &amp; feedback</a>
+      </footer>
+    </main>
+  </body>
+</html>

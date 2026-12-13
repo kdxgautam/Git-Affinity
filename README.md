@@ -51,6 +51,19 @@ Screenshots show the current interface with representative repository data.
 - **Cold start:** signed-in users can save interests, languages and topics when their
   GitHub activity provides too little signal.
 
+## Public beta
+
+Read the [privacy notice](frontend/privacy.html) and [terms](frontend/terms.html).
+Use **Contact & feedback** in the footer for private suggestions and bug reports.
+Signed-in users can delete their data from the footer. **Interested** records
+a preference. **Not interested** and **Hide repository** suppress the project
+in For You. These choices do not train a model.
+
+Operator-only reporting uses database credentials. Run
+`uv run git-affinity launch report` for anonymous and signed-in activity, or
+`uv run git-affinity launch feedback --limit 100` for private JSON Lines.
+See [deployment and incident response](docs/deployment.md) before publishing.
+
 ## Architecture
 
 ```mermaid
@@ -237,7 +250,7 @@ requests per instance and scales to two instances.
 - **Rate limits:** 30 requests per minute per client, plus per-user recommendation
   and progress-polling limits for signed-in sessions.
 - **Embedding spend:**
-  - per-instance daily cap on new query embeddings;
+  - shared query count cap plus local guards and a $0.10 daily query spend ceiling;
   - daily ledger limits for external profile enrichment ($0.50) and catalogue updates ($0.10);
   - global ledger total cap (`EMBED_MAX_COST_USD_TOTAL`), enforced atomically.
 - **Cost control:** bounded GitHub requests per call; the scale-to-zero service, with
@@ -262,7 +275,9 @@ requests per instance and scales to two instances.
   the hourly drain.
 - **Sign-in:** the GitHub OAuth app's callback URL must point at the production
   `/auth/github/callback`; otherwise personalised recommendations are unavailable.
-- **Usage limits:** the in-memory rate limiter is per instance (max 2 instances).
+- **Usage limits:** the early client limiter is per instance. PostgreSQL enforces shared
+  quotas for expensive calls, OAuth callbacks, feedback and analytics. Shared addresses
+  can encounter limits together. A daily budget can reduce available features.
 
 ## Repository layout
 

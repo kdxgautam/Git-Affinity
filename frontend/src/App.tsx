@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { discardEvents, track } from "./analytics";
+import { DeleteAccount, Feedback } from "./Feedback";
 import Recommend, { Explore, type Me, type SimilarRequest } from "./Recommend";
 import { ErrorNotice, FETCH_HEADERS, LanguageSelect, RepoCard, Skeleton, useApi, type Repo } from "./shared";
 
@@ -41,6 +43,10 @@ export default function App() {
   const submitted = useRef("");
   const paging = useRef(false);
   const [meFailed, setMeFailed] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState("");
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
+  const sessionMessage = useRef<HTMLParagraphElement>(null);
+  const sessionCheck = useRef<AbortController | null>(null);
   const [expired, setExpired] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -49,10 +55,35 @@ export default function App() {
   const search = useApi<SearchResult>();
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ search: null, explore: null, recommend: null });
 
-  const expire = useCallback(() => {
-    setExpired(true);
+  const clearSession = useCallback(() => {
+    sessionCheck.current?.abort();
+    discardEvents();
+    setMeFailed(false);
     setMe({ authenticated: false, login: null, avatar_url: null, preferences: null });
   }, []);
+
+  const expire = useCallback(() => {
+    clearSession();
+    setExpired(true);
+  }, [clearSession]);
+
+  function signedOut(deleted = false) {
+    clearSession();
+    sessionChannel.current?.postMessage("signed-out");
+    setSessionNotice(deleted ? "Your GitAffinity data has been deleted." : "Signed out.");
+  }
+
+  useEffect(() => {
+    if (sessionNotice) sessionMessage.current?.focus();
+  }, [sessionNotice]);
+
+  useEffect(() => {
+    const suffix =
+      tab === "recommend" ? "For You" : tab === "explore" ? "Explore" : "Find open source worth contributing to";
+    document.title = "GitAffinity — " + suffix;
+    const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (robots) robots.content = tab === "recommend" ? "noindex,nofollow" : "index,follow";
+  }, [tab]);
 
   useEffect(() => {
     function onHash() {
@@ -81,14 +112,42 @@ export default function App() {
 
   const loadMe = useCallback(() => {
     setMeFailed(false);
-    fetch("/api/me", { credentials: "same-origin" })
+    sessionCheck.current?.abort();
+    const ctrl = new AbortController();
+    sessionCheck.current = ctrl;
+    fetch("/api/me", { credentials: "same-origin", signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((user) => {
+        if (ctrl.signal.aborted) return;
         if (user) setMe(user);
         else setMeFailed(true);
       })
-      .catch(() => setMeFailed(true));
+      .catch(() => {
+        if (!ctrl.signal.aborted) setMeFailed(true);
+      });
   }, []);
+
+  useEffect(() => {
+    // Drop personalised state when returning from a cached page or signing out in another tab.
+    function restored(e: PageTransitionEvent) {
+      if (e.persisted) {
+        setMe(null);
+        loadMe();
+      }
+    }
+    window.addEventListener("pageshow", restored);
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("ga-session") : null;
+    sessionChannel.current = channel;
+    if (channel)
+      channel.onmessage = () => {
+        clearSession();
+        setSessionNotice("Signed out in another tab.");
+      };
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      channel?.close();
+    };
+  }, [clearSession, loadMe]);
 
   useEffect(() => {
     loadMe();
@@ -120,10 +179,13 @@ export default function App() {
   }
 
   async function signOut() {
-    await fetch("/auth/logout", { method: "POST", headers: FETCH_HEADERS, credentials: "same-origin" }).catch(
-      () => null,
-    );
-    loadMe();
+    const response = await fetch("/auth/logout", {
+      method: "POST",
+      headers: FETCH_HEADERS,
+      credentials: "same-origin",
+    }).catch(() => null);
+    if (response?.ok) signedOut();
+    else setSessionNotice("Sign-out could not be confirmed. Check your connection and try again.");
   }
 
   function run(q: string, values = filters, push = true) {
@@ -166,6 +228,12 @@ export default function App() {
   const result = search.data;
   const empty = result && result.results.length === 0 && !result.exact_match;
   const results = result?.results.filter((r) => r.id !== result.exact_match?.id) ?? [];
+
+  useEffect(() => {
+    if (!result || paging.current) return;
+    track("search");
+    if (empty) track("zero_results");
+  }, [result, empty]);
 
   const count = results.length + (result?.exact_match ? 1 : 0);
   return (
@@ -215,6 +283,11 @@ export default function App() {
         </div>
       </header>
 
+      {sessionNotice && (
+        <p className="notice small" role="status" ref={sessionMessage} tabIndex={-1}>
+          {sessionNotice}
+        </p>
+      )}
       <div id="panel-recommend" role="tabpanel" aria-labelledby="tab-recommend" hidden={tab !== "recommend"}>
         {meFailed ? (
           <ErrorNotice message="Could not check your sign-in. Please try again." onRetry={loadMe} />
@@ -237,11 +310,10 @@ export default function App() {
         <section className="hero">
           <h1>Find open-source projects worth contributing to</h1>
           <p className="sub">
-            Explore organisation-owned, openly licensed GitHub repositories
+            Discover repositories that match your skills, interests and GitHub activity.
             {stats
-              ? ` — ${stats.repositories.toLocaleString()} repositories from ${stats.organizations.toLocaleString()} organisations`
+              ? ` Search ${stats.repositories.toLocaleString()} open-source projects from ${stats.organizations.toLocaleString()} organisations.`
               : ""}
-            .
           </p>
           <form
             className="search"
@@ -351,7 +423,12 @@ export default function App() {
       </div>
 
       <footer>
-        Built with FastAPI, PostgreSQL + pgvector (Neon), Gemini Embedding 2 and React. Data from the GitHub REST API.
+        <Feedback signedIn={me?.authenticated === true} />
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms of Use</a>
+        {me?.authenticated && me.login && (
+          <DeleteAccount login={me.login} onExpired={expire} onDeleted={() => signedOut(true)} />
+        )}
       </footer>
     </div>
   );

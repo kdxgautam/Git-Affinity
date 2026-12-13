@@ -39,15 +39,17 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from git_affinity.api import auth
+from git_affinity.api.http_guard import SECURITY, HttpGuard
+from git_affinity.api.limits import allow, client_identity
 from git_affinity.config import get_settings
 from git_affinity.documents.sections import split_sections
 from git_affinity.errors import GitAffinityError
-from git_affinity.logging_config import configure_logging, redact
+from git_affinity.logging_config import configure_logging
 from git_affinity.schemas.embeddings import SectionKind
 from git_affinity.search.contract import SourceName, SourceStatus
 from git_affinity.search.filters import SearchFilters
@@ -118,8 +120,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         raise RuntimeError("DATABASE_URL is not configured")
     # Hybrid runs its four sources concurrently, one connection each.
     engine = create_engine(url.get_secret_value(), pool_size=8, pool_timeout=5)
+
+    @event.listens_for(engine.sync_engine, "checkout")
+    def pool_use(*_: Any) -> None:
+        pool: Any = engine.pool
+        state["pool_peak"] = max(state.get("pool_peak", 0), pool.checkedout())
+
     provider = build_provider("gemini", settings)
-    vectors = ProviderQueryVectors(settings, provider, PostgresEmbeddingStore(engine))
+    vectors = ProviderQueryVectors(
+        settings, provider, PostgresEmbeddingStore(engine), public_engine=engine
+    )
+    state["limit_engine"] = engine
     state["engine"] = engine
     auth.configure(engine)
     state["service"] = SearchService(
@@ -147,7 +158,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         state["service"],
         provider,
         PostgresEmbeddingStore(engine),
-        lambda: GitHubClient(gh_settings),
+        lambda: GitHubClient(gh_settings, public_engine=engine),
         vectors,
     )
     state["stats"] = (0.0, None)
@@ -158,6 +169,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        state.pop("limit_engine", None)
         await provider.aclose()
         await engine.dispose()
 
@@ -174,6 +186,8 @@ class ApiTiming:
             await self.app(scope, receive, send)
             return
         started = time.perf_counter()
+        if not self.active:
+            state["pool_peak"] = 0
         self.active += 1
         active = self.active
         status = 500
@@ -200,6 +214,7 @@ class ApiTiming:
                 "status": status,
                 "latency_ms": round((time.perf_counter() - started) * 1000, 1),
                 "active_at_start": active,
+                "pool_peak": state.get("pool_peak", 0),
                 "pool_checked_out": pool.checkedout()
                 if pool is not None and hasattr(pool, "checkedout")
                 else None,
@@ -214,14 +229,22 @@ def _cache_lock(key: str) -> asyncio.Lock:
     return locks.setdefault(key, asyncio.Lock())
 
 
-app = FastAPI(title="GitAffinity", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(
+    title="GitAffinity", openapi_url=None, lifespan=lifespan, docs_url=None, redoc_url=None
+)
 app.include_router(auth.router)
+app.add_middleware(auth.SessionScope)
+app.add_middleware(HttpGuard)
 app.add_middleware(ApiTiming)
 
 
 def _client(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+    return client_identity(request)
+
+
+async def _shared(action: str, identity: str) -> bool:
+    engine = state.get("limit_engine")
+    return engine is None or await allow(engine, action, identity)
 
 
 def _card(card: Any, score: float | None) -> dict[str, Any]:
@@ -313,13 +336,15 @@ async def recommendations(
 ) -> JSONResponse:
     from git_affinity.recommend.profile import UserNotFoundError
 
-    session = auth.current_user(request)
+    session = await auth.session_user(request)
     if session is None:
         raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
     if "user" in request.query_params:
         raise HTTPException(status_code=403, detail="Recommendations use your signed-in account.")
-    if not limits.allow(_client(request)) or not limits.allow(
-        f"user:{session.uid}|recommend", RECOMMEND_RATE_PER_USER
+    if (
+        not limits.allow(_client(request))
+        or not limits.allow(f"user:{session.uid}|recommend", RECOMMEND_RATE_PER_USER)
+        or not await _shared("recommend", str(session.uid))
     ):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     langs, tops = _csv(languages), _csv(topics)
@@ -342,7 +367,7 @@ async def recommendations(
     except UserNotFoundError:
         raise HTTPException(status_code=404, detail="GitHub user not found.") from None
     except (GitAffinityError, ValueError) as exc:
-        log.warning("recommend failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        log.warning("recommend failed", extra={"ctx": {"error": type(exc).__name__}})
         raise HTTPException(status_code=503, detail="Recommendations unavailable.") from None
     log.info(
         "recommend",
@@ -357,6 +382,7 @@ async def recommendations(
         },
     )
     out["user"] = session.login
+    out["results"] = await auth.visible_recommendations(session, out["results"])
     out["results"] = [_rec_card(r) for r in out["results"]]
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
@@ -368,21 +394,23 @@ async def recommendation_status(
     """Progress of a user's profile enrichment. Each call also processes one bounded
     batch (deduplicated across instances by an advisory lock), so the work advances
     while the page polls."""
-    session = auth.current_user(request)
+    session = await auth.session_user(request)
     if session is None:
         raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
     if "user" in request.query_params:
         raise HTTPException(
             status_code=403, detail="Profile progress is tied to your signed-in account."
         )
-    if not limits.allow(_client(request) + "|status", STATUS_RATE_PER_MINUTE) or not limits.allow(
-        f"user:{session.uid}|status", STATUS_RATE_PER_USER
+    if (
+        not limits.allow(_client(request) + "|status", STATUS_RATE_PER_MINUTE)
+        or not limits.allow(f"user:{session.uid}|status", STATUS_RATE_PER_USER)
+        or not await _shared("status", str(session.uid))
     ):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     try:
         out = await state["recommend"].advance(session.login, _rec_limits())
     except (GitAffinityError, ValueError) as exc:
-        log.warning("enrichment failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        log.warning("enrichment failed", extra={"ctx": {"error": type(exc).__name__}})
         from git_affinity.recommend.jobs import job_status
 
         out = await job_status(state["engine"], session.login)
@@ -398,7 +426,7 @@ async def similar(
 ) -> JSONResponse:
     from git_affinity.recommend.service import RepositoryNotFoundError
 
-    if not limits.allow(_client(request)):
+    if not limits.allow(_client(request)) or not await _shared("similar", _client(request)):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     filters = SearchFilters(languages=[language] if language else None)
     try:
@@ -410,7 +438,7 @@ async def similar(
     except ValueError:
         raise HTTPException(status_code=400, detail="Use owner/name or a GitHub URL.") from None
     except GitAffinityError as exc:
-        log.warning("similar failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        log.warning("similar failed", extra={"ctx": {"error": type(exc).__name__}})
         raise HTTPException(status_code=503, detail="Similar repositories unavailable.") from None
     out["results"] = [_rec_card(r) for r in out["results"]]
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
@@ -630,7 +658,7 @@ async def _search(
             attempts.append(resp.timings_ms)
             page = resp.sources[primary]
     except (GitAffinityError, ValueError) as exc:
-        log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        log.warning("search failed", extra={"ctx": {"error": type(exc).__name__}})
         raise HTTPException(status_code=400, detail="Search could not be completed.") from None
 
     exact_page = resp.sources.get(SourceName.EXACT_NAME)
@@ -697,7 +725,7 @@ async def _hybrid(request: Request, q: str, limit: int, filters: SearchFilters) 
             _exact_match(query, filters),
         )
     except (GitAffinityError, ValueError) as exc:
-        log.warning("search failed", extra={"ctx": {"error": redact(str(exc))[:200]}})
+        log.warning("search failed", extra={"ctx": {"error": type(exc).__name__}})
         raise HTTPException(status_code=400, detail="Search could not be completed.") from None
     full = parse_name(query).full
     exact = next(
@@ -780,7 +808,7 @@ def _log_request(
         "pool_checked_out": state["engine"].pool.checkedout(),
     }
     trace = request.headers.get("x-cloud-trace-context", "").split("/")[0]
-    if trace and PROJECT:
+    if trace and len(trace) <= 32 and all(c in "0123456789abcdefABCDEF" for c in trace) and PROJECT:
         ctx["logging.googleapis.com/trace"] = f"projects/{PROJECT}/traces/{trace}"
     log.info("search", extra={"ctx": ctx})
 
@@ -788,7 +816,11 @@ def _log_request(
 @app.exception_handler(Exception)
 async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
     log.error("unhandled error", extra={"ctx": {"error": type(exc).__name__}})
-    return JSONResponse({"detail": "Internal error."}, status_code=500)
+    return JSONResponse(
+        {"detail": "Internal error."},
+        status_code=500,
+        headers={**SECURITY, "Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
+    )
 
 
 if (STATIC_DIR / "assets").is_dir():
@@ -797,6 +829,8 @@ if (STATIC_DIR / "assets").is_dir():
 
 @app.get("/{path:path}", include_in_schema=False)
 def spa(path: str) -> FileResponse:
+    if path.split("/", 1)[0] in {"api", "auth"}:
+        raise HTTPException(404, "Unknown endpoint.")
     candidate = (STATIC_DIR / path).resolve()
     root = STATIC_DIR.resolve()
     if path and candidate.is_file() and root in candidate.parents:

@@ -10,6 +10,8 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from git_affinity.db.abuse import RateBucket, WorkLease
+from git_affinity.db.launch_models import LAUNCH_TABLES
 from git_affinity.db.models import Base, TZDateTime
 
 
@@ -66,4 +68,11 @@ class RecommendJob(Base):
     )
 
 
-RECOMMEND_TABLES: tuple[str, ...] = ("github_user_profiles", "user_preferences", "recommend_jobs")
+RECOMMEND_TABLES: tuple[str, ...] = (
+    "github_user_profiles",
+    "user_preferences",
+    "recommend_jobs",
+    *LAUNCH_TABLES,
+    RateBucket.__tablename__,
+    WorkLease.__tablename__,
+)

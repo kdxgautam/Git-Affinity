@@ -1,0 +1,19 @@
+{
+  "displayName": "GitAffinity beta dependency or coverage issue",
+  "combiner": "OR",
+  "enabled": true,
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "3600s"
+  },
+  "conditions": [
+    {
+      "displayName": "Dependency, pool, quota or index warning",
+      "conditionMatchedLog": {
+        "filter": "((resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"git-affinity\") OR (resource.type=\"cloud_run_job\" AND (resource.labels.job_name=\"git-affinity-catalogue\" OR resource.labels.job_name=\"git-affinity-drain\"))) AND (jsonPayload.event=(\"readiness_failed\" OR \"pool_timeout\" OR \"github_rate_limited\" OR \"embedding_budget_exhausted\") OR jsonPayload.coverage_gap>0 OR textPayload:\"embedding reservation refused\" OR textPayload:\"github rate limit wait exceeds cap\")"
+      }
+    }
+  ]
+}

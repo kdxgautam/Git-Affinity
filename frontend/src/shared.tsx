@@ -1,4 +1,5 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { track } from "./analytics";
 
 export type Explanation = {
   text: string;
@@ -25,7 +26,7 @@ export type Repo = {
 
 export const LANGUAGES = ["", "Python", "TypeScript", "JavaScript", "Go", "Rust", "Java", "C++", "C"];
 
-export const RATE_LIMIT_MESSAGE = "You're searching quickly — please wait a minute.";
+export const RATE_LIMIT_MESSAGE = "Too many requests — please wait a minute.";
 const NETWORK_MESSAGE = "Can't reach the server. Check your connection and try again.";
 
 /** Header required by the backend's CSRF check on state-changing requests. */
@@ -168,19 +169,25 @@ type ContributionGuide = {
   sections: { title: string; excerpt: string }[];
 };
 
+// Repository links always stay on GitHub, even if a feed contains an unexpected URL.
+function repositoryUrl(repo: Repo) {
+  return "https://github.com/" + repo.full_name.split("/").map(encodeURIComponent).join("/");
+}
+
 function ContributionButton({ repo }: { repo: Repo }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const guide = useApi<ContributionGuide>();
-  const base = repo.url.replace(/\/$/, "");
+  const base = repositoryUrl(repo);
   const issues = base + "/issues?q=";
   const issueLinks = [
-    ["Good first issues", 'is:issue is:open label:"good first issue"'],
-    ["Help wanted", 'is:issue is:open label:"help wanted"'],
+    ["Good first issues", 'is:issue is:open label:"good first issue"', "good_first_issue"],
+    ["Help wanted", 'is:issue is:open label:"help wanted"', "help_wanted"],
     ["All open issues", "is:issue is:open"],
-  ];
+  ] as const;
 
   function open() {
+    track("contribution_open", repo.id);
     dialog.current?.showModal();
     if (!guide.data && !guide.loading) void guide.load(`/api/repositories/${repo.id}/contributing`);
   }
@@ -209,11 +216,14 @@ function ContributionButton({ repo }: { repo: Repo }) {
           <h3>Find an issue</h3>
           <p>Search open issues on GitHub. Some projects use different labels.</p>
           <div className="row">
-            {issueLinks.map(([label, query]) => (
+            {issueLinks.map(([label, query, event]) => (
               <a
                 key={label}
                 className="pill-btn"
                 href={issues + encodeURIComponent(query)}
+                onClick={() => {
+                  if (event) track(event, repo.id);
+                }}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -256,12 +266,46 @@ function ContributionButton({ repo }: { repo: Repo }) {
 export function RepoCard({
   repo,
   badge,
+  recommendationPosition,
+  children,
   onSimilar,
 }: {
   repo: Repo;
   badge?: string;
+  recommendationPosition?: number;
+  children?: ReactNode;
   onSimilar?: (fullName: string) => void;
 }) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!recommendationPosition || !card.current || !("IntersectionObserver" in window)) return;
+    const node = card.current;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio >= 0.5 && !document.hidden) {
+          track("recommendation_impression", repo.id, recommendationPosition);
+          cleanup();
+        }
+      },
+      { threshold: 0.5 },
+    );
+    const observe = () => {
+      if (document.hidden) observer.disconnect();
+      else observer.observe(node);
+    };
+    function cleanup() {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", observe);
+    }
+    document.addEventListener("visibilitychange", observe);
+    observe();
+    return cleanup;
+  }, [repo, recommendationPosition]);
+
+  function clicked() {
+    track("repository_click", repo.id);
+    if (recommendationPosition) track("recommendation_click", repo.id, recommendationPosition);
+  }
   const [owner, name] = repo.full_name.split("/");
   const pushed = timeAgo(repo.pushed_at);
   const ex = repo.explanation;
@@ -269,10 +313,19 @@ export function RepoCard({
   // Shared topics first so they are not cut off by the slice.
   const topics = [...repo.topics].sort((a, b) => Number(shared.has(b)) - Number(shared.has(a))).slice(0, 6);
   return (
-    <article className={badge ? "card featured" : "card"}>
+    <article ref={card} className={badge ? "card featured" : "card"}>
       <div className="card-head">
         <h3 className="repo-name">
-          <a className="stretched" href={repo.url} target="_blank" rel="noopener noreferrer">
+          <a
+            className="stretched"
+            href={repositoryUrl(repo)}
+            onClick={clicked}
+            onAuxClick={(e) => {
+              if (e.button === 1) clicked();
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <span className="owner">{owner}/</span>
             {name}
           </a>
@@ -345,6 +398,7 @@ export function RepoCard({
           </button>
         )}
       </div>
+      {children}
     </article>
   );
 }
