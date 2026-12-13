@@ -240,6 +240,10 @@ hourly by Cloud Scheduler.
 repositories and screens up to five additions from live GitHub searches and the reviewed
 list. Live discovery continues after the list runs out.
 
+See the [M17 public beta report](docs/milestones/M17.md) for the launch checklist,
+privacy review, cost estimates and measured capacity. The 20-request burst used
+11 of 12 database connections on one instance. Keep rollout small and monitored.
+
 **[Production operations](docs/milestones/M15.md)** covers the monitoring dashboard,
 incident policy, scaling limits and rollback. Check `/api/health` for process liveness
 and `/api/ready` for database readiness. The service accepts up to 12 concurrent
