@@ -77,7 +77,7 @@ test.afterAll(async () => {
 test("search: one default experience, results, no console errors, no nesting", async () => {
   await timed("initial load", async () => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /Find open-source projects/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Find open source/ })).toBeVisible();
   });
   await expect(page.getByRole("group", { name: "Search mode" })).toHaveCount(0);
   await page.getByLabel("Search repositories").fill("voice AI agent framework");

@@ -109,6 +109,7 @@ test("shareable filters and fallback pagination preserve results", async ({ page
     },
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Minimum stars").selectOption("100");
   await page.getByLabel("License", { exact: true }).selectOption("MIT");
   await page.getByLabel("Recent activity").selectOption("30");
@@ -129,4 +130,43 @@ test("shareable filters and fallback pagination preserve results", async ({ page
     pushed_from: searches.at(-2)!.get("pushed_from"),
   });
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+});
+
+test("filters keep drafts separate and clearing a search stops automatic requests", async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.goto("/");
+  const input = page.getByLabel("Search repositories");
+  await page.keyboard.press("/");
+  await expect(input).toBeFocused();
+  await input.fill("tools");
+  await input.press("Enter");
+  await expect(page.locator("article.card")).toHaveCount(3);
+  await input.fill("draft");
+  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
+  await expect(page).toHaveURL(/q=tools&language=Rust/);
+  await expect(input).toHaveValue("draft");
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await expect(page).toHaveURL(/q=tools$/);
+  await input.press("Escape");
+  await expect(input).toHaveValue("");
+  await input.fill("draft");
+  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
+  await expect(page).toHaveURL(/#search$/);
+  expect(calls.filter(r => r.url().includes("/api/search") && r.url().includes("draft"))).toHaveLength(0);
+});
+
+test("empty results can rerun the same query without filters", async ({ page }) => {
+  await mockApi(page, {
+    "/api/search": (route: Parameters<typeof json>[0]) =>
+      json(route, {
+        query: "database",
+        mode: "semantic",
+        results: new URL(route.request().url()).searchParams.has("stars_min") ? [] : [repo(1)],
+      }),
+  });
+  await page.goto("/#search?q=database&stars_min=10000");
+  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  await page.getByRole("button", { name: "Search without filters" }).click();
+  await expect(page).toHaveURL(/#search\?q=database$/);
+  await expect(page.locator("article.card")).toHaveCount(1);
 });

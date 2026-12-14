@@ -3,7 +3,7 @@
   --panel: #12151d;
   --border: #232838;
   --text: #e7e9ee;
-  --muted: #8b93a7;
+  --muted: #a0aac0;
   /* Brand accents from the GitAffinity logo (lightened for contrast on --bg:
      blue 5.1:1, purple 5.1:1). */
   --accent: #3d7bff;
@@ -48,7 +48,7 @@ h1 {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(61, 123, 255, 0.18); }
-.search button {
+.search button[type=submit] {
   padding: 12px 22px;
   border: 0;
   border-radius: 12px;
@@ -57,21 +57,78 @@ h1 {
   font-weight: 700;
   cursor: pointer;
 }
-.search button:disabled { opacity: 0.55; cursor: default; }
+.search button:disabled { background: #293550; color: #c2cde5; cursor: default; }
 
 .controls { display: flex; justify-content: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 select { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
 
-.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
+.examples { display: flex; align-items: center; font-size: 14px; color: var(--muted); flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 30px; }
 .examples button {
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
   color: var(--muted);
   cursor: pointer;
 }
 .examples button:hover { color: var(--text); border-color: var(--accent); }
+
+.app-page { min-height: 100svh; display: flex; flex-direction: column; padding-block: 30px 16px; }
+.app-page > [role=tabpanel] { flex: 1; }
+#panel-search:has(.landing):not([hidden]) { display: flex; flex-direction: column; justify-content: center; }
+.landing { margin: 30px 0 clamp(20px, 8vh, 100px); }
+.landing h1 { font-size: clamp(30px, 5vw, 56px); letter-spacing: -.035em; margin: 0 auto 18px; text-wrap: balance; }
+.landing h1 span { display: block; color: #89adff; }
+.landing .sub { text-wrap: balance; margin-bottom: 30px; }
+.catalogue-size { margin: 28px 0 0; font-size: 14px; color: var(--muted); }
+.compact { margin: 12px 0 22px; }
+#panel-search main { overflow-wrap: anywhere; }
+#panel-search .search {
+  flex-wrap: nowrap; align-items: center; gap: 8px; padding: 6px 6px 6px 18px;
+  border: 1px solid #414e69; background: var(--panel); border-radius: 16px; color: var(--muted);
+}
+#panel-search .search:focus-within { outline: 2px solid #739eff; outline-offset: 2px; }
+#panel-search .search input { flex: 1; color: var(--text); background: transparent; border: none; box-shadow: none; padding: 10px 4px; }
+#panel-search input::placeholder { color: var(--muted); }
+#panel-search input::-webkit-search-cancel-button { display: none; }
+.search kbd { border: 1px solid #404961; border-radius: 5px; padding: 2px 7px; margin-inline: 6px; }
+.search .clear-query, .reset { background: none; border: none; cursor: pointer; }
+.search .clear-query { width: 36px; font-size: 24px; height: 42px; }
+.search .clear-query:hover { color: white; }
+.reset { color: #a1bfff; padding: 8px; }
+.reset:hover { text-decoration: underline; }
+#panel-search .controls[hidden] { display: none; }
+#panel-search .controls { font-size: 14px; gap: 10px; }
+#panel-search select, .filters-toggle { min-height: 40px; border: 1px solid #333d51; padding-inline: 12px; cursor: pointer; }
+.filters-toggle { background: var(--panel); border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; }
+.filters-toggle[aria-expanded=true], .filters-toggle:hover, #panel-search select:hover { border-color: #739eff; }
+.app-page .account a.pill-btn { display: inline-flex; gap: 8px; align-items: center; color: var(--text); padding: 10px 14px; border-color: #3a4356; border-radius: 10px; font-size: 14px; }
+.app-page .account a.pill-btn:hover { background: #202838; }
+.app-page footer { margin-top: 24px; font-size: 14px; }
+@media (max-width: 780px) {
+  .app-page .topbar { justify-content: space-between; }
+  .app-page .tabs { order: 3; margin: auto; }
+  .app-page .topbar::after { content: ""; width: 100%; order: 2; }
+  .app-page .account a.pill-btn { font-size: 13px; padding-inline: 9px; }
+  .app-page .account { margin-left: auto; }
+  .search kbd { display: none; }
+}
+@media (max-width: 540px) {
+  .app-page { padding-block: 18px 12px; }
+  .app-page .topbar { gap: 8px; }
+  .app-page .logo img { height: 24px; }
+  .landing { margin: 16px 0; }
+  .landing .sub { font-size: 15px; margin-bottom: 22px; }
+  .landing h1 span { text-wrap: balance; }
+  #panel-search .search { padding-left: 9px; gap: 2px; }
+  #panel-search .search svg { width: 17px; }
+  #panel-search .search button[type=submit] { padding-inline: 12px; font-size: 14px; }
+  .examples { gap: 4px 12px; margin-top: 20px; }
+  .examples span { width: 100%; }
+  .examples button { padding: 8px 0; border: none; color: #aac4ff; }
+  .catalogue-size { margin-top: 18px; font-size: 13px; }
+  .app-page footer { column-gap: 14px; font-size: 13px; }
+}
 
 .summary { color: var(--muted); font-size: 14px; margin: 8px 2px 14px; }
 .muted { opacity: 0.8; }
@@ -119,7 +176,10 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 22px; }
 .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .tabs button { background: transparent; border: 0; padding: 9px 18px; cursor: pointer; color: var(--muted); }
-.tabs button[aria-selected="true"] { background: #252c40; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.tabs { padding: 4px; background: var(--panel); }
+.tabs button { border-radius: 7px; font-size: 15px; }
+.tabs button:hover { color: white; }
+.tabs button[aria-selected="true"] { background: #283550; color: #e4edff; }
 .tabs button:focus-visible { outline-offset: -2px; }
 .account { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .account img { border-radius: 50%; }
@@ -198,7 +258,7 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 .preferences summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 480px) {
   .tabs button { padding-inline: 12px; }
-  #panel-search .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #panel-search .controls { gap: 8px; }
   #panel-search select { min-width: 0; font-size: 14px; }
 }
 

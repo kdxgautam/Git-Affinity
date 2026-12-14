@@ -17,7 +17,7 @@ async function open(viewport) {
   page.on("request", (r) => new URL(r.url()).pathname.startsWith("/api/") && apiCalls++);
   page.on("console", (m) => m.type() === "error" && console.log(`[console error] ${m.text()}`));
   await page.goto(BASE + "/");
-  await page.getByRole("heading", { name: /Find open-source projects/ }).waitFor();
+  await page.getByRole("heading", { name: /Find open source/ }).waitFor();
   return { ctx, page };
 }
 
@@ -35,8 +35,8 @@ async function search(page) {
 {
   const { ctx, page } = await open({ width: 1280, height: 800 });
   await search(page);
-  // Show the summary line and the first results under the hero.
-  await page.locator("#panel-search .hero h1").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24));
+  // Show the compact search controls and first results.
+  await page.locator("#panel-search .hero").evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24));
   await pause(400);
   await page.screenshot({ path: `${OUT}/search.png` });
   await ctx.close();

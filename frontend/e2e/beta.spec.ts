@@ -118,13 +118,13 @@ test("zero-result telemetry excludes user text and delivery failure cannot break
     "/api/search": { query: "secret phrase", mode: "semantic", results: [], exact_match: null },
   });
   await page.goto("/#search?q=secret+phrase");
-  await expect(page.getByText("No matching repositories.", { exact: false })).toBeVisible();
+  await expect(page.getByText("No matching repositories", { exact: false })).toBeVisible();
   await expect.poll(() => events(calls)).toEqual([{ event: "visit" }, { event: "search" }, { event: "zero_results" }]);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("crawlable public pages and sitemap exclude private routes", async ({ request }) => {
-  expect(await (await request.get("/")).text()).toContain("Find open-source projects worth contributing to");
+  expect(await (await request.get("/")).text()).toContain("Find open source worth contributing to");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("/privacy.html");
   expect(sitemap).toContain("/terms.html");

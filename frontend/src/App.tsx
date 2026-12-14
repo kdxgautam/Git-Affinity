@@ -17,13 +17,8 @@ type Stats = {
   organizations: number;
 };
 
-const EXAMPLES = [
-  "voice AI agent framework",
-  "detect leaked secrets before committing",
-  "Rust database with a contributing guide",
-  "postgres change data capture to kafka",
-  "React component library for accessible UI",
-];
+const EXAMPLES = ["Voice AI agents", "Rust databases", "Accessible React UI"];
+const NO_FILTERS = { language: "", stars_min: "", license_id: "", days: "" };
 
 const TABS = [
   { id: "search", label: "Search" },
@@ -38,7 +33,22 @@ const signinFailed = new URLSearchParams(window.location.search).get("signin") =
 
 export default function App() {
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState({ language: "", stars_min: "", license_id: "", days: "" });
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [expanded, setExpanded] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+
+  useEffect(() => {
+    function shortcut(e: globalThis.KeyboardEvent) {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable], dialog")) return;
+      if (!input.current?.getClientRects().length) return;
+      e.preventDefault();
+      input.current.focus();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const searchHash = useRef("#search");
   const submitted = useRef("");
   const paging = useRef(false);
@@ -103,7 +113,10 @@ export default function App() {
       setQuery(q);
       searchHash.current = hash;
       if (q.trim().length >= 2) run(q, restored, false);
-      else search.clear();
+      else {
+        submitted.current = "";
+        search.clear();
+      }
     }
     onHash();
     window.addEventListener("hashchange", onHash);
@@ -207,10 +220,23 @@ export default function App() {
     void search.load("/api/search?" + params);
   }
 
-  function filter(key: keyof typeof filters, value: string) {
-    const next = { ...filters, [key]: value };
+  function applyFilters(next: typeof filters) {
     setFilters(next);
-    run(query, next);
+    const previous = new URLSearchParams(submitted.current).get("q");
+    if (previous) run(previous, next);
+  }
+
+  function filter(key: keyof typeof filters, value: string) {
+    applyFilters({ ...filters, [key]: value });
+  }
+
+  function clearSearch() {
+    setQuery("");
+    submitted.current = "";
+    search.clear();
+    searchHash.current = "#search";
+    if (location.hash.startsWith("#search?")) history.pushState(null, "", "#search");
+    input.current?.focus();
   }
 
   function loadMore() {
@@ -235,9 +261,10 @@ export default function App() {
     if (empty) track("zero_results");
   }, [result, empty]);
 
+  const landing = !result && !search.loading && !search.error;
   const count = results.length + (result?.exact_match ? 1 : 0);
   return (
-    <div className="page">
+    <div className="page app-page">
       <header className="topbar">
         <div className="logo">
           <img src="/brand/gitaffinity-wordmark-dark.svg" alt="GitAffinity" width={150} height={32} />
@@ -272,6 +299,9 @@ export default function App() {
             </>
           ) : me?.signin_available === false ? null : (
             <a className="pill-btn" href="/auth/github/login">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
               Sign in with GitHub
             </a>
           )}
@@ -307,14 +337,9 @@ export default function App() {
       </div>
 
       <div id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden={tab !== "search"}>
-        <section className="hero">
-          <h1>Find open-source projects worth contributing to</h1>
-          <p className="sub">
-            Discover repositories that match your skills, interests and GitHub activity.
-            {stats
-              ? ` Search ${stats.repositories.toLocaleString()} open-source projects from ${stats.organizations.toLocaleString()} organisations.`
-              : ""}
-          </p>
+        <section className={landing ? "hero landing" : "hero compact"}>
+          <h1 className={landing ? "" : "sr-only"}>Find open source <span>worth contributing to</span></h1>
+          {landing && <p className="sub">Describe a project, enter owner/repo or paste a GitHub URL.</p>}
           <form
             className="search"
             role="search"
@@ -323,21 +348,43 @@ export default function App() {
               run(query);
             }}
           >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" /><path d="m15.5 15.5 6 6" />
+            </svg>
             <input
-              autoFocus
+              ref={input}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  clearSearch();
+                }
+              }}
               type="search"
               value={query}
               maxLength={200}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Describe what you'd like to work on…"
+              placeholder="Search projects…"
               aria-label="Search repositories"
             />
+            {query || !landing ? (
+              <button type="button" className="clear-query" aria-label="Clear search" onClick={clearSearch}>×</button>
+            ) : <kbd aria-hidden="true">/</kbd>}
             <button type="submit" disabled={search.loading || query.trim().length < 2}>
               {search.loading ? "Searching…" : "Search"}
             </button>
           </form>
           <div className="controls">
             <LanguageSelect value={filters.language} onChange={(v) => filter("language", v)} />
+            <button className="filters-toggle" type="button" aria-expanded={expanded} aria-controls="more-filters"
+              onClick={() => setExpanded(!expanded)}>
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M1 6h4m4 0h10M1 14h10m4 0h4"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+              </svg>
+              Filters{activeFilters > 0 && ` (${activeFilters})`}
+            </button>
+            {activeFilters > 0 && <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>Clear all</button>}
+          </div>
+          <div className="controls" id="more-filters" hidden={!expanded}>
             <select
               aria-label="Minimum stars"
               value={filters.stars_min}
@@ -369,8 +416,9 @@ export default function App() {
               ))}
             </select>
           </div>
-          {!result && (
+          {landing && (
             <div className="examples">
+              <span>Try</span>
               {EXAMPLES.map((ex) => (
                 <button
                   key={ex}
@@ -385,12 +433,14 @@ export default function App() {
               ))}
             </div>
           )}
+          {landing && stats && <p className="catalogue-size">{stats.repositories.toLocaleString()} projects · {stats.organizations.toLocaleString()} organisations</p>}
         </section>
 
         <main aria-busy={search.loading}>
           <div className="summary" aria-live="polite">
             {search.loading ? "Searching…" : result && `${count} ${count === 1 ? "result" : "results"}`}
           </div>
+          {result && !search.loading && result.query !== query.trim() && <p className="small">Showing results for “{result.query}”</p>}
           {search.error && <ErrorNotice message={search.error} onRetry={search.retry} />}
           {search.loading && !paging.current ? (
             <Skeleton />
@@ -404,7 +454,9 @@ export default function App() {
               {result?.exact_match && (
                 <RepoCard repo={result.exact_match} badge="Exact name match" onSimilar={showSimilar} />
               )}
-              {empty && <div className="notice">No matching repositories. Try broader words or fewer filters.</div>}
+              {empty && <div className="notice">No matching repositories for “{result.query}”.{" "}
+                {activeFilters ? <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>Search without filters</button> : "Try a broader term or paste a repository URL."}
+              </div>}
               <div className="grid">
                 {results.map((r) => (
                   <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />
