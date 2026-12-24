@@ -45,6 +45,9 @@ class Event(BaseModel):
     ]
     repository_id: RepoId | None = None
     position: Position | None = None
+    variant: Annotated[str, StringConstraints(max_length=80)] | None = None
+    feature_snapshot: Annotated[str, StringConstraints(max_length=80)] | None = None
+    section: Annotated[str, StringConstraints(max_length=40)] | None = None
 
 
 class Batch(BaseModel):
@@ -112,8 +115,11 @@ async def record(
             await guard_write(conn)
             await conn.execute(
                 text(
-                    "INSERT INTO launch_events(actor,authenticated,event,repository_id,position) "
-                    "VALUES(:actor,:authenticated,:event,:repository_id,:position)"
+                    "INSERT INTO launch_events"
+                    "(actor,authenticated,event,repository_id,position,"
+                    "variant,feature_snapshot,section) "
+                    "VALUES(:actor,:authenticated,:event,:repository_id,:position,"
+                    ":variant,:feature_snapshot,:section)"
                 ),
                 [
                     {
@@ -122,6 +128,9 @@ async def record(
                         "event": e["event"],
                         "repository_id": e.get("repository_id"),
                         "position": e.get("position"),
+                        "variant": e.get("variant"),
+                        "feature_snapshot": e.get("feature_snapshot"),
+                        "section": e.get("section"),
                     }
                     for e in events
                 ],
@@ -203,3 +212,51 @@ async def decide(request: Request, payload: Decision) -> Response:
         ],
     )
     return response
+
+
+@router.get("/api/me/feedback")
+async def list_feedback(request: Request) -> Response:
+    from fastapi.responses import JSONResponse
+
+    from git_affinity.api import auth
+    from git_affinity.db.sessions import feedback_by_repo
+
+    user = await auth.session_user(request)
+    if user is None:
+        raise HTTPException(401, "Sign in with GitHub first.")
+    rows = await feedback_by_repo(auth.auth_state["engine"], user.uid)
+    items = [
+        {
+            "repository_id": int(r["repository_id"]),
+            "full_name": r["full_name"],
+            "language": r["primary_language"],
+            "stars": r["stargazers_count"],
+            "action": r["action"],
+            "position": int(r["position"]),
+            "mode": r["mode"],
+            "strategy": r["strategy"],
+            "updated_at": r["updated_at"].isoformat() if r["updated_at"] else None,
+        }
+        for r in rows.values()
+    ]
+    return JSONResponse({"items": items}, headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/api/recommendations/feedback/{repository_id}", status_code=204)
+async def undo_feedback(request: Request, repository_id: int) -> Response:
+    from git_affinity.api import auth
+
+    auth._require_fetch_header(request)
+    user = await auth.session_user(request)
+    if user is None:
+        raise HTTPException(401, "Sign in with GitHub first.")
+    if repository_id <= 0 or repository_id >= 2**63:
+        raise HTTPException(422, "Invalid repository ID.")
+    engine = auth.auth_state["engine"]
+    async with engine.begin() as conn:
+        await guard_write(conn)
+        await conn.execute(
+            text("DELETE FROM recommendation_feedback WHERE github_id=:uid AND repository_id=:rid"),
+            {"uid": user.uid, "rid": repository_id},
+        )
+    return _empty()

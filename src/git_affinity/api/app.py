@@ -69,6 +69,11 @@ STATUS_RATE_PER_MINUTE = 90  # progress polling (every 2 s) has its own bucket
 RECOMMEND_RATE_PER_USER = 12
 STATUS_RATE_PER_USER = 45
 ALLOW_EMBED = os.environ.get("PUBLIC_SEMANTIC_EMBEDDING", "true").lower() == "true"
+RECOMMEND_ELIGIBILITY_POLICY = os.environ.get("RECOMMEND_ELIGIBILITY_POLICY", "off").lower()
+RECOMMEND_CONTRIB_POLICY_VERSION = os.environ.get("RECOMMEND_CONTRIB_POLICY_VERSION", "m20").lower()
+RECOMMEND_DEV_PROFILE_MODE = os.environ.get("RECOMMEND_DEV_PROFILE_MODE", "off").lower()
+RECOMMEND_SECTIONS = os.environ.get("RECOMMEND_SECTIONS", "default").lower()
+RECOMMEND_FEEDBACK_RERANK = os.environ.get("RECOMMEND_FEEDBACK_RERANK", "false").lower() == "true"
 STATIC_DIR = Path(os.environ.get("GA_STATIC_DIR", "frontend/dist"))
 
 
@@ -160,6 +165,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         PostgresEmbeddingStore(engine),
         lambda: GitHubClient(gh_settings, public_engine=engine),
         vectors,
+        eligibility_policy=RECOMMEND_ELIGIBILITY_POLICY,
+        contrib_policy_version=RECOMMEND_CONTRIB_POLICY_VERSION,
+        dev_profile_mode=RECOMMEND_DEV_PROFILE_MODE,
+        sections_mode=RECOMMEND_SECTIONS,
+        feedback_rerank=RECOMMEND_FEEDBACK_RERANK,
     )
     state["stats"] = (0.0, None)
     state["popular"] = {}
@@ -312,7 +322,14 @@ def _csv(value: str | None, max_items: int = 8) -> list[str]:
 
 
 def _rec_card(rec: Any) -> dict[str, Any]:
-    return _card(rec.card, rec.score) | {"explanation": rec.explanation}
+    out = _card(rec.card, rec.score) | {"explanation": rec.explanation}
+    if getattr(rec, "contribution_policy", None) is not None:
+        out["contribution_policy"] = rec.contribution_policy
+    if getattr(rec, "feedback_action", None) is not None:
+        out["feedback_action"] = rec.feedback_action
+    if getattr(rec, "section", None) is not None:
+        out["section"] = rec.section
+    return out
 
 
 def _rec_limits() -> Any:
@@ -348,18 +365,28 @@ async def recommendations(
     ):
         raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     langs, tops = _csv(languages), _csv(topics)
+    added_interests: list[str] = []
+    learning_goals: list[str] = []
+    dismissed_topics: list[str] = []
     if interests is None and languages is None and topics is None:
         saved = await auth.saved_preferences(session)
         if saved is not None:
             interests, langs, tops = saved.interests or None, saved.languages, saved.topics
+            added_interests = list(getattr(saved, "added_interests", ()))
+            learning_goals = list(getattr(saved, "learning_goals", ()))
+            dismissed_topics = list(getattr(saved, "dismissed_topics", ()))
     filters = SearchFilters(languages=[language] if language else None)
     try:
         out = await state["recommend"].for_user(
             session.login,
+            github_id=session.uid,
             enrich=enrich,
             interests=interests,
             languages=langs,
             topics=tops,
+            added_interests=added_interests,
+            learning_goals=learning_goals,
+            dismissed_topics=dismissed_topics,
             filters=filters,
             limit=limit,
             limits=_rec_limits(),
@@ -375,6 +402,7 @@ async def recommendations(
             "ctx": {
                 "event": "recommend",
                 "mode": out["mode"],
+                "variant": out.get("variant"),
                 "latency_ms": out["latency_ms"],
                 "has_profile": bool(out["profile"]),
                 "results": len(out["results"]),
@@ -384,7 +412,106 @@ async def recommendations(
     out["user"] = session.login
     out["results"] = await auth.visible_recommendations(session, out["results"])
     out["results"] = [_rec_card(r) for r in out["results"]]
+    if out.get("sections") is not None:
+        hidden_ids = await auth.hidden_repositories(auth.auth_state["engine"], session.uid)
+        out["sections"] = [
+            sec
+            | {
+                "results": [
+                    _rec_card(r) for r in sec["results"] if r.repository_id not in hidden_ids
+                ]
+            }
+            for sec in out["sections"]
+        ]
     return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/me/profile")
+async def get_developer_profile(request: Request) -> JSONResponse:
+    from git_affinity.recommend.jobs import job_status
+
+    session = await auth.session_user(request)
+    if session is None:
+        raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
+    if "user" in request.query_params:
+        raise HTTPException(status_code=403, detail="Profile is tied to your signed-in account.")
+    if (
+        not limits.allow(_client(request))
+        or not limits.allow(f"user:{session.uid}|recommend", RECOMMEND_RATE_PER_USER)
+        or not await _shared("recommend", str(session.uid))
+    ):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    if RECOMMEND_DEV_PROFILE_MODE == "off":
+        return JSONResponse(
+            {
+                "login": session.login,
+                "mode_flag": "off",
+                "enabled": False,
+                "profile": None,
+                "enrichment": None,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
+    saved = await auth.saved_preferences(session)
+    try:
+        profile = await state["recommend"].get_developer_profile(
+            session.uid, session.login, saved, force_refresh=False, allow_llm=False
+        )
+        enrichment = await job_status(state["engine"], session.login)
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("profile failed", extra={"ctx": {"error": type(exc).__name__}})
+        raise HTTPException(status_code=503, detail="Developer profile unavailable.") from None
+    return JSONResponse(
+        {
+            "login": session.login,
+            "mode_flag": RECOMMEND_DEV_PROFILE_MODE,
+            "enabled": True,
+            "profile": profile.model_dump(mode="json"),
+            "enrichment": enrichment,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/api/me/profile/refresh")
+async def refresh_developer_profile(request: Request) -> JSONResponse:
+    from git_affinity.recommend.jobs import job_status
+
+    auth._require_fetch_header(request)
+    session = await auth.session_user(request)
+    if session is None:
+        raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
+    if RECOMMEND_DEV_PROFILE_MODE == "off":
+        raise HTTPException(status_code=404, detail="Developer profile is disabled.")
+    if (
+        not limits.allow(_client(request))
+        or not limits.allow(f"user:{session.uid}|recommend", RECOMMEND_RATE_PER_USER)
+        or not await _shared("profile", str(session.uid))
+    ):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
+    saved = await auth.saved_preferences(session)
+    try:
+        profile = await state["recommend"].get_developer_profile(
+            session.uid,
+            session.login,
+            saved,
+            force_refresh=True,
+            allow_llm=(RECOMMEND_DEV_PROFILE_MODE == "gemini_opt_in" and ALLOW_EMBED),
+        )
+        enrichment = await job_status(state["engine"], session.login)
+    except (GitAffinityError, ValueError) as exc:
+        log.warning("profile refresh failed", extra={"ctx": {"error": type(exc).__name__}})
+        raise HTTPException(status_code=503, detail="Profile refresh unavailable.") from None
+    return JSONResponse(
+        {
+            "login": session.login,
+            "mode_flag": RECOMMEND_DEV_PROFILE_MODE,
+            "enabled": True,
+            "profile": profile.model_dump(mode="json"),
+            "enrichment": enrichment,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/recommendations/status")

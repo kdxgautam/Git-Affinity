@@ -46,10 +46,12 @@ from git_affinity.db.sessions import (
 )
 from git_affinity.db.sessions import (
     erase_account,
-    hidden_repositories,
     register_session,
     revoke_session,
     verify_session,
+)
+from git_affinity.db.sessions import (
+    hidden_repositories as hidden_repositories,
 )
 from git_affinity.recommend.preferences import Preferences, load_preferences, save_preferences
 
@@ -447,6 +449,13 @@ async def put_preferences(request: Request) -> JSONResponse:
         errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         return JSONResponse({"detail": errors}, status_code=422)
     saved = await save_preferences(auth_state["engine"], user.uid, user.login, prefs)
+    # Invalidate & recompute cached developer profile deterministically ($0, no GitHub call).
+    from git_affinity.recommend.dev_profile import recompute_from_cached_evidence
+
+    try:
+        await recompute_from_cached_evidence(auth_state["engine"], user.uid, user.login, saved)
+    except Exception as exc:
+        log.warning("profile recompute skipped", extra={"ctx": {"error": type(exc).__name__}})
     return JSONResponse(saved.model_dump(), headers={"Cache-Control": "no-store"})
 
 
