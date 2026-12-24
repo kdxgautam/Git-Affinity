@@ -10,7 +10,14 @@ type EventName =
   | "good_first_issue"
   | "help_wanted";
 
-type Event = { event: EventName; repository_id?: number; position?: number };
+type Event = {
+  event: EventName;
+  repository_id?: number;
+  position?: number;
+  variant?: string;
+  feature_snapshot?: string;
+  section?: string;
+};
 const pending: Event[] = [];
 let timer = 0;
 
@@ -33,8 +40,17 @@ function flush() {
 }
 
 // Best effort, with no persistent client queue, URLs, queries or user identifiers.
-export function track(event: EventName, repository_id?: number, position?: number) {
-  pending.push({ event, repository_id, position });
+export function track(
+  event: EventName,
+  repository_id?: number,
+  position?: number,
+  meta?: { variant?: string | null; feature_snapshot?: string | null; section?: string | null },
+) {
+  const payload: Event = { event, repository_id, position };
+  if (meta?.variant) payload.variant = meta.variant;
+  if (meta?.feature_snapshot) payload.feature_snapshot = meta.feature_snapshot;
+  if (meta?.section) payload.section = meta.section;
+  pending.push(payload);
   if (pending.length >= 30) flush();
   else if (!timer) timer = window.setTimeout(flush, 100);
 }

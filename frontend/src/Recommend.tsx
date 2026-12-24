@@ -1,5 +1,11 @@
 import { track } from "./analytics";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import DeveloperProfilePanel, {
+  undoFeedbackRequest,
+  type DeveloperProfile,
+  type EditablePrefs,
+  type SavedFeedbackItem,
+} from "./DeveloperProfilePanel";
 import {
   ErrorNotice,
   FETCH_HEADERS,
@@ -16,7 +22,7 @@ import {
 export const POLL_MS = 2000;
 const POLL_LIMIT_MS = 3 * 60_000;
 
-type Preferences = { interests: string; languages: string[]; topics: string[] };
+type Preferences = EditablePrefs;
 
 export type Me = {
   authenticated: boolean;
@@ -38,15 +44,36 @@ type Profile = {
   notes: string[];
 };
 
+type RecSection = {
+  id: string;
+  title: string;
+  subtitle: string;
+  results: Repo[];
+  fallback_note?: string | null;
+};
+
 type RecommendResult = {
   activity_fetched_at?: string;
   user: string | null;
   mode: "profile" | "blended" | "cold_start" | "metadata" | "empty";
   strategy: string | null;
+  variant?: string | null;
+  feature_snapshot?: string | null;
+  eligibility_policy?: string | null;
+  contrib_policy_version?: string | null;
+  feedback_rerank_active?: boolean;
   profile: Profile | null;
   status?: { state: "ready" | "enriching"; total: number; done: number };
   results: Repo[];
+  sections?: RecSection[] | null;
   latency_ms: number;
+};
+
+type ProfileApiResponse = {
+  login: string;
+  mode_flag: string;
+  enabled?: boolean;
+  profile: DeveloperProfile | null;
 };
 
 type EnrichStatus = {
@@ -83,6 +110,7 @@ function RecommendationFeedback({
   mode,
   strategy,
   onRemove,
+  onSaved,
   onExpired,
 }: {
   repo: Repo;
@@ -90,12 +118,18 @@ function RecommendationFeedback({
   mode: string;
   strategy: string | null;
   onRemove: (card: HTMLElement | null) => void;
+  onSaved: (action: "interested" | "not_interested" | "hide" | null) => void;
   onExpired: () => void;
 }) {
   const group = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
-  const [interested, setInterested] = useState(false);
+  const [interested, setInterested] = useState(repo.feedback_action === "interested");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setInterested(repo.feedback_action === "interested");
+  }, [repo.feedback_action]);
+
   async function send(action: "interested" | "not_interested" | "hide") {
     setPending(true);
     setError("");
@@ -107,21 +141,41 @@ function RecommendationFeedback({
       });
       if (response.status === 401) onExpired();
       else if (!response.ok) setError(await errorMessage(response));
-      else if (action === "interested") setInterested(true);
-      else onRemove(group.current?.closest("article") ?? null);
+      else if (action === "interested") {
+        setInterested(true);
+        onSaved("interested");
+      } else {
+        onSaved(action);
+        onRemove(group.current?.closest("article") ?? null);
+      }
     } catch {
       setError("Could not save your choice. Please try again.");
     } finally {
       setPending(false);
     }
   }
+
+  async function undoInterested() {
+    setPending(true);
+    setError("");
+    const err = await undoFeedbackRequest(repo.id);
+    if (err === "UNAUTH") onExpired();
+    else if (err) setError(err);
+    else {
+      setInterested(false);
+      onSaved(null);
+    }
+    setPending(false);
+  }
+
   return (
     <div className="rec-feedback" ref={group} role="group" aria-label={`Feedback for ${repo.full_name}`}>
       <button
         type="button"
-        disabled={pending || interested}
+        disabled={pending}
+        aria-pressed={interested}
         className={interested ? "saved" : ""}
-        onClick={() => void send("interested")}
+        onClick={() => void (interested ? undoInterested() : send("interested"))}
       >
         {interested ? "✓ Interested" : "Interested"}
       </button>
@@ -157,23 +211,57 @@ export default function Recommend({
   const [removed, setRemoved] = useState<Set<number>>(new Set());
   const feedbackStatus = useRef<HTMLDivElement>(null);
   const [feedbackNote, setFeedbackNote] = useState("");
-  const [prefs, setPrefs] = useState({ interests: "", languages: "", topics: "" });
+  const [prefs, setPrefs] = useState({
+    interests: "",
+    languages: "",
+    topics: "",
+    learning_goals: "",
+    declared_skills: "",
+    dismissed_topics: "",
+    added_interests: "",
+  });
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [profileRefreshing, setProfileRefreshing] = useState(false);
+  const [feedbackItems, setFeedbackItems] = useState<SavedFeedbackItem[]>([]);
   const refreshed = useRef(false);
   const loadedLogin = useRef<string | null>(null);
   const rec = useApi<RecommendResult>(onExpired);
+  const devProf = useApi<ProfileApiResponse>(onExpired);
   const signedIn = !!me?.authenticated && !sessionExpired;
+  const profileEnabled =
+    Boolean(devProf.data?.profile) &&
+    devProf.data?.mode_flag !== "off" &&
+    devProf.data?.enabled !== false;
 
-  useEffect(() => {
-    const p = me?.preferences;
+  const syncPrefsState = useCallback((p: Partial<Preferences> | null | undefined) => {
     setPrefs({
       interests: p?.interests ?? "",
-      languages: p?.languages.join(", ") ?? "",
-      topics: p?.topics.join(", ") ?? "",
+      languages: (p?.languages ?? []).join(", "),
+      topics: (p?.topics ?? []).join(", "),
+      learning_goals: (p?.learning_goals ?? []).join(", "),
+      declared_skills: (p?.declared_skills ?? []).join(", "),
+      dismissed_topics: (p?.dismissed_topics ?? []).join(", "),
+      added_interests: (p?.added_interests ?? []).join(", "),
     });
-  }, [me]);
+  }, []);
+
+  useEffect(() => {
+    syncPrefsState(me?.preferences);
+  }, [me, syncPrefsState]);
+
+  const loadFeedbackItems = useCallback(async () => {
+    try {
+      const r = await fetch("/api/me/feedback", { credentials: "same-origin" });
+      if (r.ok) {
+        const body = (await r.json()) as { items?: SavedFeedbackItem[] };
+        setFeedbackItems(body.items ?? []);
+      }
+    } catch {
+      /* optional panel */
+    }
+  }, []);
 
   function recommendationUrl(lang: string, enrich = true) {
     const params = new URLSearchParams();
@@ -189,29 +277,38 @@ export default function Recommend({
     void rec.load(recommendationUrl(lang));
   }
 
+  const loadProfile = useCallback(() => {
+    void devProf.load("/api/me/profile", true);
+  }, [devProf.load]);
+
+  useEffect(() => {
+    if (!signedIn || !profileEnabled) return;
+    void loadFeedbackItems();
+  }, [signedIn, profileEnabled, loadFeedbackItems]);
+
   useEffect(() => {
     if (!signedIn) {
       loadedLogin.current = null;
+      setFeedbackItems([]);
       return;
     }
     if (!active || !me?.login || loadedLogin.current === me.login) return;
     loadedLogin.current = me.login;
     loadRecommendations();
+    loadProfile();
   }, [active, signedIn, me?.login]);
 
-  async function savePrefs(e: FormEvent) {
-    e.preventDefault();
+  async function persistPreferences(
+    payload: Pick<EditablePrefs, "interests" | "languages" | "topics"> & Partial<EditablePrefs>,
+    successText: string,
+  ): Promise<boolean> {
     setSaveMsg(null);
     try {
       const r = await fetch("/api/me/preferences", {
         method: "PUT",
         credentials: "same-origin",
         headers: { ...FETCH_HEADERS, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          interests: prefs.interests.trim(),
-          languages: list(prefs.languages),
-          topics: list(prefs.topics),
-        }),
+        body: JSON.stringify(payload),
       });
       if (r.status === 401) {
         onExpired();
@@ -219,15 +316,97 @@ export default function Recommend({
       }
       if (!r.ok) throw new Error(await errorMessage(r));
       const saved = (await r.json()) as Preferences;
-      setPrefs({ interests: saved.interests, languages: saved.languages.join(", "), topics: saved.topics.join(", ") });
-      setSaveMsg({ ok: true, text: "Preferences saved." });
+      syncPrefsState(saved);
+      setSaveMsg({ ok: true, text: successText });
       loadRecommendations();
+      void devProf.load("/api/me/profile", true);
+      return true;
     } catch (err) {
       setSaveMsg({
         ok: false,
         text: err instanceof TypeError ? "Could not save. Please try again." : (err as Error).message,
       });
+      return false;
     }
+  }
+
+  async function savePrefs(e: FormEvent) {
+    e.preventDefault();
+    const basePayload = {
+      interests: prefs.interests.trim(),
+      languages: list(prefs.languages),
+      topics: list(prefs.topics),
+    };
+    await persistPreferences(
+      profileEnabled
+        ? {
+            ...basePayload,
+            added_interests: list(prefs.added_interests),
+            learning_goals: list(prefs.learning_goals),
+            declared_skills: list(prefs.declared_skills),
+            dismissed_topics: list(prefs.dismissed_topics),
+          }
+        : basePayload,
+      "Preferences saved.",
+    );
+  }
+
+  async function saveCorrectionPatch(patch: Partial<EditablePrefs>, message: string): Promise<boolean> {
+    return persistPreferences(
+      {
+        interests: prefs.interests.trim(),
+        languages: list(prefs.languages),
+        topics: list(prefs.topics),
+        added_interests: patch.added_interests ?? list(prefs.added_interests),
+        learning_goals: patch.learning_goals ?? list(prefs.learning_goals),
+        declared_skills: patch.declared_skills ?? list(prefs.declared_skills),
+        dismissed_topics: patch.dismissed_topics ?? list(prefs.dismissed_topics),
+      },
+      message,
+    );
+  }
+
+  async function refreshProfile() {
+    setProfileRefreshing(true);
+    setNotice(null);
+    try {
+      const r = await fetch("/api/me/profile/refresh", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: FETCH_HEADERS,
+      });
+      if (r.status === 401) {
+        onExpired();
+        return;
+      }
+      if (!r.ok) throw new Error(await errorMessage(r));
+      await devProf.load("/api/me/profile", true);
+      setNotice("Developer profile refreshed.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not refresh profile.");
+    } finally {
+      setProfileRefreshing(false);
+    }
+  }
+
+  async function handleUndoFeedback(repositoryId: number, fullName: string) {
+    const err = await undoFeedbackRequest(repositoryId);
+    if (err === "UNAUTH") {
+      onExpired();
+      return;
+    }
+    if (err) {
+      setFeedbackNote(err);
+      return;
+    }
+    setRemoved((prev) => {
+      const next = new Set(prev);
+      next.delete(repositoryId);
+      return next;
+    });
+    setFeedbackNote(`Undid feedback for ${fullName}.`);
+    void loadFeedbackItems();
+    loadRecommendations();
   }
 
   // Poll enrichment progress while the profile is being analysed; refresh once when it finishes.
@@ -295,7 +474,57 @@ export default function Recommend({
 
   const r = rec.data?.user === me?.login ? rec.data : null;
   const p = r?.profile;
-  const count = r?.results.filter((repo) => !removed.has(repo.id)).length ?? 0;
+  const sections = r?.sections && r.sections.length > 0 ? r.sections : null;
+  const visibleFlat = r?.results.filter((repo) => !removed.has(repo.id)) ?? [];
+  const uniqueVisibleIds = new Set<number>();
+  if (sections) {
+    for (const s of sections) {
+      for (const item of s.results) {
+        if (!removed.has(item.id)) uniqueVisibleIds.add(item.id);
+      }
+    }
+  }
+  const count = sections ? uniqueVisibleIds.size : visibleFlat.length;
+
+  function renderCard(x: Repo, position: number, sectionId?: string) {
+    return (
+      <RepoCard
+        key={`${sectionId ?? "flat"}:${x.id}`}
+        repo={x}
+        onSimilar={onSimilar}
+        recommendationPosition={position}
+        attribution={{
+          variant: r?.variant,
+          feature_snapshot: r?.feature_snapshot,
+          section: sectionId,
+        }}
+      >
+        <RecommendationFeedback
+          repo={x}
+          position={position}
+          mode={r?.mode ?? "profile"}
+          strategy={r?.strategy ?? null}
+          onExpired={onExpired}
+          onSaved={(action) => {
+            void loadFeedbackItems();
+            if (action === "interested") setFeedbackNote(`Saved ${x.full_name} as Interested.`);
+            else if (action === null) setFeedbackNote(`Cleared feedback for ${x.full_name}.`);
+          }}
+          onRemove={(activeCard) => {
+            if (
+              activeCard &&
+              (document.activeElement === document.body || activeCard.contains(document.activeElement))
+            ) {
+              const neighbor = activeCard.nextElementSibling ?? activeCard.previousElementSibling;
+              (neighbor?.querySelector<HTMLElement>(".stretched") ?? feedbackStatus.current)?.focus();
+            }
+            setRemoved((prev) => new Set(prev).add(x.id));
+            setFeedbackNote(`${x.full_name} removed from For You.`);
+          }}
+        />
+      </RepoCard>
+    );
+  }
 
   return (
     <>
@@ -344,7 +573,7 @@ export default function Recommend({
                   id="pref-languages"
                   value={prefs.languages}
                   onChange={(e) => setPrefs({ ...prefs, languages: e.target.value })}
-                  placeholder="Rust, Go"
+                  placeholder="Python, TypeScript"
                 />
                 <label htmlFor="pref-topics">Your topics (comma-separated)</label>
                 <input
@@ -353,6 +582,24 @@ export default function Recommend({
                   onChange={(e) => setPrefs({ ...prefs, topics: e.target.value })}
                   placeholder="databases, cli"
                 />
+                {profileEnabled && (
+                  <>
+                    <label htmlFor="pref-goals">Learning goals (comma-separated)</label>
+                    <input
+                      id="pref-goals"
+                      value={prefs.learning_goals}
+                      onChange={(e) => setPrefs({ ...prefs, learning_goals: e.target.value })}
+                      placeholder="LangGraph, GraphRAG, MCP"
+                    />
+                    <label htmlFor="pref-dismissed">Dismissed topics (comma-separated)</label>
+                    <input
+                      id="pref-dismissed"
+                      value={prefs.dismissed_topics}
+                      onChange={(e) => setPrefs({ ...prefs, dismissed_topics: e.target.value })}
+                      placeholder="career, brand-identity"
+                    />
+                  </>
+                )}
                 <div className="row">
                   <button type="submit" className="pill-btn">
                     Save
@@ -381,6 +628,21 @@ export default function Recommend({
       <main aria-busy={signedIn && rec.loading}>
         {signedIn && (
           <>
+            {profileEnabled && (
+              <DeveloperProfilePanel
+                profile={devProf.data?.profile ?? null}
+                loading={devProf.loading}
+                error={devProf.error}
+                refreshing={profileRefreshing}
+                feedbackItems={feedbackItems}
+                addedInterests={list(prefs.added_interests)}
+                onRefreshProfile={() => void refreshProfile()}
+                onSaveCorrections={saveCorrectionPatch}
+                onUndoFeedback={handleUndoFeedback}
+                onRetry={loadProfile}
+              />
+            )}
+
             <div className="summary" aria-live="polite">
               {rec.loading
                 ? "Loading recommendations…"
@@ -389,7 +651,8 @@ export default function Recommend({
                     (p && (r.mode === "profile" || r.mode === "blended")
                       ? ` · based on ${p.starred} starred and ${p.owned} owned repositories (${p.catalog_matched} matched)`
                       : "") +
-                    (r.activity_fetched_at ? ` · Activity synced ${timeAgo(r.activity_fetched_at)}` : "")}
+                    (r.activity_fetched_at ? ` · Activity synced ${timeAgo(r.activity_fetched_at)}` : "") +
+                    (r.eligibility_policy === "stars30" ? " · Active 30+ star filter" : "")}
             </div>
             {progress && (
               <div className="notice small progress" role="status">
@@ -424,33 +687,48 @@ export default function Recommend({
                       No recommendations found. Try describing your interests or adding languages and topics.
                     </div>
                   )}
-                  <div className="grid">
-                    {r.results.map((x, i) =>
-                      removed.has(x.id) ? null : (
-                        <RepoCard key={x.id} repo={x} onSimilar={onSimilar} recommendationPosition={i + 1}>
-                          <RecommendationFeedback
-                            repo={x}
-                            position={i + 1}
-                            mode={r.mode}
-                            strategy={r.strategy}
-                            onExpired={onExpired}
-                            onRemove={(activeCard) => {
-                              if (
-                                activeCard &&
-                                (document.activeElement === document.body ||
-                                  activeCard.contains(document.activeElement))
-                              ) {
-                                const neighbor = activeCard.nextElementSibling ?? activeCard.previousElementSibling;
-                                (neighbor?.querySelector<HTMLElement>(".stretched") ?? feedbackStatus.current)?.focus();
-                              }
-                              setRemoved((prev) => new Set(prev).add(x.id));
-                              setFeedbackNote(`${x.full_name} removed from For You.`);
-                            }}
-                          />
-                        </RepoCard>
-                      ),
-                    )}
-                  </div>
+                  {sections ? (
+                    <>
+                      <nav className="section-nav" aria-label="Recommendation sections">
+                        {sections.map((sec) => (
+                          <a key={sec.id} href={`#rec-sec-${sec.id}`} className="pill-btn">
+                            {sec.title}
+                          </a>
+                        ))}
+                      </nav>
+                      {sections.map((sec) => {
+                        const items = sec.results.filter((item) => !removed.has(item.id));
+                        return (
+                          <section
+                            key={sec.id}
+                            id={`rec-sec-${sec.id}`}
+                            className="rec-section"
+                            aria-labelledby={`rec-head-${sec.id}`}
+                          >
+                            <div className="rec-section-head">
+                              <h2 id={`rec-head-${sec.id}`}>{sec.title}</h2>
+                              <p className="summary">{sec.subtitle}</p>
+                            </div>
+                            {items.length === 0 ? (
+                              <div className="notice small">
+                                {sec.fallback_note ?? "No matches found in this section."}
+                              </div>
+                            ) : (
+                              <div className="grid">
+                                {sec.results.map((x, i) =>
+                                  removed.has(x.id) ? null : renderCard(x, i + 1, sec.id),
+                                )}
+                              </div>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </>
+                  ) : (
+                    <div className="grid">
+                      {r.results.map((x, i) => (removed.has(x.id) ? null : renderCard(x, i + 1)))}
+                    </div>
+                  )}
                 </>
               )
             )}

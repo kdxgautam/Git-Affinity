@@ -8,6 +8,16 @@ export type Explanation = {
   language_match: boolean;
 };
 
+export type ContributionPolicy = {
+  policy_version: string;
+  status: "open" | "restricted" | "closed" | "unknown";
+  has_contributing_heading: boolean;
+  external_merged_prs_90d: number | null;
+  distinct_external_authors_90d: number | null;
+  maintainer_last_active_at: string | null;
+  verified_at: string | null;
+};
+
 export type Repo = {
   id: number;
   full_name: string;
@@ -22,6 +32,9 @@ export type Repo = {
   pushed_at: string | null;
   score: number | null;
   explanation?: Explanation | null;
+  contribution_policy?: ContributionPolicy | null;
+  feedback_action?: "interested" | "not_interested" | "hide" | null;
+  section?: string | null;
 };
 
 export const LANGUAGES = ["", "Python", "TypeScript", "JavaScript", "Go", "Rust", "Java", "C++", "C"];
@@ -267,12 +280,14 @@ export function RepoCard({
   repo,
   badge,
   recommendationPosition,
+  attribution,
   children,
   onSimilar,
 }: {
   repo: Repo;
   badge?: string;
   recommendationPosition?: number;
+  attribution?: { variant?: string | null; feature_snapshot?: string | null; section?: string | null };
   children?: ReactNode;
   onSimilar?: (fullName: string) => void;
 }) {
@@ -283,7 +298,7 @@ export function RepoCard({
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.intersectionRatio >= 0.5 && !document.hidden) {
-          track("recommendation_impression", repo.id, recommendationPosition);
+          track("recommendation_impression", repo.id, recommendationPosition, attribution);
           cleanup();
         }
       },
@@ -300,11 +315,13 @@ export function RepoCard({
     document.addEventListener("visibilitychange", observe);
     observe();
     return cleanup;
-  }, [repo, recommendationPosition]);
+  }, [repo, recommendationPosition, attribution?.variant, attribution?.feature_snapshot, attribution?.section]);
 
   function clicked() {
     track("repository_click", repo.id);
-    if (recommendationPosition) track("recommendation_click", repo.id, recommendationPosition);
+    if (recommendationPosition) {
+      track("recommendation_click", repo.id, recommendationPosition, attribution);
+    }
   }
   const [owner, name] = repo.full_name.split("/");
   const pushed = timeAgo(repo.pushed_at);
@@ -384,6 +401,22 @@ export function RepoCard({
         </span>
         {repo.license && <span>{repo.license}</span>}
         {pushed && <span>pushed {pushed}</span>}
+        {repo.contribution_policy && (
+          <span
+            className={`policy-pill policy-${repo.contribution_policy.status}`}
+            title={
+              repo.contribution_policy.status === "unknown"
+                ? "Unstated policy does not mean contributions are closed."
+                : `Contribution policy (${repo.contribution_policy.policy_version}): ${repo.contribution_policy.status}`
+            }
+          >
+            {repo.contribution_policy.status === "unknown"
+              ? "Policy: unstated"
+              : `Policy: ${repo.contribution_policy.status}`}
+            {typeof repo.contribution_policy.external_merged_prs_90d === "number" &&
+              ` · ${repo.contribution_policy.external_merged_prs_90d} ext PRs`}
+          </span>
+        )}
       </div>
       <div className="card-actions">
         <ContributionButton key={repo.id} repo={repo} />
