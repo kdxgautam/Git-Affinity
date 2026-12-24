@@ -111,6 +111,7 @@ async def test_login_logout_delete_and_stale_requests(browser, pg_engine, pg_sto
             "launch_feedback",
             "launch_events",
             "user_preferences",
+            "developer_profiles",
             "github_user_profiles",
             "recommend_jobs",
         ):

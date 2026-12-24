@@ -24,11 +24,14 @@ async def test_preferences_upsert_and_load(pg_engine: AsyncEngine) -> None:
         "octocat",
         Preferences(interests=" tracing ", languages=["Go", "go", "Rust"], topics=["otel"]),
     )
-    assert first == Preferences(interests="tracing", languages=["Go", "Rust"], topics=["otel"])
+    assert first == Preferences(
+        interests="tracing", languages=["Go", "Rust"], topics=["otel"], corrections_version=1
+    )
     assert await load_preferences(pg_engine, 42) == first
     row = await fetch_one(pg_engine, "SELECT updated_at FROM user_preferences WHERE github_id = 42")
     second = await save_preferences(pg_engine, 42, "octocat-renamed", Preferences())
-    assert second == Preferences() and await load_preferences(pg_engine, 42) == Preferences()
+    assert second == Preferences(corrections_version=2)
+    assert await load_preferences(pg_engine, 42) == Preferences(corrections_version=2)
     after = await fetch_one(
         pg_engine, "SELECT login, updated_at, count(*) OVER () AS n FROM user_preferences"
     )

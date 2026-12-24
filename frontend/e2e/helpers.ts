@@ -51,6 +51,8 @@ export async function mockApi(page: Page, overrides: Record<string, unknown> = {
   const calls: Request[] = [];
   const defaults: Record<string, unknown> = {
     "/api/me": anonymous,
+    "/api/me/profile": { login: "octocat", mode_flag: "off", enabled: false, profile: null, enrichment: null },
+    "/api/me/feedback": { items: [] },
     "/api/events": (route: Route) => route.fulfill({ status: 204 }),
     "/api/stats": { repositories: 1000, organizations: 50, semantic_indexed: 900, keyword_indexed: 1000 },
     "/api/search": (route: Route, req: Request) => {

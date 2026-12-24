@@ -292,7 +292,16 @@ async def test_preferences_require_session_header_and_valid_input(
     assert prefs.rows == {}
     r = await client.put("/api/me/preferences", json=body, headers=FETCH)
     assert r.status_code == 200
-    saved = {"interests": "observability", "languages": ["Go", "Rust"], "topics": ["otel"]}
+    saved = {
+        "interests": "observability",
+        "languages": ["Go", "Rust"],
+        "topics": ["otel"],
+        "added_interests": [],
+        "learning_goals": [],
+        "declared_skills": [],
+        "dismissed_topics": [],
+        "corrections_version": 0,
+    }
     assert r.json() == saved
     assert prefs.rows[9][0] == "octocat"
     assert (await client.get("/api/me")).json()["preferences"] == saved
