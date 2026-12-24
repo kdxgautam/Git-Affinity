@@ -9,6 +9,7 @@ import secrets
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from hashlib import sha256
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -59,7 +60,7 @@ async def guard_write(conn: AsyncConnection) -> None:
         raise GitAffinityError("Session no longer valid")
 
 
-async def _clear_activity(conn: AsyncConnection, login: str) -> None:
+async def _clear_activity(conn: AsyncConnection, login: str, uid: int | None = None) -> None:
     # Advance uses this same key. Wait for a running batch before removing the job.
     await conn.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),
@@ -67,6 +68,12 @@ async def _clear_activity(conn: AsyncConnection, login: str) -> None:
     )
     await conn.execute(text("DELETE FROM recommend_jobs WHERE login=:l"), {"l": login})
     await conn.execute(text("DELETE FROM github_user_profiles WHERE login=:l"), {"l": login})
+    if uid is not None:
+        await conn.execute(text("DELETE FROM developer_profiles WHERE github_id=:id"), {"id": uid})
+    else:
+        await conn.execute(
+            text("DELETE FROM developer_profiles WHERE lower(login)=:l"), {"l": login.lower()}
+        )
 
 
 async def register_session(engine: AsyncEngine, uid: int, login: str, exp: int, cookie: str) -> str:
@@ -88,7 +95,7 @@ async def register_session(engine: AsyncEngine, uid: int, login: str, exp: int, 
                 text("DELETE FROM launch_sessions WHERE github_id=:id"), {"id": other}
             )
             if old:
-                await _clear_activity(conn, old)
+                await _clear_activity(conn, old, other)
             if other != uid:
                 await conn.execute(
                     text("UPDATE launch_accounts SET login=NULL WHERE github_id=:id"), {"id": other}
@@ -131,7 +138,7 @@ async def erase_account(engine: AsyncEngine, uid: int, cookie: str, visitor: str
         ).first()
         if row is None:
             return False
-        await _clear_activity(conn, row.login)
+        await _clear_activity(conn, row.login, uid)
         await conn.execute(text("DELETE FROM user_preferences WHERE github_id=:id"), {"id": uid})
         ids = [row.actor, visitor] if visitor else [row.actor]
         await conn.execute(text("DELETE FROM launch_feedback WHERE actor=ANY(:ids)"), {"ids": ids})
@@ -151,3 +158,22 @@ async def hidden_repositories(engine: AsyncEngine, uid: int) -> set[int]:
             {"id": uid},
         )
         return set(rows.scalars())
+
+
+async def feedback_by_repo(engine: AsyncEngine, uid: int) -> dict[int, dict[str, Any]]:
+    """Per-user feedback decisions scoped strictly to `github_id`."""
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT f.repository_id, f.action, f.position, f.mode, f.strategy, f.updated_at, "
+                "r.full_name, r.primary_language, r.stargazers_count, "
+                "coalesce(ARRAY(SELECT t.topic FROM repository_topics t "
+                "WHERE t.repository_id = r.github_id ORDER BY t.topic), "
+                "CAST('{}' AS text[])) AS topics "
+                "FROM recommendation_feedback f "
+                "JOIN repositories r ON r.github_id = f.repository_id "
+                "WHERE f.github_id=:id ORDER BY f.updated_at DESC"
+            ),
+            {"id": uid},
+        )
+        return {int(r[0]): dict(r._mapping) for r in rows}

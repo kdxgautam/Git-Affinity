@@ -202,6 +202,13 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = None  # HMAC key for the `ga_session` cookie
     session_max_age_seconds: int = Field(default=30 * 24 * 3600, ge=60)
 
+    # --- M23 recommendation & developer-profile flags (all default off/safe) --------
+    recommend_eligibility_policy: Literal["off", "stars30"] = "off"
+    recommend_contrib_policy_version: Literal["m20", "v2.1"] = "m20"
+    recommend_dev_profile_mode: Literal["off", "deterministic", "gemini_opt_in"] = "off"
+    recommend_sections: Literal["default", "profile_aware"] = "default"
+    recommend_feedback_rerank: bool = False
+
     # --- Misc ------------------------------------------------------------------------
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_format: Literal["text", "json"] = "text"
