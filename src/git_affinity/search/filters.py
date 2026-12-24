@@ -50,6 +50,12 @@ class SearchFilters(BaseModel):
     organizations: Annotated[list[str | int], Field(max_length=MAX_ITEMS)] | None = None
     stars_min: Annotated[int, Field(ge=0)] | None = None
     stars_max: Annotated[int, Field(ge=0)] | None = None
+    forks_min: Annotated[int, Field(ge=0)] | None = None
+    min_age_days: Annotated[int, Field(ge=0)] | None = None
+    require_language: bool | None = None
+    exclude_example_names: bool | None = None
+    contrib_policy_version: Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    contrib_statuses: _Items | None = None
     created_from: datetime | None = None
     created_to: datetime | None = None
     pushed_from: datetime | None = None
@@ -130,6 +136,7 @@ def compile_filters(
     for key, col, op in (
         ("stars_min", "stargazers_count", ">="),
         ("stars_max", "stargazers_count", "<="),
+        ("forks_min", "forks_count", ">="),
         ("created_from", "github_created_at", ">="),
         ("created_to", "github_created_at", "<="),
         ("pushed_from", "github_pushed_at", ">="),
@@ -139,6 +146,46 @@ def compile_filters(
         if value is not None:
             preds.append(f"{r}.{col} {op} :f_{key}")
             params[f"f_{key}"] = value
+    if f.min_age_days is not None:
+        preds.append(
+            f"({r}.github_pushed_at IS NOT NULL AND {r}.github_created_at IS NOT NULL "
+            f"AND {r}.github_pushed_at >= {r}.github_created_at "
+            "+ make_interval(days => :f_min_age_days))"
+        )
+        params["f_min_age_days"] = f.min_age_days
+    if f.require_language is True:
+        preds.append(f"{r}.primary_language IS NOT NULL")
+    if f.exclude_example_names is True:
+        preds.append(f"lower({r}.full_name) !~* :f_example_re")
+        params["f_example_re"] = (
+            r"(^|[-_/])(examples?|cookbook|tutorials?|boilerplate|awesome|"
+            r"first-contributions?(-guide)?|for-beginners|project-based-guide)($|[-_/])"
+            r"|[-_](course|courses|guide|guides)$"
+        )
+    if f.contrib_statuses is not None:
+        statuses = _lower(f.contrib_statuses)
+        pv = f.contrib_policy_version or "m22-contribution-policy-v2.1"
+        all_known = {"open", "restricted", "closed", "unknown"}
+        if "unknown" in statuses:
+            excluded = sorted(all_known - set(statuses))
+            if excluded:
+                preds.append(
+                    "NOT EXISTS (SELECT 1 FROM repository_contribution_policy cp "  # noqa: S608
+                    f"WHERE cp.repository_id = {r}.github_id "
+                    "AND cp.policy_version = :f_cp_version "
+                    "AND cp.status = ANY(CAST(:f_cp_excluded AS text[])))"
+                )
+                params["f_cp_version"] = pv
+                params["f_cp_excluded"] = excluded
+        else:
+            preds.append(
+                "EXISTS (SELECT 1 FROM repository_contribution_policy cp "  # noqa: S608
+                f"WHERE cp.repository_id = {r}.github_id "
+                "AND cp.policy_version = :f_cp_version "
+                "AND cp.status = ANY(CAST(:f_cp_statuses AS text[])))"
+            )
+            params["f_cp_version"] = pv
+            params["f_cp_statuses"] = statuses
     if f.ingestion_sources is not None:
         preds.append(f"{r}.ingestion_source = ANY(CAST(:f_ingestion_sources AS text[]))")
         params["f_ingestion_sources"] = _lower(f.ingestion_sources)
