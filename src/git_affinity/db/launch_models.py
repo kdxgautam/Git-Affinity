@@ -32,6 +32,9 @@ class Event(Base):
     event: Mapped[str] = mapped_column(Text)
     repository_id: Mapped[int | None] = mapped_column(BigInteger)
     position: Mapped[int | None] = mapped_column(Integer)
+    variant: Mapped[str | None] = mapped_column(Text)
+    feature_snapshot: Mapped[str | None] = mapped_column(Text)
+    section: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, server_default=func.now(), index=True)
 
 
