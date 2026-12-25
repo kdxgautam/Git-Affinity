@@ -236,3 +236,39 @@ test("all M23 flags off preserves legacy For You UI", async ({ page }) => {
   await expect(page.getByLabel("Dismissed topics (comma-separated)")).toHaveCount(0);
   expect(calls.some((r) => new URL(r.url()).pathname === "/api/me/feedback")).toBe(false);
 });
+
+test("inline Undo restores a hidden recommendation from the status banner", async ({ page }) => {
+  const deletedUrls: string[] = [];
+  await mockApi(page, {
+    "/api/me": { authenticated: true, login: "octocat", avatar_url: null, preferences: null },
+    "/api/me/profile": profilePayload,
+    "/api/me/feedback": { items: [] },
+    "/api/recommendations": sectionedRecs,
+    "/api/recommendations/feedback": (route: Parameters<typeof json>[0]) =>
+      json(route, { status: "ok" }),
+    "/api/recommendations/feedback/1": (
+      route: Parameters<typeof json>[0],
+      req: Parameters<typeof json>[0]["request"],
+    ) => {
+      if (req.method() === "DELETE") deletedUrls.push(req.url());
+      return route.fulfill({ status: 204 });
+    },
+  });
+
+  await page.goto("/#recommend");
+  const firstCard = page.locator("#rec-sec-recommended article").first();
+  const repoName = (await firstCard.locator("h3, h4, a").first().innerText()).trim();
+  await firstCard.getByRole("button", { name: /^Hide/ }).click();
+
+  const statusBanner = page.locator('.feedback-status[role="status"]');
+  await expect(statusBanner).toContainText(`${repoName} removed from For You.`);
+  const undoBtn = statusBanner.getByRole("button", { name: "Undo" });
+  await expect(undoBtn).toBeVisible();
+  await expect(page.locator("#rec-sec-recommended article")).toHaveCount(0);
+
+  await undoBtn.click();
+  await expect.poll(() => deletedUrls.length).toBe(1);
+  await expect(page.locator("#rec-sec-recommended article")).toHaveCount(1);
+  await expect(statusBanner).toContainText(`Undid feedback for ${repoName}.`);
+  await expect(statusBanner.getByRole("button", { name: "Undo" })).toHaveCount(0);
+});

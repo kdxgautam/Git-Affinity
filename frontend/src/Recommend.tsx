@@ -211,6 +211,8 @@ export default function Recommend({
   const [removed, setRemoved] = useState<Set<number>>(new Set());
   const feedbackStatus = useRef<HTMLDivElement>(null);
   const [feedbackNote, setFeedbackNote] = useState("");
+  const [lastRemoved, setLastRemoved] = useState<{ id: number; fullName: string } | null>(null);
+  const [undoPending, setUndoPending] = useState(false);
   const [prefs, setPrefs] = useState({
     interests: "",
     languages: "",
@@ -290,6 +292,7 @@ export default function Recommend({
     if (!signedIn) {
       loadedLogin.current = null;
       setFeedbackItems([]);
+      setLastRemoved(null);
       return;
     }
     if (!active || !me?.login || loadedLogin.current === me.login) return;
@@ -404,6 +407,7 @@ export default function Recommend({
       next.delete(repositoryId);
       return next;
     });
+    setLastRemoved((prev) => (prev?.id === repositoryId ? null : prev));
     setFeedbackNote(`Undid feedback for ${fullName}.`);
     void loadFeedbackItems();
     loadRecommendations();
@@ -507,6 +511,7 @@ export default function Recommend({
           onExpired={onExpired}
           onSaved={(action) => {
             void loadFeedbackItems();
+            setLastRemoved(null);
             if (action === "interested") setFeedbackNote(`Saved ${x.full_name} as Interested.`);
             else if (action === null) setFeedbackNote(`Cleared feedback for ${x.full_name}.`);
           }}
@@ -519,6 +524,7 @@ export default function Recommend({
               (neighbor?.querySelector<HTMLElement>(".stretched") ?? feedbackStatus.current)?.focus();
             }
             setRemoved((prev) => new Set(prev).add(x.id));
+            setLastRemoved({ id: x.id, fullName: x.full_name });
             setFeedbackNote(`${x.full_name} removed from For You.`);
           }}
         />
@@ -679,8 +685,23 @@ export default function Recommend({
                       {n}
                     </div>
                   ))}
-                  <div role="status" ref={feedbackStatus} tabIndex={-1} className="ok-text">
-                    {feedbackNote}
+                  <div role="status" ref={feedbackStatus} tabIndex={-1} className="ok-text feedback-status">
+                    {feedbackNote && <span>{feedbackNote}</span>}
+                    {lastRemoved && (
+                      <button
+                        type="button"
+                        className="pill-btn"
+                        disabled={undoPending}
+                        onClick={() => {
+                          setUndoPending(true);
+                          void handleUndoFeedback(lastRemoved.id, lastRemoved.fullName).finally(() =>
+                            setUndoPending(false),
+                          );
+                        }}
+                      >
+                        {undoPending ? "Undoing…" : "Undo"}
+                      </button>
+                    )}
                   </div>
                   {count === 0 && (
                     <div className="notice">
