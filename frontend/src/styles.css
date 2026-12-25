@@ -25,6 +25,7 @@ ul.topics, ul.chips { list-style: none; margin: 0; padding: 0; }
 
 .hero { text-align: center; margin-bottom: 28px; }
 .logo { display: inline-flex; align-items: center; }
+.logo-btn { background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 6px; }
 .logo img { display: block; height: 32px; width: auto; }
 @media (max-width: 480px) { .logo img { height: 28px; } }
 h1 {
@@ -82,26 +83,26 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 .landing .sub { text-wrap: balance; margin-bottom: 30px; }
 .catalogue-size { margin: 28px 0 0; font-size: 14px; color: var(--muted); }
 .compact { margin: 12px 0 22px; }
-#panel-search main { overflow-wrap: anywhere; }
-#panel-search .search {
+#panel-home main { overflow-wrap: anywhere; }
+#panel-home .search {
   flex-wrap: nowrap; align-items: center; gap: 8px; padding: 6px 6px 6px 18px;
   border: 1px solid #414e69; background: var(--panel); border-radius: 16px; color: var(--muted);
 }
-#panel-search .search:focus-within { outline: 2px solid #739eff; outline-offset: 2px; }
-#panel-search .search input { flex: 1; color: var(--text); background: transparent; border: none; box-shadow: none; padding: 10px 4px; }
-#panel-search input::placeholder { color: var(--muted); }
-#panel-search input::-webkit-search-cancel-button { display: none; }
+#panel-home .search:focus-within { outline: 2px solid #739eff; outline-offset: 2px; }
+#panel-home .search input { flex: 1; color: var(--text); background: transparent; border: none; box-shadow: none; padding: 10px 4px; }
+#panel-home input::placeholder { color: var(--muted); }
+#panel-home input::-webkit-search-cancel-button { display: none; }
 .search kbd { border: 1px solid #404961; border-radius: 5px; padding: 2px 7px; margin-inline: 6px; }
 .search .clear-query, .reset { background: none; border: none; cursor: pointer; }
 .search .clear-query { width: 36px; font-size: 24px; height: 42px; }
 .search .clear-query:hover { color: white; }
 .reset { color: #a1bfff; padding: 8px; }
 .reset:hover { text-decoration: underline; }
-#panel-search .controls[hidden] { display: none; }
-#panel-search .controls { font-size: 14px; gap: 10px; }
-#panel-search select, .filters-toggle { min-height: 40px; border: 1px solid #333d51; padding-inline: 12px; cursor: pointer; }
+#panel-home .controls[hidden] { display: none; }
+#panel-home .controls { font-size: 14px; gap: 10px; }
+#panel-home select, .filters-toggle { min-height: 40px; border: 1px solid #333d51; padding-inline: 12px; cursor: pointer; }
 .filters-toggle { background: var(--panel); border-radius: 10px; display: inline-flex; align-items: center; gap: 8px; }
-.filters-toggle[aria-expanded=true], .filters-toggle:hover, #panel-search select:hover { border-color: #739eff; }
+.filters-toggle[aria-expanded=true], .filters-toggle:hover, #panel-home select:hover { border-color: #739eff; }
 .app-page .account a.pill-btn { display: inline-flex; gap: 8px; align-items: center; color: var(--text); padding: 10px 14px; border-color: #3a4356; border-radius: 10px; font-size: 14px; }
 .app-page .account a.pill-btn:hover { background: #202838; }
 .app-page footer { margin-top: 24px; font-size: 14px; }
@@ -120,9 +121,9 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
   .landing { margin: 16px 0; }
   .landing .sub { font-size: 15px; margin-bottom: 22px; }
   .landing h1 span { text-wrap: balance; }
-  #panel-search .search { padding-left: 9px; gap: 2px; }
-  #panel-search .search svg { width: 17px; }
-  #panel-search .search button[type=submit] { padding-inline: 12px; font-size: 14px; }
+  #panel-home .search { padding-left: 9px; gap: 2px; }
+  #panel-home .search svg { width: 17px; }
+  #panel-home .search button[type=submit] { padding-inline: 12px; font-size: 14px; }
   .examples { gap: 4px 12px; margin-top: 20px; }
   .examples span { width: 100%; }
   .examples button { padding: 8px 0; border: none; color: #aac4ff; }
@@ -258,8 +259,8 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 .preferences summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 480px) {
   .tabs button { padding-inline: 12px; }
-  #panel-search .controls { gap: 8px; }
-  #panel-search select { min-width: 0; font-size: 14px; }
+  #panel-home .controls { gap: 8px; }
+  #panel-home select { min-width: 0; font-size: 14px; }
 }
 
 body:has(.guide[open]) { overflow: hidden; }
@@ -435,8 +436,55 @@ footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aa
 .rec-section-head { margin-bottom: 10px; }
 .rec-section-head h2 { margin: 0; font-size: 20px; }
 .rec-section-head .summary { margin: 4px 0 0; }
+.home-preview { margin-top: 8px; }
+.home-hero {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  padding: 20px;
+}
+.home-hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.home-hero-head h2 { margin: 0 0 6px; font-size: 22px; color: #fff; }
+.home-sub { margin: 0; max-width: 560px; font-size: 14.5px; line-height: 1.5; }
+.home-hero-actions a.primary { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.section-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.section-chips .pill-btn { padding: 6px 12px; font-size: 13px; }
+.home-discovery { display: flex; justify-content: flex-start; margin-top: 14px; }
+.home-discovery .pill-btn { padding: 6px 14px; font-size: 13px; }
+.home-back-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.home-back-bar .pill-btn { padding: 6px 14px; font-size: 13px; }
+.home-back-bar .summary { margin: 0; }
+.similar-panel { margin-top: 12px; }
+.similar-form { margin-bottom: 12px; }
+.popular-head { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.popular-head h2 { margin: 0; }
+.popular .controls { margin: 0 0 16px; }
 @media (max-width: 480px) {
   .dev-profile { padding: 12px; }
+  .home-hero { padding: 14px; }
+  .home-hero-actions, .home-hero-actions .primary { width: 100%; justify-content: center; }
+  .section-chips { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  .section-chips .pill-btn,
+  .home-back-bar .pill-btn,
+  .home-discovery .pill-btn { min-height: 44px; display: inline-flex; align-items: center; }
   .inline-row { flex-direction: column; }
   .section-nav { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .claim-remove { min-height: 36px; min-width: 36px; }

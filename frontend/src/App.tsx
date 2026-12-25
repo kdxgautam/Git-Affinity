@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { discardEvents, track } from "./analytics";
 import { DeleteAccount, Feedback } from "./Feedback";
+import { HomePreview } from "./HomePreview";
 import Recommend, { type Me } from "./Recommend";
 import { ErrorNotice, FETCH_HEADERS, LanguageSelect, RepoCard, Skeleton, useApi, type Repo } from "./shared";
 import { useRecommendations } from "./useRecommendations";
@@ -583,12 +584,18 @@ export default function App() {
             )}
           </main>
         ) : (
-          <main data-home-mode={homeMode} data-similar-repo={similarRepo} data-scroll-popular={String(scrollToPopular)}>
-            <button type="button" className="primary" onClick={() => openForYou()}>
-              Open full For You →
-            </button>
-            {scrollToPopular && <span onClick={() => setScrollToPopular(false)} hidden />}
-          </main>
+          <HomePreview
+            shared={sharedRecs}
+            me={me}
+            signedIn={signedIn}
+            homeMode={homeMode}
+            similarRepo={similarRepo}
+            scrollToPopular={scrollToPopular}
+            onScrollToPopularHandled={() => setScrollToPopular(false)}
+            onOpenForYou={openForYou}
+            onSimilar={showSimilar}
+            onBackHome={backToHome}
+          />
         )}
       </div>
 
