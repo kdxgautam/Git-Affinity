@@ -213,7 +213,16 @@ ul.topics, ul.chips { list-style: none; margin: 0; padding: 0; }
   cursor: pointer;
   transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
+.theme-toggle svg { transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.theme-toggle:hover svg { transform: rotate(18deg); }
 .theme-toggle:hover { border-color: var(--border-strong); color: var(--text); background: var(--pill-hover-bg); }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
 .app-page .account a.pill-btn {
   display: inline-flex;
   gap: 7px;
