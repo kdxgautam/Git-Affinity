@@ -840,6 +840,20 @@ footer > button, footer > a {
   text-decoration: none;
 }
 footer > button:hover, footer > a:hover { color: var(--text); text-decoration: underline; }
+.footer-credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+.footer-credit a {
+  color: var(--text-soft);
+  text-decoration: none;
+}
+.footer-credit a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
 
 .policy { max-width: 730px; line-height: 1.65; color: var(--text-soft); }
 .policy h1 { margin: 36px 0 8px; }

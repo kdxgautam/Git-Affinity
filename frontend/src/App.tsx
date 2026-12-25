@@ -747,6 +747,12 @@ export default function App() {
         {me?.authenticated && me.login && (
           <DeleteAccount login={me.login} onExpired={expire} onDeleted={() => signedOut(true)} />
         )}
+        <span className="footer-credit">
+          Built by{" "}
+          <a href="https://kdxgautam.tech" target="_blank" rel="noopener noreferrer">
+            kdxgautam.tech
+          </a>
+        </span>
       </footer>
     </div>
   );
