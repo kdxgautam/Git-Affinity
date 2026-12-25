@@ -20,6 +20,14 @@ async def test_private_headers_and_write_origins(http: httpx.AsyncClient) -> Non
     assert me.headers["cache-control"] == "no-store"
     assert "noindex" in me.headers["x-robots-tag"]
     assert "frame-ancestors 'none'" in me.headers["content-security-policy"]
+    assert (
+        "script-src 'self' https://static.cloudflareinsights.com"
+        in me.headers["content-security-policy"]
+    )
+    assert (
+        "connect-src 'self' https://cloudflareinsights.com"
+        in me.headers["content-security-policy"]
+    )
     assert me.headers["x-content-type-options"] == "nosniff"
     assert me.headers["referrer-policy"] == "no-referrer"
     assert "strict-transport-security" in me.headers
