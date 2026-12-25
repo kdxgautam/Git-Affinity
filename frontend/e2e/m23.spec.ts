@@ -166,8 +166,8 @@ test("developer profile UI renders grounded sections, edits goals, and undoes fe
   await expect(page.getByRole("heading", { name: "Learn something new" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contribution opportunities" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Emerging projects" })).toBeVisible();
-  await expect(page.getByText("Policy: unstated").first()).toBeVisible();
-  await expect(page.getByText("Policy: open · 8 ext PRs").first()).toBeVisible();
+  await expect(page.getByText("Policy: unstated")).toHaveCount(0);
+  await expect(page.getByText("Welcomes contributors · 8 outside PRs (90d)").first()).toBeVisible();
 
   await page.getByRole("button", { name: "View & edit profile" }).click();
   await expect(page.getByText("Demonstrated technologies")).toBeVisible();
@@ -225,7 +225,7 @@ test("all M23 flags off preserves legacy For You UI", async ({ page }) => {
   await page.goto("/#recommend");
   await expect(page.getByText("2 recommendations for @octocat")).toBeVisible();
   await expect(page.getByRole("button", { name: "View & edit profile" })).toHaveCount(0);
-  await expect(page.getByText(/Policy:/)).toHaveCount(0);
+  await expect(page.getByText(/Welcomes contributors/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Recommended for you" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Contribution opportunities" })).toHaveCount(0);
   await page.getByText("Edit interests", { exact: true }).click();

@@ -35,8 +35,7 @@ test("signed-in For You loads automatically and refreshes the same cached profil
   const calls = await mockApi(page, { "/api/me": signedIn });
   await openForYou(page);
   const card = page.locator("#panel-recommend main article.card").first();
-  await expect(card.getByText("because you starred tokio-rs/tokio")).toBeVisible();
-  await expect(card.getByText("because you own me/my-db")).toBeVisible();
+  await expect(card.locator(".explain")).toHaveText("Because you starred tokio-rs/tokio and own me/my-db");
   await expect(card.locator(".topic.shared")).toHaveText(/databases/);
   await expect(card.locator(".lang.match")).toContainText("matches your languages");
   const requests = () => calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations");
