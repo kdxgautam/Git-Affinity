@@ -14,8 +14,9 @@ Reciprocal Rank Fusion.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -177,7 +178,7 @@ class HybridSearch:
         filters: SearchFilters | None = None,
         limit: int = 20,
         cache_only: bool = True,
-        allow_embed: Callable[[], bool] | None = None,
+        allow_embed: Callable[[], bool | Awaitable[bool]] | None = None,
     ) -> HybridResult:
         """`allow_embed`, if given, is called once when the query vector is not cached;
         returning True retries semantic with embedding allowed."""
@@ -196,12 +197,15 @@ class HybridSearch:
             sem is not None
             and sem[2].status == SourceStatus.QUERY_NOT_CACHED.value
             and allow_embed is not None
-            and allow_embed()
         ):
-            by_src[SourceName.SEMANTIC] = await self._one(
-                query, SourceName.SEMANTIC, cfg.depth(SourceName.SEMANTIC), filters, False
-            )
-            embedded = by_src[SourceName.SEMANTIC][2].status == SourceStatus.OK.value
+            allowed_embed = allow_embed()
+            if inspect.isawaitable(allowed_embed):
+                allowed_embed = await allowed_embed
+            if allowed_embed:
+                by_src[SourceName.SEMANTIC] = await self._one(
+                    query, SourceName.SEMANTIC, cfg.depth(SourceName.SEMANTIC), filters, False
+                )
+                embedded = by_src[SourceName.SEMANTIC][2].status == SourceStatus.OK.value
         ranked = {s: ids for s, (ids, _, o) in by_src.items() if o.status == SourceStatus.OK.value}
         cards: dict[int, RepositoryCard] = {}
         for _, c, _ in by_src.values():

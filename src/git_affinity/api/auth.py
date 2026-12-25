@@ -441,6 +441,11 @@ async def put_preferences(request: Request) -> JSONResponse:
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in with GitHub first.")
     _require_fetch_header(request)
+    from git_affinity.api.limits import allow
+
+    quota = auth_state.get("quota_engine")
+    if quota is not None and not await allow(quota, "preferences", f"user:{user.uid}"):
+        raise HTTPException(status_code=429, detail="Too many requests; try again in a minute.")
     raw = await request.body()
     if len(raw) > 8192:
         raise HTTPException(status_code=413, detail="Request body too large.")

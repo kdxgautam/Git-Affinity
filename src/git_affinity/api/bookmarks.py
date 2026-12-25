@@ -77,7 +77,7 @@ async def _require_user(
 
 @router.get("/api/me/bookmarks")
 async def list_bookmarks(request: Request) -> JSONResponse:
-    engine, uid = await _require_user(request, check_csrf=False, check_limit=False)
+    engine, uid = await _require_user(request, check_csrf=False, check_limit=True)
     async with engine.connect() as conn:
         rows = (await conn.execute(_LIST_SQL, {"uid": uid})).mappings().all()
     repo_ids = [int(r["repository_id"]) for r in rows]

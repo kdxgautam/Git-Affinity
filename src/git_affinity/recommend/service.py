@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -40,7 +41,7 @@ class Limits:
     max_new_external: int = 25  # external repositories queued for embedding per profile
     external_run_usd: float = 0.02  # spend cap per embedding batch
     allow_external: Callable[[], bool] | None = None
-    allow_query_embed: Callable[[], bool] | None = None
+    allow_query_embed: Callable[[], bool | Awaitable[bool]] | None = None
     daily_external_usd: float | None = None  # global (ledger-based) daily cap
     profile_target: int = 25  # external vectors per profile; one enrichment round
 
@@ -336,10 +337,14 @@ class RecommendationService:
             found = await self.qv.lookup([txt])
             if txt in found:
                 return list(found[txt])
-            if cache_only or (
-                limits.allow_query_embed is not None and not limits.allow_query_embed()
-            ):
+            if cache_only:
                 return None
+            if limits.allow_query_embed is not None:
+                allowed = limits.allow_query_embed()
+                if inspect.isawaitable(allowed):
+                    allowed = await allowed
+                if not allowed:
+                    return None
             return list((await self.qv.embed([txt])).get(txt) or []) or None
         except (SpendLimitExceededError, EmbeddingProviderError):
             # An optional signal must not suppress a usable cached profile.

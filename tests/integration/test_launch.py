@@ -188,6 +188,21 @@ async def test_cross_instance_feedback_limit(browser, monkeypatch):
     assert (await browser.post("/api/feedback", headers=FETCH, json=NOTE)).status_code == 429
 
 
+async def test_preferences_rate_limit(browser, pg_engine, monkeypatch):
+    from git_affinity.api import limits
+
+    monkeypatch.setitem(auth.auth_state, "quota_engine", pg_engine)
+    monkeypatch.setitem(limits._LIMITS, "preferences", (2, 86400))
+    await _sign_in(browser)
+    for _ in range(2):
+        assert (
+            await browser.put("/api/me/preferences", headers=FETCH, json={"topics": ["rust"]})
+        ).status_code == 200
+    assert (
+        await browser.put("/api/me/preferences", headers=FETCH, json={"topics": ["rust"]})
+    ).status_code == 429
+
+
 async def test_inflight_job_write_blocked_after_deletion(browser, pg_engine):
     await _sign_in(browser)
     cookie = browser.cookies[auth.SESSION_COOKIE]
