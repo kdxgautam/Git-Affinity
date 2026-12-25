@@ -1,4 +1,3 @@
-import { track } from "./analytics";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import DeveloperProfilePanel, {
   undoFeedbackRequest,
@@ -6,6 +5,7 @@ import DeveloperProfilePanel, {
   type EditablePrefs,
   type SavedFeedbackItem,
 } from "./DeveloperProfilePanel";
+import { recommendationUrl, type SharedRecommendations } from "./useRecommendations";
 import {
   ErrorNotice,
   FETCH_HEADERS,
@@ -52,7 +52,7 @@ type RecSection = {
   fallback_note?: string | null;
 };
 
-type RecommendResult = {
+export type RecommendResult = {
   activity_fetched_at?: string;
   user: string | null;
   mode: "profile" | "blended" | "cold_start" | "metadata" | "empty";
@@ -82,13 +82,6 @@ type EnrichStatus = {
   total: number;
   done: number;
   failed: number;
-};
-
-type SimilarResult = {
-  source: { full_name: string; in_catalog: boolean; description: string | null };
-  results: Repo[];
-  note?: string | null;
-  latency_ms: number;
 };
 
 export type SimilarRequest = { repo: string; n: number };
@@ -200,15 +193,34 @@ export default function Recommend({
   onExpired,
   me,
   active,
+  shared,
+  targetSectionId,
+  onTargetSectionHandled,
 }: {
   onSimilar: (repo: string) => void;
   sessionExpired: boolean;
   onExpired: () => void;
   me: Me | null;
   active: boolean;
+  shared: SharedRecommendations;
+  targetSectionId: string | null;
+  onTargetSectionHandled: () => void;
 }) {
-  const [language, setLanguage] = useState("");
-  const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const {
+    rec,
+    language,
+    setLanguage,
+    removed,
+    markRemoved,
+    restoreRemoved,
+    loadRecommendations,
+    ensureLoaded,
+    notice,
+    setNotice,
+    progress,
+    setProgress,
+    refreshed,
+  } = shared;
   const feedbackStatus = useRef<HTMLDivElement>(null);
   const [feedbackNote, setFeedbackNote] = useState("");
   const [lastRemoved, setLastRemoved] = useState<{ id: number; fullName: string } | null>(null);
@@ -223,13 +235,9 @@ export default function Recommend({
     added_interests: "",
   });
   const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [profileRefreshing, setProfileRefreshing] = useState(false);
   const [feedbackItems, setFeedbackItems] = useState<SavedFeedbackItem[]>([]);
-  const refreshed = useRef(false);
-  const loadedLogin = useRef<string | null>(null);
-  const rec = useApi<RecommendResult>(onExpired);
+  const loadedProfileLogin = useRef<string | null>(null);
   const devProf = useApi<ProfileApiResponse>(onExpired);
   const signedIn = !!me?.authenticated && !sessionExpired;
   const profileEnabled =
@@ -265,20 +273,6 @@ export default function Recommend({
     }
   }, []);
 
-  function recommendationUrl(lang: string, enrich = true) {
-    const params = new URLSearchParams();
-    if (lang) params.set("language", lang);
-    params.set("limit", "18");
-    if (!enrich) params.set("enrich", "false");
-    return "/api/recommendations?" + params;
-  }
-
-  function loadRecommendations(lang = language) {
-    refreshed.current = false;
-    setNotice(null);
-    void rec.load(recommendationUrl(lang));
-  }
-
   const loadProfile = useCallback(() => {
     void devProf.load("/api/me/profile", true);
   }, [devProf.load]);
@@ -290,16 +284,25 @@ export default function Recommend({
 
   useEffect(() => {
     if (!signedIn) {
-      loadedLogin.current = null;
+      loadedProfileLogin.current = null;
       setFeedbackItems([]);
       setLastRemoved(null);
       return;
     }
-    if (!active || !me?.login || loadedLogin.current === me.login) return;
-    loadedLogin.current = me.login;
-    loadRecommendations();
-    loadProfile();
-  }, [active, signedIn, me?.login]);
+    if (!active || !me?.login) return;
+    ensureLoaded(me.login);
+    if (loadedProfileLogin.current !== me.login) {
+      loadedProfileLogin.current = me.login;
+      loadProfile();
+    }
+  }, [active, signedIn, me?.login, ensureLoaded, loadProfile]);
+
+  useEffect(() => {
+    if (!active || !targetSectionId || !rec.data?.sections?.length) return;
+    const el = document.getElementById(`rec-sec-${targetSectionId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    onTargetSectionHandled();
+  }, [active, targetSectionId, rec.data?.sections, onTargetSectionHandled]);
 
   async function persistPreferences(
     payload: Pick<EditablePrefs, "interests" | "languages" | "topics"> & Partial<EditablePrefs>,
@@ -402,11 +405,7 @@ export default function Recommend({
       setFeedbackNote(err);
       return;
     }
-    setRemoved((prev) => {
-      const next = new Set(prev);
-      next.delete(repositoryId);
-      return next;
-    });
+    restoreRemoved(repositoryId);
     setLastRemoved((prev) => (prev?.id === repositoryId ? null : prev));
     setFeedbackNote(`Undid feedback for ${fullName}.`);
     void loadFeedbackItems();
@@ -523,7 +522,7 @@ export default function Recommend({
               const neighbor = activeCard.nextElementSibling ?? activeCard.previousElementSibling;
               (neighbor?.querySelector<HTMLElement>(".stretched") ?? feedbackStatus.current)?.focus();
             }
-            setRemoved((prev) => new Set(prev).add(x.id));
+            markRemoved(x.id);
             setLastRemoved({ id: x.id, fullName: x.full_name });
             setFeedbackNote(`${x.full_name} removed from For You.`);
           }}
@@ -757,127 +756,5 @@ export default function Recommend({
         )}
       </main>
     </>
-  );
-}
-
-export function Explore({ similarRequest, active }: { similarRequest: SimilarRequest | null; active: boolean }) {
-  const [language, setLanguage] = useState("");
-  const submitted = useRef("");
-  const [repo, setRepo] = useState("");
-  const sim = useApi<SimilarResult>();
-  const popular = useApi<{ results: Repo[] }>();
-  const similarRef = useRef<HTMLElement>(null);
-  function selectSimilar(name: string) {
-    setRepo(name);
-    runSimilar(name);
-  }
-
-  function runSimilar(value: string, lang = language) {
-    const v = value.trim();
-    if (!v) return;
-    track("similar");
-    submitted.current = v;
-    const params = new URLSearchParams({ repo: v, limit: "12" });
-    if (lang) params.set("language", lang);
-    void sim.load(`/api/similar?${params}`);
-    similarRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  useEffect(() => {
-    if (similarRequest) selectSimilar(similarRequest.repo);
-  }, [similarRequest]);
-
-  const popularKey = useRef<string | null>(null);
-  useEffect(() => {
-    if (!active || popularKey.current === language) return;
-    popularKey.current = language;
-    const params = new URLSearchParams({ limit: "12" });
-    if (language) params.set("language", language);
-    void popular.load(`/api/popular?${params}`);
-  }, [active, language, popular.load]);
-
-  return (
-    <main>
-      <section className="hero">
-        <h1>Explore</h1>
-        <p className="sub">Find projects like a repository you know or browse popular projects.</p>
-        <div className="controls">
-          <LanguageSelect
-            value={language}
-            onChange={(value) => {
-              setLanguage(value);
-              if (submitted.current) runSimilar(submitted.current, value);
-            }}
-          />
-        </div>
-      </section>
-      <section className="section" ref={similarRef} aria-labelledby="similar-title" aria-busy={sim.loading}>
-        <h2 id="similar-title">Similar repositories</h2>
-        <form
-          className="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            runSimilar(repo);
-          }}
-        >
-          <input
-            value={repo}
-            maxLength={200}
-            onChange={(e) => setRepo(e.target.value)}
-            placeholder="owner/name or a GitHub URL"
-            aria-label="Repository"
-          />
-          <button type="submit" disabled={sim.loading || !repo.trim()}>
-            {sim.loading ? "Loading…" : "Find similar"}
-          </button>
-        </form>
-        {sim.error && <ErrorNotice message={sim.error} onRetry={sim.retry} />}
-        {sim.loading ? (
-          <Skeleton count={3} />
-        ) : (
-          sim.data && (
-            <>
-              <div className="summary" aria-live="polite">
-                Similar to {sim.data.source.full_name}
-                {!sim.data.source.in_catalog && <span className="muted"> (not in our catalogue)</span>} ·{" "}
-                {sim.data.results.length} results
-              </div>
-              {sim.data.note && <div className="notice small">{sim.data.note}</div>}
-              {sim.data.results.length === 0 && (
-                <div className="notice">No similar repositories found. Try a different repository or language.</div>
-              )}
-              <div className="grid">
-                {sim.data.results.map((x) => (
-                  <RepoCard key={x.id} repo={x} onSimilar={selectSimilar} />
-                ))}
-              </div>
-            </>
-          )
-        )}
-      </section>
-
-      <details className="section popular" open>
-        <summary>
-          <h2>Popular in the catalogue</h2>
-          <span className="badge">Not personalised</span>
-        </summary>
-        <p className="summary">
-          The most-starred repositories{language ? ` in ${language}` : ""}, the same for everyone.
-        </p>
-        {popular.error && <ErrorNotice message={popular.error} onRetry={popular.retry} />}
-        {popular.loading ? (
-          <Skeleton count={3} />
-        ) : (
-          <div className="grid">
-            {popular.data?.results.length === 0 && (
-              <div className="notice">No popular projects found. Try another language.</div>
-            )}
-            {popular.data?.results.map((x) => (
-              <RepoCard key={x.id} repo={x} onSimilar={selectSimilar} />
-            ))}
-          </div>
-        )}
-      </details>
-    </main>
   );
 }
