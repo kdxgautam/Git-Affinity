@@ -25,6 +25,7 @@ _LIMITS = {
     "analytics": (60, 60),
     "rec_feedback": (60, 60),
     "bookmarks": (60, 60),
+    "preferences": (30, 60),
     "profile": (2, 300),
     "github": (50, 60),
     "query": (int(os.environ.get("PUBLIC_DAILY_EMBED_CAP", "2000")), 86400),

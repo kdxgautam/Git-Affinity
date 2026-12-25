@@ -332,11 +332,15 @@ def _rec_card(rec: Any) -> dict[str, Any]:
     return out
 
 
+async def _take_query_embed() -> bool:
+    return ALLOW_EMBED and limits.take_embed() and await _shared("query", "global")
+
+
 def _rec_limits() -> Any:
     from git_affinity.recommend.service import Limits
 
     return Limits(
-        allow_query_embed=lambda: ALLOW_EMBED and limits.take_embed(),
+        allow_query_embed=_take_query_embed,
         daily_external_usd=DAILY_EXTERNAL_EMBED_USD,
     )
 
@@ -750,8 +754,7 @@ async def _search(
             if (
                 not cursor
                 and page.status is SourceStatus.QUERY_NOT_CACHED
-                and ALLOW_EMBED
-                and limits.take_embed()
+                and await _take_query_embed()
             ):
                 resp = await service.search(
                     query,
@@ -847,7 +850,7 @@ async def _hybrid(request: Request, q: str, limit: int, filters: SearchFilters) 
                 H.DEFAULT_HYBRID,
                 filters=filters,
                 limit=limit,
-                allow_embed=lambda: ALLOW_EMBED and limits.take_embed(),
+                allow_embed=_take_query_embed,
             ),
             _exact_match(query, filters),
         )

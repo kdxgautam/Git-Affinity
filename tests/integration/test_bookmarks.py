@@ -128,3 +128,13 @@ async def test_bookmarks_auth_csrf_crud_and_limit(browser, pg_engine, pg_store):
     ).status_code == 204
     async with pg_engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM user_bookmarks")) == 0
+
+
+async def test_bookmarks_list_rate_limit(browser, monkeypatch):
+    from git_affinity.api import limits
+
+    monkeypatch.setitem(limits._LIMITS, "bookmarks", (2, 86400))
+    await _sign_in(browser)
+    assert (await browser.get("/api/me/bookmarks")).status_code == 200
+    assert (await browser.get("/api/me/bookmarks")).status_code == 200
+    assert (await browser.get("/api/me/bookmarks")).status_code == 429

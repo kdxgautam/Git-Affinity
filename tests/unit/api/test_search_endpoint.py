@@ -268,3 +268,37 @@ async def test_search_filters_and_continuation(monkeypatch: pytest.MonkeyPatch) 
     assert filters == svc.calls[0]["filters"]
     assert filters.stars_min == 100 and filters.licenses == ["MIT"]
     assert filters.pushed_from.year == 2026 and filters.pushed_from.tzinfo is not None
+
+
+async def test_search_respects_shared_query_embed_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str]] = []
+
+    async def deny_shared(action: str, identity: str) -> bool:
+        calls.append((action, identity))
+        return False
+
+    class UncachedService(_Service):
+        async def search(self, query: str, **kw: Any) -> SearchResponse:
+            resp = await super().search(query, **kw)
+            if SourceName.SEMANTIC in kw["sources"]:
+                resp.sources[SourceName.SEMANTIC] = SourcePage(
+                    source=SourceName.SEMANTIC, status=SourceStatus.QUERY_NOT_CACHED
+                )
+            else:
+                resp.sources[SourceName.LEXICAL] = SourcePage(
+                    source=SourceName.LEXICAL, status=SourceStatus.OK
+                )
+            return resp
+
+    svc = UncachedService()
+    monkeypatch.setitem(api.state, "service", svc)
+    monkeypatch.setitem(api.state, "engine", _Engine())
+    monkeypatch.setattr(api, "_shared", deny_shared)
+    monkeypatch.setattr(api, "ALLOW_EMBED", True)
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        r = await client.get("/api/search", params={"q": "fresh uncached query"})
+    assert r.status_code == 200
+    assert r.json()["mode"] == "lexical"
+    assert calls == [("query", "global")]
+    assert all(c.get("cache_only", True) is True for c in svc.calls)
