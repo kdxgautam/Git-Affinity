@@ -76,12 +76,15 @@ select { background: var(--panel); border: 1px solid var(--border); border-radiu
 
 .app-page { min-height: 100svh; display: flex; flex-direction: column; padding-block: 30px 16px; }
 .app-page > [role=tabpanel] { flex: 1; }
-#panel-search:has(.landing):not([hidden]) { display: flex; flex-direction: column; justify-content: center; }
-.landing { margin: 30px 0 clamp(20px, 8vh, 100px); }
-.landing h1 { font-size: clamp(30px, 5vw, 56px); letter-spacing: -.035em; margin: 0 auto 18px; text-wrap: balance; }
-.landing h1 span { display: block; color: #89adff; }
-.landing .sub { text-wrap: balance; margin-bottom: 30px; }
-.catalogue-size { margin: 28px 0 0; font-size: 14px; color: var(--muted); }
+.home-top-hero { margin: 20px 0 18px; }
+.home-top-hero h1 { font-size: clamp(30px, 4.8vw, 50px); letter-spacing: -.035em; margin: 0 auto 14px; text-wrap: balance; }
+.home-top-hero h1 span { display: block; color: #89adff; }
+.home-top-hero .sub { text-wrap: balance; margin-bottom: 20px; }
+.home-hero-cta { margin-bottom: 24px; }
+.home-hero-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.home-hero-actions a.primary { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.home-expiry { max-width: 520px; margin: 12px auto 0; justify-content: center; }
+.catalogue-size { margin: 16px 0 0; font-size: 13.5px; color: var(--muted); }
 .compact { margin: 12px 0 22px; }
 #panel-home main { overflow-wrap: anywhere; }
 #panel-home .search {
@@ -248,10 +251,8 @@ footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4
 @media (prefers-reduced-motion: reduce) { .skeleton span, .spinner { animation: none; } .card:hover { transform: none; } }
 .notice.small { padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
 
-.section { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border); scroll-margin-top: 16px; }
-.section h2 { text-align: center; font-size: 22px; margin: 0 0 16px; }
-.popular summary { display: flex; justify-content: center; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 8px; }
-.popular summary h2 { margin: 0; }
+.section { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--border); scroll-margin-top: 16px; }
+.section h2 { text-align: center; font-size: 22px; margin: 0 0 14px; }
 .popular .summary { text-align: center; }
 .section .search { margin-bottom: 16px; }
 
@@ -436,33 +437,23 @@ footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aa
 .rec-section-head { margin-bottom: 10px; }
 .rec-section-head h2 { margin: 0; font-size: 20px; }
 .rec-section-head .summary { margin: 4px 0 0; }
-.home-preview { margin-top: 8px; }
-.home-hero {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--panel);
-  padding: 20px;
-}
-.home-hero-head {
+.home-preview { margin-top: 4px; }
+.home-rec-section { margin-top: 22px; }
+.home-rec-head {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 14px;
-  margin-bottom: 14px;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
 }
-.home-hero-head h2 { margin: 0 0 6px; font-size: 22px; color: #fff; }
-.home-sub { margin: 0; max-width: 560px; font-size: 14.5px; line-height: 1.5; }
-.home-hero-actions a.primary { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.home-rec-head h2 { margin: 0; font-size: 22px; color: #fff; }
 .section-chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
-  margin: 0 0 16px;
 }
 .section-chips .pill-btn { padding: 6px 12px; font-size: 13px; }
-.home-discovery { display: flex; justify-content: flex-start; margin-top: 14px; }
-.home-discovery .pill-btn { padding: 6px 14px; font-size: 13px; }
 .home-back-bar {
   display: flex;
   flex-wrap: wrap;
@@ -479,12 +470,11 @@ footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aa
 .popular .controls { margin: 0 0 16px; }
 @media (max-width: 480px) {
   .dev-profile { padding: 12px; }
-  .home-hero { padding: 14px; }
+  .home-top-hero { margin: 12px 0 14px; }
   .home-hero-actions, .home-hero-actions .primary { width: 100%; justify-content: center; }
-  .section-chips { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
+  .section-chips { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .section-chips .pill-btn,
-  .home-back-bar .pill-btn,
-  .home-discovery .pill-btn { min-height: 44px; display: inline-flex; align-items: center; }
+  .home-back-bar .pill-btn { min-height: 44px; display: inline-flex; align-items: center; }
   .inline-row { flex-direction: column; }
   .section-nav { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
   .claim-remove { min-height: 36px; min-width: 36px; }
