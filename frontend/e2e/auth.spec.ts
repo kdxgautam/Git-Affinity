@@ -44,7 +44,7 @@ test("signed-in flow: my recommendations, save preferences, sign out", async ({ 
   await expect(page.getByLabel("Your languages (comma-separated)")).toHaveValue("Rust, Go");
   await interests.fill("observability");
   await page.getByLabel("Your topics (comma-separated)").fill("tracing, metrics");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Preferences saved.")).toBeVisible();
   const put = calls.find((r) => r.url().endsWith("/api/me/preferences"))!;
   expect(put.method()).toBe("PUT");
@@ -76,7 +76,7 @@ test("saving preferences shows an error on 401", async ({ page }) => {
   });
   await page.goto("/#recommend");
   await page.getByText("Edit interests", { exact: true }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
   await expect(page.locator("#panel-recommend").getByText("Your session has expired. Please sign in again.")).toBeVisible();
 });
