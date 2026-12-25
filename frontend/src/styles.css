@@ -861,6 +861,90 @@ footer > button:hover, footer > a:hover { color: var(--text); text-decoration: u
 .policy p { margin-top: 8px; }
 .policy a { color: var(--brand-blue); text-underline-offset: 3px; }
 
+/* Bookmarks / Saved tab */
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--panel);
+  color: var(--text-soft);
+  border: 1px solid var(--border);
+}
+.tabs button[aria-selected="true"] .tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-soft);
+}
+.save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.save-btn.saved {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.bookmark-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.saved-section {
+  padding: 8px 0 12px;
+}
+.saved-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.saved-head h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.saved-head .sub {
+  margin-top: 4px;
+}
+.saved-counter {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.saved-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 36px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  background: var(--panel-elevated);
+}
+.saved-empty h2 { margin: 0; }
+.saved-empty .sub { margin: 0; max-width: 420px; }
+
 /* Responsive */
 @media (max-width: 780px) {
   .app-page .topbar { justify-content: space-between; }

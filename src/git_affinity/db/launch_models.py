@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, Text, func
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from git_affinity.db.models import Base, TZDateTime
@@ -68,10 +68,29 @@ class RecommendationFeedback(Base):
     updated_at: Mapped[datetime] = mapped_column(TZDateTime, server_default=func.now())
 
 
+class Bookmark(Base):
+    __tablename__ = "user_bookmarks"
+    __table_args__ = (Index("ix_user_bookmarks_github_created", "github_id", "created_at"),)
+    github_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("launch_accounts.github_id", ondelete="CASCADE"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    repository_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("repositories.github_id", ondelete="CASCADE"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, server_default=func.now())
+
+
 LAUNCH_TABLES = (
     Account.__tablename__,
     Session.__tablename__,
     Event.__tablename__,
     Feedback.__tablename__,
     RecommendationFeedback.__tablename__,
+    Bookmark.__tablename__,
 )

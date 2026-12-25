@@ -44,7 +44,7 @@ test("every visible form control has an accessible name; images have alt", async
     for (const b of await page.locator("button:visible").all()) await expect(b).toHaveAccessibleName(/\S/);
   }
   for (const img of await page.locator("img").all()) await expect(img).toHaveAttribute("alt", /.*/);
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("tab")).toHaveCount(3);
   for (const t of await page.getByRole("tab").all()) {
     const panel = await t.getAttribute("aria-controls");
     await expect(page.locator(`#${panel}`)).toHaveAttribute("role", "tabpanel");

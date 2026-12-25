@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { discardEvents, track } from "./analytics";
+import { BookmarkNotice, BookmarksProvider, SavedPanel, SavedTabCount } from "./bookmarks";
 import { DeleteAccount, Feedback } from "./Feedback";
 import { HomePreview } from "./HomePreview";
 import Recommend, { type Me } from "./Recommend";
@@ -26,6 +27,7 @@ const NO_FILTERS = { language: "", stars_min: "", license_id: "", days: "" };
 const TABS = [
   { id: "home", label: "Home" },
   { id: "recommend", label: "For You" },
+  { id: "saved", label: "Saved" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 export type HomeMode = "preview" | "search" | "similar";
@@ -33,6 +35,7 @@ export type HomeMode = "preview" | "search" | "similar";
 function hashRoute(rawHash: string): { tab: Tab; mode: HomeMode } {
   const path = rawHash.split("?")[0];
   if (path === "#recommend") return { tab: "recommend", mode: "preview" };
+  if (path === "#saved") return { tab: "saved", mode: "preview" };
   if (path === "#similar") return { tab: "home", mode: "similar" };
   if (path === "#search" && rawHash.includes("?")) {
     const q = new URLSearchParams(rawHash.slice("#search?".length)).get("q") ?? "";
@@ -136,7 +139,7 @@ export default function App() {
   const search = useApi<SearchResult>();
   const searchActiveRef = useRef(false);
   searchActiveRef.current = Boolean(search.data || search.loading);
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ home: null, recommend: null });
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ home: null, recommend: null, saved: null });
 
   const expireRef = useRef<() => void>(() => {});
   const sharedRecs = useRecommendations(useCallback(() => expireRef.current(), []));
@@ -168,10 +171,15 @@ export default function App() {
   }, [sessionNotice]);
 
   useEffect(() => {
-    const suffix = tab === "recommend" ? "For You" : "Find open source worth contributing to";
+    const suffix =
+      tab === "recommend"
+        ? "For You"
+        : tab === "saved"
+          ? "Saved"
+          : "Find open source worth contributing to";
     document.title = "GitAffinity — " + suffix;
     const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
-    if (robots) robots.content = tab === "recommend" ? "noindex,nofollow" : "index,follow";
+    if (robots) robots.content = tab === "home" ? "index,follow" : "noindex,nofollow";
   }, [tab]);
 
   const runSearch = useCallback(
@@ -206,6 +214,10 @@ export default function App() {
       const path = raw.split("?")[0];
       if (path === "#recommend") {
         setTab("recommend");
+        return;
+      }
+      if (path === "#saved") {
+        setTab("saved");
         return;
       }
       setTab("home");
@@ -319,7 +331,14 @@ export default function App() {
 
   function switchTab(t: Tab) {
     setTab(t);
-    const hash = t === "home" ? (searchHash.current.startsWith("#recommend") ? "#home" : searchHash.current) : "#recommend";
+    const hash =
+      t === "home"
+        ? searchHash.current.startsWith("#recommend") || searchHash.current.startsWith("#saved")
+          ? "#home"
+          : searchHash.current
+        : t === "recommend"
+          ? "#recommend"
+          : "#saved";
     if (location.hash !== hash) history.pushState(null, "", hash);
   }
 
@@ -343,11 +362,12 @@ export default function App() {
   }
 
   function onTabKey(e: KeyboardEvent) {
-    const i = TABS.findIndex((t) => t.id === tab);
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const visible = TABS.filter((t) => t.id !== "saved" || signedIn);
+    const i = visible.findIndex((t) => t.id === tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: visible.length - 1 }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    const t = TABS[(next + TABS.length) % TABS.length].id;
+    const t = visible[(next + visible.length) % visible.length].id;
     switchTab(t);
     tabRefs.current[t]?.focus();
   }
@@ -424,33 +444,35 @@ export default function App() {
   const count = results.length + (result?.exact_match ? 1 : 0);
 
   return (
-    <div className="page app-page">
-      <header className="topbar">
-        <button type="button" className="logo logo-btn" onClick={backToHome} aria-label="GitAffinity home">
-          <img src="/brand/gitaffinity-mark.svg" alt="GitAffinity" width={28} height={28} />
-          <span className="brand-name" aria-hidden="true">
-            GitAffinity
-          </span>
-        </button>
-        <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              ref={(el) => {
-                tabRefs.current[t.id] = el;
-              }}
-              id={`tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
-              tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => switchTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+    <BookmarksProvider signedIn={signedIn} onExpired={expire}>
+      <div className="page app-page">
+        <header className="topbar">
+          <button type="button" className="logo logo-btn" onClick={backToHome} aria-label="GitAffinity home">
+            <img src="/brand/gitaffinity-mark.svg" alt="GitAffinity" width={28} height={28} />
+            <span className="brand-name" aria-hidden="true">
+              GitAffinity
+            </span>
+          </button>
+          <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
+            {TABS.filter((t) => t.id !== "saved" || signedIn).map((t) => (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  tabRefs.current[t.id] = el;
+                }}
+                id={`tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls={`panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                onClick={() => switchTab(t.id)}
+              >
+                {t.label}
+                {t.id === "saved" && <SavedTabCount />}
+              </button>
+            ))}
+          </div>
         <div className="account">
           <button
             type="button"
@@ -499,6 +521,7 @@ export default function App() {
           {sessionNotice}
         </p>
       )}
+      <BookmarkNotice />
       <div id="panel-recommend" role="tabpanel" aria-labelledby="tab-recommend" hidden={tab !== "recommend"}>
         {meFailed ? (
           <ErrorNotice message="Could not check your sign-in. Please try again." onRetry={loadMe} />
@@ -740,6 +763,15 @@ export default function App() {
         )}
       </div>
 
+      <div id="panel-saved" role="tabpanel" aria-labelledby="tab-saved" hidden={tab !== "saved"}>
+        <SavedPanel
+          signedIn={signedIn}
+          signinAvailable={me?.signin_available !== false}
+          onSimilar={showSimilar}
+          onBrowseHome={backToHome}
+        />
+      </div>
+
       <footer>
         <Feedback signedIn={me?.authenticated === true} />
         <a href="/privacy.html">Privacy Policy</a>
@@ -754,6 +786,7 @@ export default function App() {
           </a>
         </span>
       </footer>
-    </div>
+      </div>
+    </BookmarksProvider>
   );
 }

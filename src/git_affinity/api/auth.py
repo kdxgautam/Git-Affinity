@@ -38,6 +38,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.background import BackgroundTask
 
+from git_affinity.api.bookmarks import router as bookmarks_router
 from git_affinity.api.insights import VISITOR_COOKIE, record, visitor_key
 from git_affinity.api.insights import router as insights_router
 from git_affinity.config import Settings, get_settings
@@ -478,3 +479,4 @@ async def delete_account(request: Request) -> Response:
 
 
 router.include_router(insights_router)
+router.include_router(bookmarks_router)

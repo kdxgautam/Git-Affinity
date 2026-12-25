@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { track } from "./analytics";
+import { useBookmarks } from "./bookmarks";
 
 export type Explanation = {
   text: string;
@@ -313,6 +314,9 @@ export function RepoCard({
   onSimilar?: (fullName: string) => void;
 }) {
   const card = useRef<HTMLElement>(null);
+  const bookmarks = useBookmarks();
+  const isSaved = bookmarks.isSaved(repo.id);
+  const savePending = bookmarks.isPending(repo.id);
   useEffect(() => {
     if (!recommendationPosition || !card.current || !("IntersectionObserver" in window)) return;
     const node = card.current;
@@ -466,6 +470,31 @@ export function RepoCard({
               onClick={() => onSimilar(repo.full_name)}
             >
               Similar
+            </button>
+          )}
+          {bookmarks.enabled && (
+            <button
+              type="button"
+              className={isSaved ? "pill-btn save-btn saved" : "pill-btn save-btn"}
+              aria-pressed={isSaved}
+              aria-label={isSaved ? `Remove ${repo.full_name} from saved` : `Save ${repo.full_name}`}
+              disabled={savePending}
+              onClick={() => void bookmarks.toggle(repo)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill={isSaved ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+              </svg>
+              {isSaved ? "Saved" : "Save"}
             </button>
           )}
           {children && <div className="card-feedback">{children}</div>}
