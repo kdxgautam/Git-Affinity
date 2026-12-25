@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { discardEvents, track } from "./analytics";
 import { DeleteAccount, Feedback } from "./Feedback";
-import Recommend, { Explore, type Me, type SimilarRequest } from "./Recommend";
+import Recommend, { type Me } from "./Recommend";
 import { ErrorNotice, FETCH_HEADERS, LanguageSelect, RepoCard, Skeleton, useApi, type Repo } from "./shared";
+import { useRecommendations } from "./useRecommendations";
 
 type SearchResult = {
   query: string;
@@ -21,13 +22,22 @@ const EXAMPLES = ["Voice AI agents", "Rust databases", "Accessible React UI"];
 const NO_FILTERS = { language: "", stars_min: "", license_id: "", days: "" };
 
 const TABS = [
-  { id: "search", label: "Search" },
-  { id: "explore", label: "Explore" },
+  { id: "home", label: "Home" },
   { id: "recommend", label: "For You" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+export type HomeMode = "preview" | "search" | "similar";
 
-const tabFromHash = (): Tab => TABS.find((t) => "#" + t.id === location.hash.split("?")[0])?.id ?? "search";
+function hashRoute(rawHash: string): { tab: Tab; mode: HomeMode } {
+  const path = rawHash.split("?")[0];
+  if (path === "#recommend") return { tab: "recommend", mode: "preview" };
+  if (path === "#similar") return { tab: "home", mode: "similar" };
+  if (path === "#search" && rawHash.includes("?")) {
+    const q = new URLSearchParams(rawHash.slice("#search?".length)).get("q") ?? "";
+    if (q.trim().length >= 2) return { tab: "home", mode: "search" };
+  }
+  return { tab: "home", mode: "preview" };
+}
 
 const signinFailed = new URLSearchParams(window.location.search).get("signin") === "failed";
 
@@ -49,7 +59,8 @@ export default function App() {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
-  const searchHash = useRef("#search");
+
+  const searchHash = useRef("#home");
   const submitted = useRef("");
   const paging = useRef(false);
   const [meFailed, setMeFailed] = useState(false);
@@ -60,22 +71,33 @@ export default function App() {
   const [expired, setExpired] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [tab, setTab] = useState<Tab>(tabFromHash);
-  const [similarRequest, setSimilarRequest] = useState<SimilarRequest | null>(null);
+  const initialRoute = hashRoute(location.hash);
+  const [tab, setTab] = useState<Tab>(initialRoute.tab);
+  const [homeMode, setHomeMode] = useState<HomeMode>(initialRoute.mode);
+  const [similarRepo, setSimilarRepo] = useState("");
+  const [scrollToPopular, setScrollToPopular] = useState(false);
+  const [targetSectionId, setTargetSectionId] = useState<string | null>(null);
   const search = useApi<SearchResult>();
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ search: null, explore: null, recommend: null });
+  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ home: null, recommend: null });
+
+  const expireRef = useRef<() => void>(() => {});
+  const sharedRecs = useRecommendations(useCallback(() => expireRef.current(), []));
+  const clearSharedRecs = sharedRecs.clearRecommendations;
 
   const clearSession = useCallback(() => {
     sessionCheck.current?.abort();
     discardEvents();
+    clearSharedRecs();
     setMeFailed(false);
     setMe({ authenticated: false, login: null, avatar_url: null, preferences: null });
-  }, []);
+  }, [clearSharedRecs]);
 
   const expire = useCallback(() => {
     clearSession();
     setExpired(true);
   }, [clearSession]);
+
+  expireRef.current = expire;
 
   function signedOut(deleted = false) {
     clearSession();
@@ -88,40 +110,90 @@ export default function App() {
   }, [sessionNotice]);
 
   useEffect(() => {
-    const suffix =
-      tab === "recommend" ? "For You" : tab === "explore" ? "Explore" : "Find open source worth contributing to";
+    const suffix = tab === "recommend" ? "For You" : "Find open source worth contributing to";
     document.title = "GitAffinity — " + suffix;
     const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (robots) robots.content = tab === "recommend" ? "noindex,nofollow" : "index,follow";
   }, [tab]);
 
+  const runSearch = useCallback(
+    (q: string, values: typeof NO_FILTERS, push = true) => {
+      const text = q.trim();
+      if (text.length < 2) return;
+      const params = new URLSearchParams({ q: text });
+      for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
+      setTab("home");
+      setHomeMode("search");
+      if (push) {
+        const nextHash = "#search?" + params;
+        searchHash.current = nextHash;
+        if (location.hash !== nextHash) history.pushState(null, "", nextHash);
+      }
+      params.delete("days");
+      if (["30", "90", "365"].includes(values.days)) {
+        params.set("pushed_from", new Date(Date.now() - Number(values.days) * 86400000).toISOString());
+      }
+      params.set("limit", "18");
+      submitted.current = params.toString();
+      paging.current = false;
+      void search.load("/api/search?" + params);
+    },
+    [search.load],
+  );
+
   useEffect(() => {
     function onHash() {
-      const tab = tabFromHash();
-      setTab(tab);
-      const hash = location.hash || "#search";
-      if (tab !== "search" || hash === searchHash.current) return;
-      const params = new URLSearchParams(hash.slice("#search?".length));
-      const q = (params.get("q") ?? "").slice(0, 200);
-      const restored = {
-        language: params.get("language") ?? "",
-        stars_min: params.get("stars_min") ?? "",
-        license_id: params.get("license_id") ?? "",
-        days: params.get("days") ?? "",
-      };
-      setFilters(restored);
-      setQuery(q);
-      searchHash.current = hash;
-      if (q.trim().length >= 2) run(q, restored, false);
-      else {
-        submitted.current = "";
-        search.clear();
+      const raw = location.hash || "#home";
+      const path = raw.split("?")[0];
+      if (path === "#recommend") {
+        setTab("recommend");
+        return;
+      }
+      setTab("home");
+      if (path === "#similar") {
+        const params = new URLSearchParams(raw.includes("?") ? raw.slice("#similar?".length) : "");
+        setSimilarRepo((params.get("repo") ?? "").slice(0, 200));
+        setHomeMode("similar");
+        searchHash.current = raw;
+        return;
+      }
+      if (path === "#search" && raw.includes("?")) {
+        const params = new URLSearchParams(raw.slice("#search?".length));
+        const q = (params.get("q") ?? "").slice(0, 200);
+        const restored = {
+          language: params.get("language") ?? "",
+          stars_min: params.get("stars_min") ?? "",
+          license_id: params.get("license_id") ?? "",
+          days: params.get("days") ?? "",
+        };
+        setFilters(restored);
+        setQuery(q);
+        searchHash.current = raw;
+        if (q.trim().length >= 2) {
+          setHomeMode("search");
+          runSearch(q, restored, false);
+        } else {
+          setHomeMode("preview");
+          submitted.current = "";
+          search.clear();
+        }
+        return;
+      }
+      setHomeMode("preview");
+      setQuery("");
+      submitted.current = "";
+      search.clear();
+      searchHash.current = raw;
+      if (path === "#explore") {
+        setScrollToPopular(true);
+      } else if (path === "#search") {
+        window.setTimeout(() => input.current?.focus(), 0);
       }
     }
     onHash();
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [runSearch, search.clear]);
 
   const loadMe = useCallback(() => {
     setMeFailed(false);
@@ -141,7 +213,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Drop personalised state when returning from a cached page or signing out in another tab.
     function restored(e: PageTransitionEvent) {
       if (e.persisted) {
         setMe(null);
@@ -170,10 +241,34 @@ export default function App() {
       .catch(() => setStats(null));
   }, [loadMe]);
 
+  const signedIn = !!me?.authenticated && !expired;
+
+  useEffect(() => {
+    if (!signedIn || tab !== "home" || homeMode !== "preview" || !me?.login) return;
+    sharedRecs.ensureLoaded(me.login);
+  }, [signedIn, tab, homeMode, me?.login, sharedRecs.ensureLoaded]);
+
   function switchTab(t: Tab) {
     setTab(t);
-    const hash = t === "search" ? searchHash.current : "#" + t;
+    const hash = t === "home" ? (searchHash.current.startsWith("#recommend") ? "#home" : searchHash.current) : "#recommend";
     if (location.hash !== hash) history.pushState(null, "", hash);
+  }
+
+  function openForYou(sectionId?: string) {
+    setTargetSectionId(sectionId ?? null);
+    setTab("recommend");
+    if (location.hash !== "#recommend") history.pushState(null, "", "#recommend");
+  }
+
+  function backToHome() {
+    setTab("home");
+    setHomeMode("preview");
+    setSimilarRepo("");
+    setQuery("");
+    submitted.current = "";
+    search.clear();
+    searchHash.current = "#home";
+    if (location.hash !== "#home") history.pushState(null, "", "#home");
   }
 
   function onTabKey(e: KeyboardEvent) {
@@ -187,8 +282,14 @@ export default function App() {
   }
 
   function showSimilar(repo: string) {
-    switchTab("explore");
-    setSimilarRequest((prev) => ({ repo, n: (prev?.n ?? 0) + 1 }));
+    const clean = repo.trim();
+    const params = clean ? "?" + new URLSearchParams({ repo: clean }) : "";
+    const nextHash = "#similar" + params;
+    setTab("home");
+    setHomeMode("similar");
+    setSimilarRepo(clean);
+    searchHash.current = nextHash;
+    if (location.hash !== nextHash) history.pushState(null, "", nextHash);
   }
 
   async function signOut() {
@@ -202,22 +303,7 @@ export default function App() {
   }
 
   function run(q: string, values = filters, push = true) {
-    const text = q.trim();
-    if (text.length < 2) return;
-    const params = new URLSearchParams({ q: text });
-    for (const [key, value] of Object.entries(values)) if (value) params.set(key, value);
-    if (push) {
-      searchHash.current = "#search?" + params;
-      if (location.hash !== searchHash.current) history.pushState(null, "", searchHash.current);
-    }
-    params.delete("days");
-    if (["30", "90", "365"].includes(values.days)) {
-      params.set("pushed_from", new Date(Date.now() - Number(values.days) * 86400000).toISOString());
-    }
-    params.set("limit", "18");
-    submitted.current = params.toString();
-    paging.current = false;
-    void search.load("/api/search?" + params);
+    runSearch(q, values, push);
   }
 
   function applyFilters(next: typeof filters) {
@@ -234,8 +320,9 @@ export default function App() {
     setQuery("");
     submitted.current = "";
     search.clear();
-    searchHash.current = "#search";
-    if (location.hash.startsWith("#search?")) history.pushState(null, "", "#search");
+    setHomeMode("preview");
+    searchHash.current = "#home";
+    if (location.hash.startsWith("#search?")) history.pushState(null, "", "#home");
     input.current?.focus();
   }
 
@@ -261,14 +348,15 @@ export default function App() {
     if (empty) track("zero_results");
   }, [result, empty]);
 
-  const landing = !result && !search.loading && !search.error;
+  const inPreview = homeMode === "preview";
   const count = results.length + (result?.exact_match ? 1 : 0);
+
   return (
     <div className="page app-page">
       <header className="topbar">
-        <div className="logo">
+        <button type="button" className="logo logo-btn" onClick={backToHome} aria-label="GitAffinity home">
           <img src="/brand/gitaffinity-wordmark-dark.svg" alt="GitAffinity" width={150} height={32} />
-        </div>
+        </button>
         <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
           {TABS.map((t) => (
             <button
@@ -329,17 +417,18 @@ export default function App() {
             sessionExpired={expired}
             me={me}
             active={tab === "recommend"}
+            shared={sharedRecs}
+            targetSectionId={targetSectionId}
+            onTargetSectionHandled={() => setTargetSectionId(null)}
           />
         )}
       </div>
-      <div id="panel-explore" role="tabpanel" aria-labelledby="tab-explore" hidden={tab !== "explore"}>
-        <Explore similarRequest={similarRequest} active={tab === "explore"} />
-      </div>
 
-      <div id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden={tab !== "search"}>
-        <section className={landing ? "hero landing" : "hero compact"}>
-          <h1 className={landing ? "" : "sr-only"}>Find open source <span>worth contributing to</span></h1>
-          {landing && <p className="sub">Describe a project, enter owner/repo or paste a GitHub URL.</p>}
+      <div id="panel-home" role="tabpanel" aria-labelledby="tab-home" hidden={tab !== "home"}>
+        <section className="hero compact">
+          <h1 className="sr-only">
+            Find open source <span>worth contributing to</span>
+          </h1>
           <form
             className="search"
             role="search"
@@ -363,10 +452,10 @@ export default function App() {
               value={query}
               maxLength={200}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search projects…"
+              placeholder="Search projects, owner/repo, or paste a GitHub URL…"
               aria-label="Search repositories"
             />
-            {query || !landing ? (
+            {query || homeMode === "search" ? (
               <button type="button" className="clear-query" aria-label="Clear search" onClick={clearSearch}>×</button>
             ) : <kbd aria-hidden="true">/</kbd>}
             <button type="submit" disabled={search.loading || query.trim().length < 2}>
@@ -416,7 +505,7 @@ export default function App() {
               ))}
             </select>
           </div>
-          {landing && (
+          {inPreview && (
             <div className="examples">
               <span>Try</span>
               {EXAMPLES.map((ex) => (
@@ -433,45 +522,74 @@ export default function App() {
               ))}
             </div>
           )}
-          {landing && stats && <p className="catalogue-size">{stats.repositories.toLocaleString()} projects · {stats.organizations.toLocaleString()} organisations</p>}
+          {inPreview && stats && (
+            <p className="catalogue-size">
+              {stats.repositories.toLocaleString()} projects · {stats.organizations.toLocaleString()} organisations
+            </p>
+          )}
         </section>
 
-        <main aria-busy={search.loading}>
-          <div className="summary" aria-live="polite">
-            {search.loading ? "Searching…" : result && `${count} ${count === 1 ? "result" : "results"}`}
-          </div>
-          {result && !search.loading && result.query !== query.trim() && <p className="small">Showing results for “{result.query}”</p>}
-          {search.error && <ErrorNotice message={search.error} onRetry={search.retry} />}
-          {search.loading && !paging.current ? (
-            <Skeleton />
-          ) : (
-            <>
-              {result?.mode === "lexical" && (
-                <p className="notice small">
-                  Showing matches based on the words in your search. Try shorter phrases for more results.
-                </p>
-              )}
-              {result?.exact_match && (
-                <RepoCard repo={result.exact_match} badge="Exact name match" onSimilar={showSimilar} />
-              )}
-              {empty && <div className="notice">No matching repositories for “{result.query}”.{" "}
-                {activeFilters ? <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>Search without filters</button> : "Try a broader term or paste a repository URL."}
-              </div>}
-              <div className="grid">
-                {results.map((r) => (
-                  <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />
-                ))}
+        {homeMode === "search" ? (
+          <main aria-busy={search.loading}>
+            <div className="home-back-bar">
+              <button type="button" className="pill-btn" onClick={backToHome}>
+                ← Back to Home
+              </button>
+              <div className="summary" aria-live="polite">
+                {search.loading ? "Searching…" : result && `${count} ${count === 1 ? "result" : "results"}`}
               </div>
-              {result?.next_cursor && !search.error && (
-                <div className="controls">
-                  <button type="button" className="pill-btn" disabled={search.loading} onClick={loadMore}>
-                    Load more
-                  </button>
+            </div>
+            {result && !search.loading && result.query !== query.trim() && (
+              <p className="small">Showing results for “{result.query}”</p>
+            )}
+            {search.error && <ErrorNotice message={search.error} onRetry={search.retry} />}
+            {search.loading && !paging.current ? (
+              <Skeleton />
+            ) : (
+              <>
+                {result?.mode === "lexical" && (
+                  <p className="notice small">
+                    Showing matches based on the words in your search. Try shorter phrases for more results.
+                  </p>
+                )}
+                {result?.exact_match && (
+                  <RepoCard repo={result.exact_match} badge="Exact name match" onSimilar={showSimilar} />
+                )}
+                {empty && (
+                  <div className="notice">
+                    No matching repositories for “{result.query}”.{" "}
+                    {activeFilters ? (
+                      <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>
+                        Search without filters
+                      </button>
+                    ) : (
+                      "Try a broader term or paste a repository URL."
+                    )}
+                  </div>
+                )}
+                <div className="grid">
+                  {results.map((r) => (
+                    <RepoCard key={r.id} repo={r} onSimilar={showSimilar} />
+                  ))}
                 </div>
-              )}
-            </>
-          )}
-        </main>
+                {result?.next_cursor && !search.error && (
+                  <div className="controls">
+                    <button type="button" className="pill-btn" disabled={search.loading} onClick={loadMore}>
+                      Load more
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </main>
+        ) : (
+          <main data-home-mode={homeMode} data-similar-repo={similarRepo} data-scroll-popular={String(scrollToPopular)}>
+            <button type="button" className="primary" onClick={() => openForYou()}>
+              Open full For You →
+            </button>
+            {scrollToPopular && <span onClick={() => setScrollToPopular(false)} hidden />}
+          </main>
+        )}
       </div>
 
       <footer>
