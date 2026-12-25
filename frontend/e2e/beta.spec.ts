@@ -67,7 +67,7 @@ for (const width of [375, 1280]) {
     const ratings = () => calls.filter((r) => r.url().endsWith("/api/recommendations/feedback"));
     expect(ratings()).toHaveLength(0);
     await first.getByRole("button", { name: "Interested", exact: true }).click();
-    await expect(first.getByText("✓ Interested")).toBeVisible();
+    await expect(first.getByRole("button", { name: "Interested", exact: true })).toHaveAttribute("aria-pressed", "true");
     await first.getByRole("button", { name: "Hide repository" }).click();
     await expect(page.getByText("org1/repo-1 removed from For You.")).toBeVisible();
     await first.getByRole("button", { name: "Not interested" }).click();

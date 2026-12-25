@@ -97,6 +97,17 @@ const MODE_NOTES: Partial<Record<RecommendResult["mode"], string>> = {
   metadata: "These matches use the languages, topics and descriptions in your GitHub activity.",
 };
 
+/** Cards shown per section before "Show all". */
+const SECTION_PREVIEW = 3;
+
+/** Plain-language section descriptions (server copy is the fallback). */
+const SECTION_COPY: Record<string, string> = {
+  recommended: "Matched to your GitHub activity and saved interests.",
+  interests: "Based on the interests and topics you chose.",
+  contributing: "Active projects whose contributing guide welcomes outside contributors.",
+  emerging: "Smaller, active projects (30–99 ★) that fit your profile.",
+};
+
 function RecommendationFeedback({
   repo,
   position,
@@ -166,17 +177,39 @@ function RecommendationFeedback({
       <button
         type="button"
         disabled={pending}
+        aria-label="Interested"
         aria-pressed={interested}
-        className={interested ? "saved" : ""}
+        title={interested ? "Saved as interested — click to undo" : "Interested — show more like this"}
+        className={interested ? "icon-btn saved" : "icon-btn"}
         onClick={() => void (interested ? undoInterested() : send("interested"))}
       >
-        {interested ? "✓ Interested" : "Interested"}
+        <svg viewBox="0 0 24 24" width="17" height="17" fill={interested ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+        </svg>
       </button>
-      <button type="button" disabled={pending} onClick={() => void send("not_interested")}>
-        Not interested
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={pending}
+        aria-label="Not interested"
+        title="Not interested — show fewer like this"
+        onClick={() => void send("not_interested")}
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" />
+        </svg>
       </button>
-      <button type="button" disabled={pending} onClick={() => void send("hide")}>
-        Hide<span className="sr-only"> repository</span>
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={pending}
+        aria-label="Hide repository"
+        title="Hide — never show this repository again"
+        onClick={() => void send("hide")}
+      >
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
       </button>
       {error && (
         <span role="alert" className="err-text">
@@ -225,6 +258,7 @@ export default function Recommend({
   const [feedbackNote, setFeedbackNote] = useState("");
   const [lastRemoved, setLastRemoved] = useState<{ id: number; fullName: string } | null>(null);
   const [undoPending, setUndoPending] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(() => new Set());
   const [prefs, setPrefs] = useState({
     interests: "",
     languages: "",
@@ -533,9 +567,11 @@ export default function Recommend({
 
   return (
     <>
-      <section className="hero">
+      <section className={signedIn ? "hero foryou-hero" : "hero"}>
         <h1>For You</h1>
-        <p className="sub">Discover repositories matched to your GitHub activity and interests.</p>
+        {!signedIn && (
+          <p className="sub">Discover repositories matched to your GitHub activity and interests.</p>
+        )}
 
         {!me ? (
           <p role="status">Checking sign-in…</p>
@@ -556,11 +592,29 @@ export default function Recommend({
             {sessionExpired && <p className="notice small">Your session has expired. Please sign in again.</p>}
           </section>
         ) : (
-          <section className="mine" aria-labelledby="mine-title">
-            <h2 id="mine-title">Recommendations for @{me?.login}</h2>
-            <button type="button" className="primary" disabled={rec.loading} onClick={() => loadRecommendations()}>
-              Refresh recommendations
-            </button>
+          <section className="mine foryou-bar" aria-labelledby="mine-title">
+            <div className="foryou-bar-row">
+              <h2 id="mine-title">Recommendations for @{me?.login}</h2>
+              <div className="foryou-bar-actions">
+                <LanguageSelect
+                  value={language}
+                  onChange={(value) => {
+                    setLanguage(value);
+                    loadRecommendations(value);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pill-btn"
+                  aria-label="Refresh recommendations"
+                  title="Refresh recommendations"
+                  disabled={rec.loading}
+                  onClick={() => loadRecommendations()}
+                >
+                  <span aria-hidden="true">↻</span> Refresh
+                </button>
+              </div>
+            </div>
             <details className="preferences">
               <summary>Edit interests</summary>
               <form className="interests" onSubmit={(e) => void savePrefs(e)}>
@@ -617,17 +671,6 @@ export default function Recommend({
             </details>
           </section>
         )}
-        {signedIn && (
-          <div className="controls">
-            <LanguageSelect
-              value={language}
-              onChange={(value) => {
-                setLanguage(value);
-                loadRecommendations(value);
-              }}
-            />
-          </div>
-        )}
       </section>
 
       <main aria-busy={signedIn && rec.loading}>
@@ -654,10 +697,9 @@ export default function Recommend({
                 : r &&
                   `${count} ${count === 1 ? "recommendation" : "recommendations"} for @${r.user}` +
                     (p && (r.mode === "profile" || r.mode === "blended")
-                      ? ` · based on ${p.starred} starred and ${p.owned} owned repositories (${p.catalog_matched} matched)`
+                      ? ` · from ${p.starred} starred and ${p.owned} owned repos`
                       : "") +
-                    (r.activity_fetched_at ? ` · Activity synced ${timeAgo(r.activity_fetched_at)}` : "") +
-                    (r.eligibility_policy === "stars30" ? " · Active 30+ star filter" : "")}
+                    (r.activity_fetched_at ? ` · synced ${timeAgo(r.activity_fetched_at)}` : "")}
             </div>
             {progress && (
               <div className="notice small progress" role="status">
@@ -726,7 +768,11 @@ export default function Recommend({
                         ))}
                       </nav>
                       {sections.map((sec) => {
-                        const items = sec.results.filter((item) => !removed.has(item.id));
+                        const visible = sec.results
+                          .map((x, i) => ({ x, position: i + 1 }))
+                          .filter(({ x }) => !removed.has(x.id));
+                        const isExpanded = expandedSections.has(sec.id);
+                        const shown = isExpanded ? visible : visible.slice(0, SECTION_PREVIEW);
                         return (
                           <section
                             key={sec.id}
@@ -736,18 +782,35 @@ export default function Recommend({
                           >
                             <div className="rec-section-head">
                               <h2 id={`rec-head-${sec.id}`}>{sec.title}</h2>
-                              <p className="summary">{sec.subtitle}</p>
+                              <p className="summary">{SECTION_COPY[sec.id] ?? sec.subtitle}</p>
                             </div>
-                            {items.length === 0 ? (
+                            {visible.length === 0 ? (
                               <div className="notice small">
                                 {sec.fallback_note ?? "No matches found in this section."}
                               </div>
                             ) : (
-                              <div className="grid">
-                                {sec.results.map((x, i) =>
-                                  removed.has(x.id) ? null : renderCard(x, i + 1, sec.id),
+                              <>
+                                <div className="grid">
+                                  {shown.map(({ x, position }) => renderCard(x, position, sec.id))}
+                                </div>
+                                {visible.length > SECTION_PREVIEW && (
+                                  <button
+                                    type="button"
+                                    className="pill-btn section-more"
+                                    aria-expanded={isExpanded}
+                                    onClick={() =>
+                                      setExpandedSections((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(sec.id)) next.delete(sec.id);
+                                        else next.add(sec.id);
+                                        return next;
+                                      })
+                                    }
+                                  >
+                                    {isExpanded ? "Show fewer" : `Show all ${visible.length}`}
+                                  </button>
                                 )}
-                              </div>
+                              </>
                             )}
                           </section>
                         );

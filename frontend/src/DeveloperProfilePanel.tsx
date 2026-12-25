@@ -199,7 +199,7 @@ export default function DeveloperProfilePanel({
           <h2 id="dev-profile-heading">Developer profile</h2>
           <p className="profile-sub">
             {profile
-              ? `Evidence-backed · ${profile.source_mode === "deterministic" ? "Deterministic" : "Draft + deterministic"} · synced ${timeAgo(profile.as_of) ?? "just now"}`
+              ? `Built from your public GitHub activity and your edits · synced ${timeAgo(profile.as_of) ?? "just now"}`
               : "Grounded in your public GitHub activity and explicit edits."}
           </p>
         </div>

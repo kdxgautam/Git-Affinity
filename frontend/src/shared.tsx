@@ -353,18 +353,21 @@ export function RepoCard({
       </div>
       <p className="desc">{repo.description ?? "No description provided."}</p>
       {ex && (
-        <div className="why">
-          <p className="explain">{ex.text}</p>
-          {ex.similar_to.length > 0 && (
-            <ul className="chips" aria-label="Related to your repositories">
-              {ex.similar_to.slice(0, 3).map((s) => (
-                <li key={s.full_name} className="chip">
-                  because you {s.relation === "owned" ? "own" : "starred"} <b>{s.full_name}</b>
-                </li>
+        <p className="explain">
+          {ex.similar_to.length > 0 ? (
+            <>
+              Because you{" "}
+              {ex.similar_to.slice(0, 2).map((s, i) => (
+                <span key={s.full_name}>
+                  {i > 0 && " and "}
+                  {s.relation === "owned" ? "own" : "starred"} <b>{s.full_name}</b>
+                </span>
               ))}
-            </ul>
+            </>
+          ) : (
+            ex.text
           )}
-        </div>
+        </p>
       )}
       {topics.length > 0 && (
         <ul className="topics" aria-label="Topics">
@@ -403,20 +406,22 @@ export function RepoCard({
         </span>
         {repo.license && <span>{repo.license}</span>}
         {pushed && <span>pushed {pushed}</span>}
-        {repo.contribution_policy && (
+        {repo.contribution_policy && repo.contribution_policy.status !== "unknown" && (
           <span
             className={`policy-pill policy-${repo.contribution_policy.status}`}
             title={
-              repo.contribution_policy.status === "unknown"
-                ? "Unstated policy does not mean contributions are closed."
-                : `Contribution policy (${repo.contribution_policy.policy_version}): ${repo.contribution_policy.status}`
+              repo.contribution_policy.status === "open"
+                ? "The project's contributing guide invites outside contributions."
+                : "The project's contributing guide limits outside contributions."
             }
           >
-            {repo.contribution_policy.status === "unknown"
-              ? "Policy: unstated"
-              : `Policy: ${repo.contribution_policy.status}`}
+            {repo.contribution_policy.status === "open"
+              ? "Welcomes contributors"
+              : repo.contribution_policy.status === "restricted"
+                ? "Contributions restricted"
+                : "Not accepting contributions"}
             {typeof repo.contribution_policy.external_merged_prs_90d === "number" &&
-              ` · ${repo.contribution_policy.external_merged_prs_90d} ext PRs`}
+              ` · ${repo.contribution_policy.external_merged_prs_90d} outside PRs (90d)`}
           </span>
         )}
       </div>
@@ -432,8 +437,8 @@ export function RepoCard({
             Similar
           </button>
         )}
+        {children && <div className="card-feedback">{children}</div>}
       </div>
-      {children}
     </article>
   );
 }

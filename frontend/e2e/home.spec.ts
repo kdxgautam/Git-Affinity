@@ -413,6 +413,35 @@ test("signing out and back in resets recommendation language filter", async ({ p
   expect(lastRecUrl.searchParams.has("language")).toBe(false);
 });
 
+test("For You sections preview 3 cards and expand with Show all", async ({ page }) => {
+  const many = recs({
+    ...sectionedRecs,
+    sections: [
+      {
+        id: "recommended",
+        title: "Recommended for you",
+        subtitle: "server copy",
+        results: [1, 2, 3, 4, 5].map((n) => explained(n)),
+      },
+    ],
+  });
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/me/profile": profilePayload,
+    "/api/me/feedback": { items: [] },
+    "/api/recommendations": many,
+  });
+
+  await page.goto("/#recommend");
+  const section = page.locator("#rec-sec-recommended");
+  await expect(section.locator("article.card")).toHaveCount(3);
+  await expect(section.getByText("Matched to your GitHub activity and saved interests.")).toBeVisible();
+  await section.getByRole("button", { name: "Show all 5" }).click();
+  await expect(section.locator("article.card")).toHaveCount(5);
+  await section.getByRole("button", { name: "Show fewer" }).click();
+  await expect(section.locator("article.card")).toHaveCount(3);
+});
+
 test("expired session on Home shows expiry notice", async ({ page }) => {
   await mockApi(page, {
     "/api/me": signedIn,
