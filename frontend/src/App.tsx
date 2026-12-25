@@ -443,10 +443,41 @@ export default function App() {
       </div>
 
       <div id="panel-home" role="tabpanel" aria-labelledby="tab-home" hidden={tab !== "home"}>
-        <section className="hero compact">
-          <h1 className="sr-only">
+        <section className={inPreview ? "hero home-top-hero" : "hero compact"}>
+          <h1 className={inPreview ? "" : "sr-only"}>
             Find open source <span>worth contributing to</span>
           </h1>
+          {inPreview && (
+            !me ? (
+              <p className="sub" role="status">Checking sign-in…</p>
+            ) : signedIn ? (
+              <div className="home-hero-cta">
+                <p className="sub">
+                  Personalized matches for @{me.login} based on your GitHub activity and interests.
+                </p>
+                <div className="home-hero-actions">
+                  <button type="button" className="primary" onClick={() => openForYou()}>
+                    Open full For You →
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="home-hero-cta">
+                <p className="sub">
+                  Get personalized repository recommendations grounded in your GitHub activity, interests, and learning
+                  goals.
+                </p>
+                {me.signin_available !== false && (
+                  <div className="home-hero-actions">
+                    <a className="primary" href="/auth/github/login">
+                      Sign in with GitHub
+                    </a>
+                  </div>
+                )}
+                {expired && <p className="notice small home-expiry">Your session has expired. Please sign in again.</p>}
+              </div>
+            )
+          )}
           <form
             className="search"
             role="search"
@@ -480,49 +511,62 @@ export default function App() {
               {search.loading ? "Searching…" : "Search"}
             </button>
           </form>
-          <div className="controls">
-            <LanguageSelect value={filters.language} onChange={(v) => filter("language", v)} />
-            <button className="filters-toggle" type="button" aria-expanded={expanded} aria-controls="more-filters"
-              onClick={() => setExpanded(!expanded)}>
-              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <path d="M1 6h4m4 0h10M1 14h10m4 0h4"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
-              </svg>
-              Filters{activeFilters > 0 && ` (${activeFilters})`}
-            </button>
-            {activeFilters > 0 && <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>Clear all</button>}
-          </div>
-          <div className="controls" id="more-filters" hidden={!expanded}>
-            <select
-              aria-label="Minimum stars"
-              value={filters.stars_min}
-              onChange={(e) => filter("stars_min", e.target.value)}
-            >
-              <option value="">Any stars</option>
-              {[10, 100, 1000, 10000].map((n) => (
-                <option key={n} value={n}>
-                  {n.toLocaleString()}+ stars
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="License"
-              value={filters.license_id}
-              onChange={(e) => filter("license_id", e.target.value)}
-            >
-              <option value="">Any license</option>
-              {["MIT", "Apache-2.0", "BSD-3-Clause", "GPL-3.0", "MPL-2.0"].map((id) => (
-                <option key={id}>{id}</option>
-              ))}
-            </select>
-            <select aria-label="Recent activity" value={filters.days} onChange={(e) => filter("days", e.target.value)}>
-              <option value="">Any activity</option>
-              {[30, 90, 365].map((n) => (
-                <option key={n} value={n}>
-                  Active in {n} days
-                </option>
-              ))}
-            </select>
-          </div>
+          {homeMode === "search" && (
+            <>
+              <div className="controls">
+                <LanguageSelect value={filters.language} onChange={(v) => filter("language", v)} />
+                <button
+                  className="filters-toggle"
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls="more-filters"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                    <path d="M1 6h4m4 0h10M1 14h10m4 0h4"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+                  </svg>
+                  Filters{activeFilters > 0 && ` (${activeFilters})`}
+                </button>
+                {activeFilters > 0 && (
+                  <button type="button" className="reset" onClick={() => applyFilters(NO_FILTERS)}>
+                    Clear all
+                  </button>
+                )}
+              </div>
+              <div className="controls" id="more-filters" hidden={!expanded}>
+                <select
+                  aria-label="Minimum stars"
+                  value={filters.stars_min}
+                  onChange={(e) => filter("stars_min", e.target.value)}
+                >
+                  <option value="">Any stars</option>
+                  {[10, 100, 1000, 10000].map((n) => (
+                    <option key={n} value={n}>
+                      {n.toLocaleString()}+ stars
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="License"
+                  value={filters.license_id}
+                  onChange={(e) => filter("license_id", e.target.value)}
+                >
+                  <option value="">Any license</option>
+                  {["MIT", "Apache-2.0", "BSD-3-Clause", "GPL-3.0", "MPL-2.0"].map((id) => (
+                    <option key={id}>{id}</option>
+                  ))}
+                </select>
+                <select aria-label="Recent activity" value={filters.days} onChange={(e) => filter("days", e.target.value)}>
+                  <option value="">Any activity</option>
+                  {[30, 90, 365].map((n) => (
+                    <option key={n} value={n}>
+                      Active in {n} days
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
           {inPreview && (
             <div className="examples">
               <span>Try</span>
@@ -605,7 +649,6 @@ export default function App() {
             shared={sharedRecs}
             me={me}
             signedIn={signedIn}
-            sessionExpired={expired}
             active={tab === "home"}
             homeMode={homeMode}
             similarRepo={similarRepo}

@@ -107,12 +107,12 @@ test("shareable filters and fallback pagination preserve results", async ({ page
     },
   });
   await page.goto("/");
+  await page.getByLabel("Search repositories").fill("tools");
+  await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Minimum stars").selectOption("100");
   await page.getByLabel("License", { exact: true }).selectOption("MIT");
   await page.getByLabel("Recent activity").selectOption("30");
-  await page.getByLabel("Search repositories").fill("tools");
-  await page.keyboard.press("Enter");
   await expect(page.getByText("1 result", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Minimum stars")).toHaveValue("100");
@@ -147,9 +147,8 @@ test("filters keep drafts separate and clearing a search stops automatic request
   await expect(page).toHaveURL(/q=tools$/);
   await input.press("Escape");
   await expect(input).toHaveValue("");
-  await input.fill("draft");
-  await page.locator("#panel-home").getByLabel("Language filter").first().selectOption("Rust");
   await expect(page).toHaveURL(/#home$/);
+  await input.fill("draft");
   expect(calls.filter((r) => r.url().includes("/api/search") && r.url().includes("draft"))).toHaveLength(0);
 });
 

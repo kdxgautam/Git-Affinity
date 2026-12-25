@@ -127,7 +127,7 @@ test("signed-out Home shows GitHub sign-in CTA and language-filterable Popular",
   const calls = await mockApi(page);
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Personalized open-source recommendations" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Find open source/ })).toBeVisible();
   await expect(page.locator("#panel-home").getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute(
     "href",
     "/auth/github/login",
@@ -135,6 +135,8 @@ test("signed-out Home shows GitHub sign-in CTA and language-filterable Popular",
   await expect(page.getByRole("heading", { name: "Popular in the catalogue" })).toBeVisible();
   await expect(page.getByText("Not personalised")).toBeVisible();
   await expect(page.locator("section.popular article.card")).toHaveCount(2);
+  // Only one Language filter (Popular) is visible on Home preview.
+  await expect(page.locator("#panel-home").getByLabel("Language filter")).toHaveCount(1);
 
   await page.locator("section.popular").getByLabel("Language filter").selectOption("Rust");
   await expect.poll(() => calls.some((r) => r.url().includes("/api/popular?limit=12&language=Rust"))).toBe(true);
@@ -151,7 +153,7 @@ test("signing out on Home clears personalized preview and shows signed-out CTA",
   await expect(page.getByRole("heading", { name: "Recommended for you" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
 
-  await expect(page.getByRole("heading", { name: "Personalized open-source recommendations" })).toBeVisible();
+  await expect(page.locator("#panel-home").getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Popular in the catalogue" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recommended for you" })).toHaveCount(0);
 });
@@ -348,8 +350,7 @@ test("returning to Home resets filters from previous filtered search", async ({ 
   await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
   await page.getByRole("button", { name: "← Back to Home" }).click();
   await expect(page).toHaveURL(/#home$/);
-  await expect(page.locator("#panel-home").getByLabel("Language filter").first()).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  await expect(page.locator("#panel-home").getByRole("button", { name: /^Filters/ })).toHaveCount(0);
 });
 
 test("browser Back from For You to search keeps loaded pagination without refetching", async ({ page }) => {
@@ -421,5 +422,5 @@ test("expired session on Home shows expiry notice", async ({ page }) => {
 
   await page.goto("/");
   await expect(page.locator("#panel-home").getByText("Your session has expired. Please sign in again.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Personalized open-source recommendations" })).toBeVisible();
+  await expect(page.locator("#panel-home").getByRole("link", { name: "Sign in with GitHub" })).toBeVisible();
 });

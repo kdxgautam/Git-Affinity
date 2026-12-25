@@ -15,7 +15,6 @@ type HomePreviewProps = {
   shared: SharedRecommendations;
   me: Me | null;
   signedIn: boolean;
-  sessionExpired: boolean;
   active: boolean;
   homeMode: "preview" | "search" | "similar";
   similarRepo: string;
@@ -32,7 +31,6 @@ export function HomePreview({
   shared,
   me,
   signedIn,
-  sessionExpired,
   active,
   homeMode,
   similarRepo,
@@ -49,7 +47,7 @@ export function HomePreview({
   const sim = useApi<SimilarResult>();
   const popular = useApi<{ results: Repo[] }>();
   const popularRef = useRef<HTMLElement>(null);
-  const discoveryRef = useRef<HTMLDivElement>(null);
+  const recSectionRef = useRef<HTMLElement>(null);
   const loadedSimKey = useRef<string>("");
   const loadedPopKey = useRef<string | null>(null);
 
@@ -88,7 +86,7 @@ export function HomePreview({
 
   useEffect(() => {
     if (!active || !me || homeMode !== "preview" || !scrollToPopular) return;
-    const target = signedIn ? discoveryRef.current : popularRef.current;
+    const target = signedIn ? recSectionRef.current : popularRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
     onScrollToPopularHandled();
   }, [active, me, homeMode, scrollToPopular, signedIn, onScrollToPopularHandled]);
@@ -154,53 +152,37 @@ export function HomePreview({
   }
 
   if (!me) {
-    return (
-      <main className="home-preview">
-        <section className="home-hero">
-          <p role="status">Checking sign-in…</p>
-        </section>
-      </main>
-    );
+    return <main className="home-preview" />;
   }
 
   if (signedIn) {
-    const r = rec.data?.user === me?.login ? rec.data : null;
+    const r = rec.data?.user === me.login ? rec.data : null;
     const p = r?.profile;
     const sections = r?.sections && r.sections.length > 0 ? r.sections : null;
-    const sourceItems = sections ? (sections[0]?.results ?? []) : (r?.results ?? []);
+    const primarySec = sections?.find((s) => s.id === "recommended") ?? sections?.[0];
+    const sourceItems = primarySec ? primarySec.results : (r?.results ?? []);
     const picks = sourceItems.filter((item) => !removed.has(item.id)).slice(0, PREVIEW_LIMIT);
 
     return (
       <main className="home-preview" aria-busy={rec.loading}>
-        <section className="home-hero" aria-labelledby="home-rec-title">
-          <div className="home-hero-head">
-            <div>
-              <h2 id="home-rec-title">Recommended for you</h2>
-              <p className="sub home-sub">
-                Top picks matched to @{me?.login}’s GitHub activity and saved preferences.
-              </p>
-            </div>
-            <div className="home-hero-actions">
-              <button type="button" className="primary" onClick={() => onOpenForYou()}>
-                Open full For You →
-              </button>
-            </div>
+        <section className="section home-rec-section" ref={recSectionRef} aria-labelledby="home-rec-title">
+          <div className="home-rec-head">
+            <h2 id="home-rec-title">Recommended for you</h2>
+            {sections && (
+              <nav className="section-chips" aria-label="Jump to For You section">
+                {sections.map((sec) => (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    className="pill-btn"
+                    onClick={() => onOpenForYou(sec.id)}
+                  >
+                    {sec.title}
+                  </button>
+                ))}
+              </nav>
+            )}
           </div>
-
-          {sections && (
-            <nav className="section-chips" aria-label="Jump to For You section">
-              {sections.map((sec) => (
-                <button
-                  key={sec.id}
-                  type="button"
-                  className="pill-btn"
-                  onClick={() => onOpenForYou(sec.id)}
-                >
-                  {sec.title}
-                </button>
-              ))}
-            </nav>
-          )}
 
           {notice && <div className="notice small info">{notice}</div>}
           {p && !p.complete && (
@@ -228,7 +210,7 @@ export function HomePreview({
                     attribution={{
                       variant: r?.variant,
                       feature_snapshot: r?.feature_snapshot,
-                      section: sections?.[0]?.id,
+                      section: primarySec?.id,
                     }}
                   />
                 ))}
@@ -236,43 +218,12 @@ export function HomePreview({
             )
           )}
         </section>
-
-        <div className="home-discovery" ref={discoveryRef}>
-          <button type="button" className="pill-btn" onClick={() => onSimilar("")}>
-            Find similar repositories
-          </button>
-        </div>
       </main>
     );
   }
 
   return (
-    <main className="home-preview">
-      <section className="home-hero home-hero-signed-out" aria-labelledby="home-cta-title">
-        <div className="home-hero-head">
-          <div>
-            <h2 id="home-cta-title">Personalized open-source recommendations</h2>
-            <p className="sub home-sub">
-              Sign in with GitHub to get grounded matches based on your public repositories, interests, and learning
-              goals.
-            </p>
-          </div>
-          {me?.signin_available !== false && (
-            <div className="home-hero-actions">
-              <a className="primary" href="/auth/github/login">
-                Sign in with GitHub
-              </a>
-            </div>
-          )}
-        </div>
-        {sessionExpired && <p className="notice small">Your session has expired. Please sign in again.</p>}
-        <div className="home-discovery">
-          <button type="button" className="pill-btn" onClick={() => onSimilar("")}>
-            Find similar repositories
-          </button>
-        </div>
-      </section>
-
+    <main className="home-preview" aria-busy={popular.loading}>
       <section className="section popular" ref={popularRef} aria-labelledby="popular-title">
         <div className="popular-head">
           <h2 id="popular-title">Popular in the catalogue</h2>

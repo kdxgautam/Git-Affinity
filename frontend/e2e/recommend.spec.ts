@@ -24,7 +24,7 @@ test("signed-out For You prompts for GitHub and leaves public discovery availabl
   await expect(page.getByLabel("GitHub username")).toHaveCount(0);
   await page.getByRole("tab", { name: "Home" }).click();
   await expect(page.locator("section.popular article.card")).toHaveCount(2);
-  await page.getByRole("button", { name: "Find similar repositories" }).click();
+  await page.locator("section.popular article.card").first().getByRole("button", { name: /Find repositories similar/ }).click();
   await page.getByLabel("Repository", { exact: true }).fill("livekit/agents");
   await page.getByRole("button", { name: "Find similar" }).click();
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
