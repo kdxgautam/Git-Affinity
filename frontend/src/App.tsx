@@ -73,7 +73,24 @@ export default function App() {
   const [expired, setExpired] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+  );
   const initialRoute = hashRoute(location.hash);
+
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    if (next === "dark") document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = next === "dark" ? "#0b0d12" : "#ffffff";
+    try {
+      localStorage.setItem("ga-theme", next);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
   const [tab, setTab] = useState<Tab>(initialRoute.tab);
   const [homeMode, setHomeMode] = useState<HomeMode>(initialRoute.mode);
   const [similarRepo, setSimilarRepo] = useState("");
@@ -373,7 +390,10 @@ export default function App() {
     <div className="page app-page">
       <header className="topbar">
         <button type="button" className="logo logo-btn" onClick={backToHome} aria-label="GitAffinity home">
-          <img src="/brand/gitaffinity-wordmark-dark.svg" alt="GitAffinity" width={150} height={32} />
+          <img src="/brand/gitaffinity-mark.svg" alt="GitAffinity" width={28} height={28} />
+          <span className="brand-name" aria-hidden="true">
+            GitAffinity
+          </span>
         </button>
         <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
           {TABS.map((t) => (
@@ -395,6 +415,24 @@ export default function App() {
           ))}
         </div>
         <div className="account">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+          >
+            {theme === "dark" ? (
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            )}
+          </button>
           {me?.authenticated ? (
             <>
               {me.avatar_url && <img src={me.avatar_url} alt={`Avatar of @${me.login}`} width={28} height={28} />}
@@ -448,35 +486,9 @@ export default function App() {
             Find open source <span>worth contributing to</span>
           </h1>
           {inPreview && (
-            !me ? (
-              <p className="sub" role="status">Checking sign-in…</p>
-            ) : signedIn ? (
-              <div className="home-hero-cta">
-                <p className="sub">
-                  Personalized matches for @{me.login} based on your GitHub activity and interests.
-                </p>
-                <div className="home-hero-actions">
-                  <button type="button" className="primary" onClick={() => openForYou()}>
-                    Open full For You →
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="home-hero-cta">
-                <p className="sub">
-                  Get personalized repository recommendations grounded in your GitHub activity, interests, and learning
-                  goals.
-                </p>
-                {me.signin_available !== false && (
-                  <div className="home-hero-actions">
-                    <a className="primary" href="/auth/github/login">
-                      Sign in with GitHub
-                    </a>
-                  </div>
-                )}
-                {expired && <p className="notice small home-expiry">Your session has expired. Please sign in again.</p>}
-              </div>
-            )
+            <p className="sub">
+              Explore curated repositories matched to your GitHub stack, or search by what you want to build next.
+            </p>
           )}
           <form
             className="search"
@@ -501,7 +513,7 @@ export default function App() {
               value={query}
               maxLength={200}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search projects, owner/repo, or paste a GitHub URL…"
+              placeholder="What open-source project are you looking for?"
               aria-label="Search repositories"
             />
             {query || homeMode === "search" ? (
@@ -511,6 +523,58 @@ export default function App() {
               {search.loading ? "Searching…" : "Search"}
             </button>
           </form>
+          {inPreview && (
+            <div className="examples">
+              <span>Popular:</span>
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => {
+                    setQuery(ex);
+                    run(ex);
+                  }}
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+          )}
+          {inPreview && me && (
+            <div className="home-spotlight-ribbon">
+              {signedIn ? (
+                <>
+                  <div className="spotlight-text">
+                    <span className="spotlight-badge">For You</span>
+                    <span>
+                      Personalized matches ready for <strong>@{me.login}</strong>
+                    </span>
+                  </div>
+                  <button type="button" className="spotlight-cta" onClick={() => openForYou()}>
+                    Open full For You →
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="spotlight-text">
+                    <span className="spotlight-badge">Personalized</span>
+                    <span>
+                      Match {stats ? stats.repositories.toLocaleString() : "curated"} repos to your GitHub stars, code
+                      &amp; learning goals.
+                    </span>
+                  </div>
+                  {me.signin_available !== false && (
+                    <a className="spotlight-cta" href="/auth/github/login">
+                      Sign in with GitHub
+                    </a>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {inPreview && expired && !signedIn && (
+            <p className="notice small home-expiry">Your session has expired. Please sign in again.</p>
+          )}
           {homeMode === "search" && (
             <>
               <div className="controls">
@@ -566,28 +630,6 @@ export default function App() {
                 </select>
               </div>
             </>
-          )}
-          {inPreview && (
-            <div className="examples">
-              <span>Try</span>
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => {
-                    setQuery(ex);
-                    run(ex);
-                  }}
-                >
-                  {ex}
-                </button>
-              ))}
-            </div>
-          )}
-          {inPreview && stats && (
-            <p className="catalogue-size">
-              {stats.repositories.toLocaleString()} projects · {stats.organizations.toLocaleString()} organisations
-            </p>
           )}
         </section>
 

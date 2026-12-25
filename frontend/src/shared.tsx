@@ -278,6 +278,25 @@ function ContributionButton({ repo }: { repo: Repo }) {
   );
 }
 
+const LANG_COLORS: Record<string, string> = {
+  python: "#3572a5",
+  rust: "#dea584",
+  typescript: "#3178c6",
+  javascript: "#d4a72c",
+  go: "#00add8",
+  c: "#555555",
+  "c++": "#f34b7d",
+  java: "#b07219",
+  ruby: "#cc342d",
+  shell: "#4d9e4d",
+};
+
+function langKey(language: string | null): string {
+  const k = (language ?? "").toLowerCase();
+  if (k === "python" || k === "rust" || k === "typescript" || k === "javascript" || k === "go") return k;
+  return "other";
+}
+
 export function RepoCard({
   repo,
   badge,
@@ -326,118 +345,131 @@ export function RepoCard({
     }
   }
   const [owner, name] = repo.full_name.split("/");
+  const initials = (owner ?? "?").slice(0, 2).toUpperCase();
+  const lk = langKey(repo.language);
+  const dotColor = LANG_COLORS[(repo.language ?? "").toLowerCase()] ?? "#6b7280";
   const pushed = timeAgo(repo.pushed_at);
   const ex = repo.explanation;
   const shared = new Set(ex?.shared_topics ?? []);
   // Shared topics first so they are not cut off by the slice.
-  const topics = [...repo.topics].sort((a, b) => Number(shared.has(b)) - Number(shared.has(a))).slice(0, 6);
+  const topics = [...repo.topics].sort((a, b) => Number(shared.has(b)) - Number(shared.has(a))).slice(0, 4);
   return (
-    <article ref={card} className={badge ? "card featured" : "card"}>
-      <div className="card-head">
-        <h3 className="repo-name">
-          <a
-            className="stretched"
-            href={repositoryUrl(repo)}
-            onClick={clicked}
-            onAuxClick={(e) => {
-              if (e.button === 1) clicked();
-            }}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span className="owner">{owner}/</span>
-            {name}
-          </a>
-        </h3>
-        {badge && <span className="badge">{badge}</span>}
-      </div>
-      <p className="desc">{repo.description ?? "No description provided."}</p>
-      {ex && (
-        <p className="explain">
-          {ex.similar_to.length > 0 ? (
-            <>
-              Because you{" "}
-              {ex.similar_to.slice(0, 2).map((s, i) => (
-                <span key={s.full_name}>
-                  {i > 0 && " and "}
-                  {s.relation === "owned" ? "own" : "starred"} <b>{s.full_name}</b>
-                </span>
-              ))}
-            </>
-          ) : (
-            ex.text
+    <article ref={card} className={badge ? "card featured" : "card"} data-lang={lk}>
+      <div className="card-tile">
+        <div className="card-head">
+          <div className="card-title-group">
+            <span className="org-badge" aria-hidden="true">
+              {initials}
+            </span>
+            <h3 className="repo-name">
+              <a
+                className="stretched"
+                href={repositoryUrl(repo)}
+                onClick={clicked}
+                onAuxClick={(e) => {
+                  if (e.button === 1) clicked();
+                }}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span className="owner">{owner}/</span>
+                {name}
+              </a>
+            </h3>
+          </div>
+          {badge && <span className="badge">{badge}</span>}
+          {!badge && repo.contribution_policy && repo.contribution_policy.status !== "unknown" && (
+            <span
+              className={`policy-pill policy-${repo.contribution_policy.status}`}
+              title={
+                repo.contribution_policy.status === "open"
+                  ? "The project's contributing guide invites outside contributions."
+                  : "The project's contributing guide limits outside contributions."
+              }
+            >
+              {repo.contribution_policy.status === "open"
+                ? "Welcomes contributors"
+                : repo.contribution_policy.status === "restricted"
+                  ? "Contributions restricted"
+                  : "Not accepting contributions"}
+              {typeof repo.contribution_policy.external_merged_prs_90d === "number" &&
+                ` · ${repo.contribution_policy.external_merged_prs_90d} outside PRs (90d)`}
+            </span>
           )}
-        </p>
-      )}
-      {topics.length > 0 && (
-        <ul className="topics" aria-label="Topics">
-          {topics.map((t) => (
-            <li key={t} className={shared.has(t) ? "topic shared" : "topic"}>
-              {shared.has(t) && <span aria-hidden="true">✓ </span>}
-              {t}
-              {shared.has(t) && <span className="sr-only"> (matches your topics)</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="meta">
-        {repo.language && (
-          <span className={ex?.language_match ? "lang match" : "lang"}>
-            {repo.language}
-            {ex?.language_match && (
-              <>
-                <span aria-hidden="true"> ✓</span>
-                <span className="sr-only"> (matches your languages)</span>
-              </>
-            )}
-          </span>
-        )}
-        <span title="Stars">
-          <span aria-hidden="true">★</span> {fmt(repo.stars)}
-          <span className="sr-only"> stars</span>
-        </span>
-        <span title="Forks">
-          <span aria-hidden="true">⑂</span> {fmt(repo.forks)}
-          <span className="sr-only"> forks</span>
-        </span>
-        <span title="Open issues">
-          <span aria-hidden="true">◎</span> {fmt(repo.open_issues)}
-          <span className="sr-only"> open issues</span>
-        </span>
-        {repo.license && <span>{repo.license}</span>}
-        {pushed && <span>pushed {pushed}</span>}
-        {repo.contribution_policy && repo.contribution_policy.status !== "unknown" && (
-          <span
-            className={`policy-pill policy-${repo.contribution_policy.status}`}
-            title={
-              repo.contribution_policy.status === "open"
-                ? "The project's contributing guide invites outside contributions."
-                : "The project's contributing guide limits outside contributions."
-            }
-          >
-            {repo.contribution_policy.status === "open"
-              ? "Welcomes contributors"
-              : repo.contribution_policy.status === "restricted"
-                ? "Contributions restricted"
-                : "Not accepting contributions"}
-            {typeof repo.contribution_policy.external_merged_prs_90d === "number" &&
-              ` · ${repo.contribution_policy.external_merged_prs_90d} outside PRs (90d)`}
-          </span>
+        </div>
+        <p className="desc">{repo.description ?? "No description provided."}</p>
+        {topics.length > 0 && (
+          <ul className="topics" aria-label="Topics">
+            {topics.map((t) => (
+              <li key={t} className={shared.has(t) ? "topic shared" : "topic"}>
+                {shared.has(t) && <span aria-hidden="true">✓ </span>}
+                {t}
+                {shared.has(t) && <span className="sr-only"> (matches your topics)</span>}
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-      <div className="card-actions">
-        <ContributionButton key={repo.id} repo={repo} />
-        {onSimilar && (
-          <button
-            type="button"
-            className="pill-btn similar-btn"
-            aria-label={`Find repositories similar to ${repo.full_name}`}
-            onClick={() => onSimilar(repo.full_name)}
-          >
-            Similar
-          </button>
+      <div className="card-body">
+        {ex && (
+          <p className="explain">
+            {ex.similar_to.length > 0 ? (
+              <>
+                Because you{" "}
+                {ex.similar_to.slice(0, 2).map((s, i) => (
+                  <span key={s.full_name}>
+                    {i > 0 && " and "}
+                    {s.relation === "owned" ? "own" : "starred"} <b>{s.full_name}</b>
+                  </span>
+                ))}
+              </>
+            ) : (
+              ex.text
+            )}
+          </p>
         )}
-        {children && <div className="card-feedback">{children}</div>}
+        <div className="meta">
+          {repo.language && (
+            <span className={ex?.language_match ? "lang match" : "lang"}>
+              <span className="lang-dot" style={{ background: dotColor }} aria-hidden="true" />
+              {repo.language}
+              {ex?.language_match && (
+                <>
+                  <span aria-hidden="true"> ✓</span>
+                  <span className="sr-only"> (matches your languages)</span>
+                </>
+              )}
+            </span>
+          )}
+          <span title="Stars">
+            <span aria-hidden="true">★</span> {fmt(repo.stars)}
+            <span className="sr-only"> stars</span>
+          </span>
+          <span title="Forks">
+            <span aria-hidden="true">⑂</span> {fmt(repo.forks)}
+            <span className="sr-only"> forks</span>
+          </span>
+          <span title="Open issues">
+            <span aria-hidden="true">◎</span> {fmt(repo.open_issues)}
+            <span className="sr-only"> open issues</span>
+          </span>
+          {repo.license && <span>{repo.license}</span>}
+          {pushed && <span>pushed {pushed}</span>}
+        </div>
+        <div className="card-actions">
+          <ContributionButton key={repo.id} repo={repo} />
+          {onSimilar && (
+            <button
+              type="button"
+              className="pill-btn similar-btn"
+              aria-label={`Find repositories similar to ${repo.full_name}`}
+              onClick={() => onSimilar(repo.full_name)}
+            >
+              Similar
+            </button>
+          )}
+          {children && <div className="card-feedback">{children}</div>}
+        </div>
       </div>
     </article>
   );
