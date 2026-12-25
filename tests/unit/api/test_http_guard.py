@@ -25,8 +25,7 @@ async def test_private_headers_and_write_origins(http: httpx.AsyncClient) -> Non
         in me.headers["content-security-policy"]
     )
     assert (
-        "connect-src 'self' https://cloudflareinsights.com"
-        in me.headers["content-security-policy"]
+        "connect-src 'self' https://cloudflareinsights.com" in me.headers["content-security-policy"]
     )
     assert me.headers["x-content-type-options"] == "nosniff"
     assert me.headers["referrer-policy"] == "no-referrer"
