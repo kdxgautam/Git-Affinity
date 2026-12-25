@@ -329,6 +329,10 @@ footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aa
 .rec-feedback button:last-of-type { margin-left: auto; }
 .rec-feedback .err-text { width: 100%; margin-bottom: 8px; }
 .ok-text:not(:empty) + .grid { margin-top: 12px; }
+.feedback-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.feedback-status:empty { display: none; }
+.feedback-status:not(:empty) { margin-bottom: 12px; }
+.feedback-status .pill-btn { padding: 5px 12px; font-size: 13px; min-height: 36px; }
 .account { max-width: 100%; flex-wrap: wrap; justify-content: center; overflow-wrap: anywhere; }
 .policy { max-width: 730px; line-height: 1.65; color: #c3c8d4; }
 .policy h1 { margin: 36px 0 8px; }
@@ -339,6 +343,7 @@ footer > button:hover, footer > a:hover, .rec-feedback button:hover { color: #aa
   .feedback .row { flex-direction: column; align-items: stretch; }
   .rec-feedback { gap: 0 12px; }
   .rec-feedback button { min-height: 44px; }
+  .feedback-status .pill-btn { min-height: 44px; }
 }
 
 /* M23 developer profile, contribution-policy pills, and recommendation sections */
