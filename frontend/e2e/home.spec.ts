@@ -158,6 +158,24 @@ test("signing out on Home clears personalized preview and shows signed-out CTA",
   await expect(page.getByRole("heading", { name: "Recommended for you" })).toHaveCount(0);
 });
 
+test("defaults to light mode, toggles to dark mode, and persists across reload", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
+});
+
 test("inline Similar on Home and Back to Home work from both Home and For You", async ({ page }) => {
   await mockApi(page, {
     "/api/me": signedIn,

@@ -26,6 +26,14 @@ type HomePreviewProps = {
 };
 
 const PREVIEW_LIMIT = 6;
+const POPULAR_LANG_CHIPS = [
+  { label: "All", value: "" },
+  { label: "Python", value: "Python" },
+  { label: "Rust", value: "Rust" },
+  { label: "TypeScript", value: "TypeScript" },
+  { label: "Go", value: "Go" },
+  { label: "JavaScript", value: "JavaScript" },
+];
 
 export function HomePreview({
   shared,
@@ -165,16 +173,18 @@ export function HomePreview({
 
     return (
       <main className="home-preview" aria-busy={rec.loading}>
-        <section className="section home-rec-section" ref={recSectionRef} aria-labelledby="home-rec-title">
-          <div className="home-rec-head">
-            <h2 id="home-rec-title">Recommended for you</h2>
+        <section className="gallery-section" ref={recSectionRef} aria-labelledby="home-rec-title">
+          <div className="gallery-bar">
+            <h2 id="home-rec-title" className="gallery-heading">
+              Recommended for you
+            </h2>
             {sections && (
-              <nav className="section-chips" aria-label="Jump to For You section">
+              <nav className="category-strip" aria-label="Jump to For You section">
                 {sections.map((sec) => (
                   <button
                     key={sec.id}
                     type="button"
-                    className="pill-btn"
+                    className="cat-pill"
                     onClick={() => onOpenForYou(sec.id)}
                   >
                     {sec.title}
@@ -224,16 +234,30 @@ export function HomePreview({
 
   return (
     <main className="home-preview" aria-busy={popular.loading}>
-      <section className="section popular" ref={popularRef} aria-labelledby="popular-title">
-        <div className="popular-head">
-          <h2 id="popular-title">Popular in the catalogue</h2>
-          <span className="badge">Not personalised</span>
-        </div>
-        <p className="summary">
-          The most-starred repositories{popLang ? ` in ${popLang}` : ""}, the same for everyone.
-        </p>
-        <div className="controls">
-          <LanguageSelect value={popLang} onChange={setPopLang} />
+      <section className="gallery-section popular" ref={popularRef} aria-labelledby="popular-title">
+        <div className="gallery-bar popular-bar">
+          <div className="popular-head">
+            <h2 id="popular-title" className="gallery-heading">
+              Popular in the catalogue
+            </h2>
+            <span className="badge">Not personalised</span>
+          </div>
+          <div className="popular-filters">
+            <div className="category-strip" role="group" aria-label="Popular languages">
+              {POPULAR_LANG_CHIPS.map((c) => (
+                <button
+                  key={c.label}
+                  type="button"
+                  className={popLang === c.value ? "cat-pill active" : "cat-pill"}
+                  aria-pressed={popLang === c.value}
+                  onClick={() => setPopLang(c.value)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <LanguageSelect value={popLang} onChange={setPopLang} />
+          </div>
         </div>
         {popular.error && <ErrorNotice message={popular.error} onRetry={popular.retry} />}
         {popular.loading ? (
