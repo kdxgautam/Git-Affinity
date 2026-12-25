@@ -304,3 +304,122 @@ test("mobile 375x812 Home preview, search, and similar have no horizontal overfl
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(2);
 });
+
+test("in-page section nav in For You stays on For You and scrolls to section", async ({ page }) => {
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/me/profile": profilePayload,
+    "/api/me/feedback": { items: [] },
+    "/api/recommendations": sectionedRecs,
+  });
+
+  await page.goto("/#recommend");
+  const nav = page.getByRole("navigation", { name: "Recommendation sections" });
+  await nav.getByText("Contribution opportunities").click();
+  await expect(page).toHaveURL(/#recommend$/);
+  await expect(page.getByRole("tab", { name: "For You" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#rec-sec-contributing")).toBeInViewport();
+});
+
+test("signed-in Home and direct For You load skip /api/popular", async ({ page }) => {
+  const calls = await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/me/profile": profilePayload,
+    "/api/me/feedback": { items: [] },
+    "/api/recommendations": sectionedRecs,
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Recommended for you" })).toBeVisible();
+  expect(calls.filter((r) => new URL(r.url()).pathname === "/api/popular")).toHaveLength(0);
+
+  await page.goto("/#recommend");
+  await expect(page.locator("#panel-recommend").getByRole("heading", { name: "Recommended for you" })).toBeVisible();
+  expect(calls.filter((r) => new URL(r.url()).pathname === "/api/popular")).toHaveLength(0);
+});
+
+test("returning to Home resets filters from previous filtered search", async ({ page }) => {
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/recommendations": sectionedRecs,
+  });
+
+  await page.goto("/#search?q=rust&language=Rust&stars_min=100");
+  await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
+  await page.getByRole("button", { name: "← Back to Home" }).click();
+  await expect(page).toHaveURL(/#home$/);
+  await expect(page.locator("#panel-home").getByLabel("Language filter").first()).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+});
+
+test("browser Back from For You to search keeps loaded pagination without refetching", async ({ page }) => {
+  let searchCalls = 0;
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/recommendations": sectionedRecs,
+    "/api/search": (route: Parameters<typeof json>[0]) => {
+      searchCalls++;
+      const next = new URL(route.request().url()).searchParams.has("cursor");
+      return json(route, {
+        query: "tools",
+        mode: "semantic",
+        exact_match: null,
+        results: next ? [explained(2)] : [explained(1)],
+        next_cursor: next ? null : "page2",
+      });
+    },
+  });
+
+  await page.goto("/#search?q=tools");
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.locator("#panel-home article.card")).toHaveCount(2);
+  expect(searchCalls).toBe(2);
+
+  await page.getByRole("tab", { name: "For You" }).click();
+  await expect(page).toHaveURL(/#recommend$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#search\?q=tools$/);
+  await expect(page.locator("#panel-home article.card")).toHaveCount(2);
+  expect(searchCalls).toBe(2);
+});
+
+test("signing out and back in resets recommendation language filter", async ({ page }) => {
+  let authed = true;
+  const calls = await mockApi(page, {
+    "/api/me": (route: Parameters<typeof json>[0]) =>
+      json(route, authed ? signedIn : { authenticated: false, login: null, avatar_url: null, preferences: null }),
+    "/api/me/profile": profilePayload,
+    "/api/me/feedback": { items: [] },
+    "/api/recommendations": sectionedRecs,
+    "/auth/logout": (route: Parameters<typeof json>[0]) => {
+      authed = false;
+      return json(route, { ok: true });
+    },
+  });
+
+  await page.goto("/#recommend");
+  await page.locator("#panel-recommend").getByLabel("Language filter").selectOption("Rust");
+  await expect.poll(() => calls.some((r) => r.url().includes("/api/recommendations?language=Rust"))).toBe(true);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
+
+  const beforeReLogin = calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations").length;
+  authed = true;
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect.poll(() => calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations").length).toBeGreaterThan(beforeReLogin);
+  const lastRecUrl = new URL(calls.filter((r) => new URL(r.url()).pathname === "/api/recommendations").at(-1)!.url());
+  expect(lastRecUrl.searchParams.has("language")).toBe(false);
+});
+
+test("expired session on Home shows expiry notice", async ({ page }) => {
+  await mockApi(page, {
+    "/api/me": signedIn,
+    "/api/recommendations": (route: Parameters<typeof json>[0]) =>
+      json(route, { detail: "Sign in with GitHub first." }, 401),
+  });
+
+  await page.goto("/");
+  await expect(page.locator("#panel-home").getByText("Your session has expired. Please sign in again.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Personalized open-source recommendations" })).toBeVisible();
+});

@@ -711,9 +711,18 @@ export default function Recommend({
                     <>
                       <nav className="section-nav" aria-label="Recommendation sections">
                         {sections.map((sec) => (
-                          <a key={sec.id} href={`#rec-sec-${sec.id}`} className="pill-btn">
+                          <button
+                            key={sec.id}
+                            type="button"
+                            className="pill-btn"
+                            onClick={() =>
+                              document
+                                .getElementById(`rec-sec-${sec.id}`)
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                            }
+                          >
                             {sec.title}
-                          </a>
+                          </button>
                         ))}
                       </nav>
                       {sections.map((sec) => {

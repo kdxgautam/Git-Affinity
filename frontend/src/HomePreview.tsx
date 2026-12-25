@@ -15,6 +15,8 @@ type HomePreviewProps = {
   shared: SharedRecommendations;
   me: Me | null;
   signedIn: boolean;
+  sessionExpired: boolean;
+  active: boolean;
   homeMode: "preview" | "search" | "similar";
   similarRepo: string;
   scrollToPopular: boolean;
@@ -30,6 +32,8 @@ export function HomePreview({
   shared,
   me,
   signedIn,
+  sessionExpired,
+  active,
   homeMode,
   similarRepo,
   scrollToPopular,
@@ -74,20 +78,20 @@ export function HomePreview({
   }, [homeMode, similarRepo, simLang, sim.load, sim.clear]);
 
   useEffect(() => {
-    if (homeMode !== "preview" || signedIn) return;
+    if (!active || !me || homeMode !== "preview" || signedIn) return;
     if (loadedPopKey.current === popLang) return;
     loadedPopKey.current = popLang;
     const params = new URLSearchParams({ limit: "12" });
     if (popLang) params.set("language", popLang);
     void popular.load(`/api/popular?${params}`);
-  }, [homeMode, signedIn, popLang, popular.load]);
+  }, [active, me, homeMode, signedIn, popLang, popular.load]);
 
   useEffect(() => {
-    if (homeMode !== "preview" || !scrollToPopular) return;
+    if (!active || !me || homeMode !== "preview" || !scrollToPopular) return;
     const target = signedIn ? discoveryRef.current : popularRef.current;
     target?.scrollIntoView({ behavior: "smooth", block: "start" });
     onScrollToPopularHandled();
-  }, [homeMode, scrollToPopular, signedIn, onScrollToPopularHandled]);
+  }, [active, me, homeMode, scrollToPopular, signedIn, onScrollToPopularHandled]);
 
   if (homeMode === "similar") {
     return (
@@ -144,6 +148,16 @@ export function HomePreview({
               </>
             )
           )}
+        </section>
+      </main>
+    );
+  }
+
+  if (!me) {
+    return (
+      <main className="home-preview">
+        <section className="home-hero">
+          <p role="status">Checking sign-in…</p>
         </section>
       </main>
     );
@@ -251,6 +265,7 @@ export function HomePreview({
             </div>
           )}
         </div>
+        {sessionExpired && <p className="notice small">Your session has expired. Please sign in again.</p>}
         <div className="home-discovery">
           <button type="button" className="pill-btn" onClick={() => onSimilar("")}>
             Find similar repositories

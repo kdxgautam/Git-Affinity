@@ -43,6 +43,7 @@ export function useRecommendations(onExpired: () => void) {
     loadedLogin.current = null;
     refreshed.current = false;
     rec.clear();
+    setLanguage("");
     setRemoved(new Set());
     setProgress(null);
     setNotice(null);
