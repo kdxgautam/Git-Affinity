@@ -22,8 +22,9 @@ test("signed-out For You prompts for GitHub and leaves public discovery availabl
     "/auth/github/login",
   );
   await expect(page.getByLabel("GitHub username")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Explore" }).click();
-  await expect(page.locator("details.popular article.card")).toHaveCount(2);
+  await page.getByRole("tab", { name: "Home" }).click();
+  await expect(page.locator("section.popular article.card")).toHaveCount(2);
+  await page.getByRole("button", { name: "Find similar repositories" }).click();
   await page.getByLabel("Repository", { exact: true }).fill("livekit/agents");
   await page.getByRole("button", { name: "Find similar" }).click();
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
@@ -66,9 +67,9 @@ test("cold start describes explicit interests without implying activity matches"
     }),
   });
   await page.goto("/#recommend");
-  await expect(page.getByText("These matches use your interests.")).toBeVisible();
-  await expect(page.locator(".explain")).toHaveText("Matches your chosen topics cli.");
-  await expect(page.locator(".chips")).toHaveCount(0);
+  await expect(page.locator("#panel-recommend").getByText("These matches use your interests.")).toBeVisible();
+  await expect(page.locator("#panel-recommend .explain")).toHaveText("Matches your chosen topics cli.");
+  await expect(page.locator("#panel-recommend .chips")).toHaveCount(0);
   await expect(page.locator("#panel-recommend .summary")).not.toContainText("based on 0");
 });
 
@@ -96,8 +97,8 @@ test("empty state and partial profile notice", async ({ page }) => {
   await expect(page.getByText("No recommendations found. Try describing your interests")).toBeVisible();
   body = recs({ profile: { ...recs().profile, complete: false, notes: ["Only the first 100 stars were used."] } });
   await page.getByRole("button", { name: "Refresh recommendations" }).click();
-  await expect(page.getByText("Partial profile")).toBeVisible();
-  await expect(page.getByText("Only the first 100 stars were used.")).toBeVisible();
+  await expect(page.locator("#panel-recommend").getByText("Partial profile")).toBeVisible();
+  await expect(page.locator("#panel-recommend").getByText("Only the first 100 stars were used.")).toBeVisible();
 });
 
 test("enrichment polls only the signed-in user's job and refreshes when done", async ({ page }) => {
@@ -126,7 +127,7 @@ test("enrichment polls only the signed-in user's job and refreshes when done", a
   await page.clock.runFor(2000);
   await expect(page.getByText("Analysing your repositories: 2/4")).toBeVisible();
   await page.clock.runFor(2000);
-  await expect(page.getByText("Updated with your latest matches")).toBeVisible();
+  await expect(page.locator("#panel-recommend").getByText("Updated with your latest matches")).toBeVisible();
   expect(recCalls).toBe(2);
   expect(calls.some((r) => r.url().includes("enrich=false"))).toBe(true);
   expect(statusCalls).toBe(2);
@@ -179,7 +180,9 @@ for (const expired of [true, false]) {
       await expect(page.getByText("Analysing your repositories")).toBeVisible();
       await page.clock.runFor(2000);
       await expect(
-        page.getByText(expired ? "Your session has expired" : "Some repositories could not be analysed"),
+        page
+          .locator("#panel-recommend")
+          .getByText(expired ? "Your session has expired" : "Some repositories could not be analysed"),
       ).toBeVisible();
       await expect(page.locator("#panel-recommend article.card")).toHaveCount(expired ? 0 : 2);
     },

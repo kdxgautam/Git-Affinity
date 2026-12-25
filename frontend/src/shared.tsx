@@ -119,21 +119,23 @@ export function useApi<T>(onUnauthorized?: () => void) {
   );
 
   const retry = useCallback(() => void load(last.current, false, mergeLast.current), [load]);
+  const clear = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    mergeLast.current = undefined;
+    setState({ data: null, error: null, loading: false });
+  }, []);
+  const fail = useCallback((error: string) => {
+    controller.current?.abort();
+    setState({ data: null, error, loading: false });
+  }, []);
 
   return {
     ...state,
     load,
     retry,
-    clear: () => {
-      controller.current?.abort();
-      controller.current = null;
-      mergeLast.current = undefined;
-      setState({ data: null, error: null, loading: false });
-    },
-    fail: (error: string) => {
-      controller.current?.abort();
-      setState({ data: null, error, loading: false });
-    },
+    clear,
+    fail,
   };
 }
 
