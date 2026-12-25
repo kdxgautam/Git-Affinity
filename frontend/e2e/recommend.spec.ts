@@ -148,7 +148,7 @@ test("expired recommendation session returns to the sign-in prompt", async ({ pa
   await page.goto("/#recommend");
   await expect(page.getByText("2 recommendations for @octocat")).toBeVisible();
   await page.getByRole("button", { name: "Refresh recommendations" }).click();
-  await expect(page.getByText("Your session has expired. Please sign in again.")).toBeVisible();
+  await expect(page.locator("#panel-recommend").getByText("Your session has expired. Please sign in again.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
   await expect(page.locator("#panel-recommend main article.card")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);

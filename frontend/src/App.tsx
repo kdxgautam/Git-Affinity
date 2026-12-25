@@ -63,6 +63,7 @@ export default function App() {
 
   const searchHash = useRef("#home");
   const submitted = useRef("");
+  const submittedHashParams = useRef("");
   const paging = useRef(false);
   const [meFailed, setMeFailed] = useState(false);
   const [sessionNotice, setSessionNotice] = useState("");
@@ -79,6 +80,8 @@ export default function App() {
   const [scrollToPopular, setScrollToPopular] = useState(false);
   const [targetSectionId, setTargetSectionId] = useState<string | null>(null);
   const search = useApi<SearchResult>();
+  const searchActiveRef = useRef(false);
+  searchActiveRef.current = Boolean(search.data || search.loading);
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ home: null, recommend: null });
 
   const expireRef = useRef<() => void>(() => {});
@@ -130,6 +133,7 @@ export default function App() {
         searchHash.current = nextHash;
         if (location.hash !== nextHash) history.pushState(null, "", nextHash);
       }
+      submittedHashParams.current = params.toString();
       params.delete("days");
       if (["30", "90", "365"].includes(values.days)) {
         params.set("pushed_from", new Date(Date.now() - Number(values.days) * 86400000).toISOString());
@@ -154,6 +158,7 @@ export default function App() {
       if (path === "#similar") {
         const params = new URLSearchParams(raw.includes("?") ? raw.slice("#similar?".length) : "");
         setSimilarRepo((params.get("repo") ?? "").slice(0, 200));
+        setFilters(NO_FILTERS);
         setHomeMode("similar");
         searchHash.current = raw;
         return;
@@ -167,22 +172,31 @@ export default function App() {
           license_id: params.get("license_id") ?? "",
           days: params.get("days") ?? "",
         };
+        const canonical = new URLSearchParams({ q: q.trim() });
+        for (const [key, value] of Object.entries(restored)) if (value) canonical.set(key, value);
         setFilters(restored);
         setQuery(q);
         searchHash.current = raw;
         if (q.trim().length >= 2) {
           setHomeMode("search");
+          if (canonical.toString() === submittedHashParams.current && searchActiveRef.current) {
+            return;
+          }
           runSearch(q, restored, false);
         } else {
           setHomeMode("preview");
+          setFilters(NO_FILTERS);
           submitted.current = "";
+          submittedHashParams.current = "";
           search.clear();
         }
         return;
       }
       setHomeMode("preview");
       setQuery("");
+      setFilters(NO_FILTERS);
       submitted.current = "";
+      submittedHashParams.current = "";
       search.clear();
       searchHash.current = raw;
       if (path === "#explore") {
@@ -266,7 +280,9 @@ export default function App() {
     setHomeMode("preview");
     setSimilarRepo("");
     setQuery("");
+    setFilters(NO_FILTERS);
     submitted.current = "";
+    submittedHashParams.current = "";
     search.clear();
     searchHash.current = "#home";
     if (location.hash !== "#home") history.pushState(null, "", "#home");
@@ -320,6 +336,7 @@ export default function App() {
   function clearSearch() {
     setQuery("");
     submitted.current = "";
+    submittedHashParams.current = "";
     search.clear();
     setHomeMode("preview");
     searchHash.current = "#home";
@@ -588,6 +605,8 @@ export default function App() {
             shared={sharedRecs}
             me={me}
             signedIn={signedIn}
+            sessionExpired={expired}
+            active={tab === "home"}
             homeMode={homeMode}
             similarRepo={similarRepo}
             scrollToPopular={scrollToPopular}

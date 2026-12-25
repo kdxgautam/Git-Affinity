@@ -78,5 +78,5 @@ test("saving preferences shows an error on 401", async ({ page }) => {
   await page.getByText("Edit interests", { exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Find projects that fit you" })).toBeVisible();
-  await expect(page.getByText("Your session has expired. Please sign in again.")).toBeVisible();
+  await expect(page.locator("#panel-recommend").getByText("Your session has expired. Please sign in again.")).toBeVisible();
 });
