@@ -25,7 +25,8 @@ SECURITY = {
     "Strict-Transport-Security": "max-age=31536000",
     "Content-Security-Policy": (
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
-        "form-action 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "form-action 'self'; script-src 'self' https://static.cloudflareinsights.com; "
+        "connect-src 'self' https://cloudflareinsights.com; style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https://avatars.githubusercontent.com https://github.com"
     ),
 }
