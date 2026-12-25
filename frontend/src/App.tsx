@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { discardEvents, track } from "./analytics";
 import { DeleteAccount, Feedback } from "./Feedback";
 import { HomePreview } from "./HomePreview";
@@ -78,18 +79,54 @@ export default function App() {
   );
   const initialRoute = hashRoute(location.hash);
 
-  function toggleTheme() {
+  function toggleTheme(e: MouseEvent<HTMLButtonElement>) {
     const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    if (next === "dark") document.documentElement.dataset.theme = "dark";
-    else delete document.documentElement.dataset.theme;
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (meta) meta.content = next === "dark" ? "#0b0d12" : "#ffffff";
-    try {
-      localStorage.setItem("ga-theme", next);
-    } catch {
-      /* ignore storage errors */
+    const applyTheme = () => {
+      setTheme(next);
+      if (next === "dark") document.documentElement.dataset.theme = "dark";
+      else delete document.documentElement.dataset.theme;
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (meta) meta.content = next === "dark" ? "#0b0d12" : "#ffffff";
+      try {
+        localStorage.setItem("ga-theme", next);
+      } catch {
+        /* ignore storage errors */
+      }
+    };
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (!doc.startViewTransition || reduceMotion) {
+      applyTheme();
+      return;
     }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+    const transition = doc.startViewTransition(() => {
+      flushSync(applyTheme);
+    });
+    void transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`],
+          },
+          {
+            duration: 750,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          },
+        );
+      })
+      .catch(() => {
+        /* transition aborted or unsupported */
+      });
   }
   const [tab, setTab] = useState<Tab>(initialRoute.tab);
   const [homeMode, setHomeMode] = useState<HomeMode>(initialRoute.mode);
@@ -418,7 +455,7 @@ export default function App() {
           <button
             type="button"
             className="theme-toggle"
-            onClick={toggleTheme}
+            onClick={(e) => toggleTheme(e)}
             aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             title={theme === "dark" ? "Light mode" : "Dark mode"}
           >
