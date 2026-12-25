@@ -17,11 +17,11 @@ test("search uses the default retrieval and renders valid cards", async ({ page,
     "https://github.com/org1/repo-1",
   );
 
-  // Clicking "Similar" switches tab and does not open GitHub.
+  // Clicking "Similar" shows inline Similar results on Home and does not open GitHub.
   let popups = 0;
   context.on("page", () => popups++);
   await page.getByRole("button", { name: "Find repositories similar to org1/repo-1" }).click();
-  await expect(page).toHaveURL(/#explore$/);
+  await expect(page).toHaveURL(/#similar\?repo=org1%2Frepo-1$/);
   await expect(page.getByText("Similar to org1/repo-1")).toBeVisible();
   expect(popups).toBe(0);
 });
@@ -44,7 +44,7 @@ test("verified exact hit appears once before other results; language filter rema
   await expect(page.locator("article.card")).toHaveCount(2);
   await expect(page.locator("article.card").first()).toContainText("org2/repo-2");
   await expect(page.locator(".summary").first()).not.toContainText(/semantic|hybrid|keyword|lexical/i);
-  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
+  await page.locator("#panel-home").getByLabel("Language filter").first().selectOption("Rust");
   const searches = calls.filter((r) => r.url().includes("/api/search"));
   expect(new URL(searches.at(-1)!.url()).searchParams.get("language")).toBe("Rust");
 });
@@ -69,12 +69,12 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
   await mockApi(page);
   await page.goto("/");
   const tablist = page.getByRole("tablist");
-  await expect(tablist.getByRole("tab")).toHaveCount(3);
-  const search = page.getByRole("tab", { name: "Search" });
+  await expect(tablist.getByRole("tab")).toHaveCount(2);
+  const home = page.getByRole("tab", { name: "Home" });
   const recommend = page.getByRole("tab", { name: "For You" });
-  await expect(search).toHaveAttribute("aria-selected", "true");
+  await expect(home).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel")).toHaveCount(1);
-  await expect(search).toHaveAttribute("aria-controls", "panel-search");
+  await expect(home).toHaveAttribute("aria-controls", "panel-home");
 
   await recommend.click();
   await expect(page).toHaveURL(/#recommend$/);
@@ -83,16 +83,14 @@ test("tabs switch via click and keyboard and update the hash", async ({ page }) 
 
   await recommend.focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "Explore" })).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(page).toHaveURL(/#search$/);
-  await expect(search).toBeFocused();
-  await expect(search).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/#home$/);
+  await expect(home).toBeFocused();
+  await expect(home).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
   await expect(recommend).toBeFocused();
   await expect(page).toHaveURL(/#recommend$/);
   await page.keyboard.press("ArrowRight"); // wraps around
-  await expect(page).toHaveURL(/#search$/);
+  await expect(page).toHaveURL(/#home$/);
 });
 
 test("shareable filters and fallback pagination preserve results", async ({ page }) => {
@@ -142,7 +140,7 @@ test("filters keep drafts separate and clearing a search stops automatic request
   await input.press("Enter");
   await expect(page.locator("article.card")).toHaveCount(3);
   await input.fill("draft");
-  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
+  await page.locator("#panel-home").getByLabel("Language filter").first().selectOption("Rust");
   await expect(page).toHaveURL(/q=tools&language=Rust/);
   await expect(input).toHaveValue("draft");
   await page.getByRole("button", { name: "Clear all", exact: true }).click();
@@ -150,9 +148,9 @@ test("filters keep drafts separate and clearing a search stops automatic request
   await input.press("Escape");
   await expect(input).toHaveValue("");
   await input.fill("draft");
-  await page.locator("#panel-search").getByLabel("Language filter").selectOption("Rust");
-  await expect(page).toHaveURL(/#search$/);
-  expect(calls.filter(r => r.url().includes("/api/search") && r.url().includes("draft"))).toHaveLength(0);
+  await page.locator("#panel-home").getByLabel("Language filter").first().selectOption("Rust");
+  await expect(page).toHaveURL(/#home$/);
+  expect(calls.filter((r) => r.url().includes("/api/search") && r.url().includes("draft"))).toHaveLength(0);
 });
 
 test("empty results can rerun the same query without filters", async ({ page }) => {

@@ -11,7 +11,10 @@ const signedIn = {
 test("anonymous header shows a sign-in link", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute("href", "/auth/github/login");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute(
+    "href",
+    "/auth/github/login",
+  );
 });
 
 test("signed-in flow: my recommendations, save preferences, sign out", async ({ page }) => {
