@@ -50,3 +50,27 @@ async def test_bounded_input_with_and_without_length(http: httpx.AsyncClient) ->
         assert r.status_code == 413
         assert "noindex" in r.headers["x-robots-tag"]
     assert (await http.get("/api/search?q=" + "x" * MAX_QUERY)).status_code == 414
+
+
+async def test_head_requests_supported_on_spa_and_static_assets(
+    http: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    from pathlib import Path
+
+    from git_affinity.api import app as api_module
+
+    static_dir = Path(str(tmp_path))
+    (static_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+    brand = static_dir / "brand"
+    brand.mkdir()
+    (brand / "og-image.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(api_module, "STATIC_DIR", static_dir)
+
+    root = await http.head("/")
+    assert root.status_code == 200
+    assert root.content == b""
+
+    img = await http.head("/brand/og-image.png")
+    assert img.status_code == 200
+    assert img.headers["content-type"] == "image/png"
+    assert img.content == b""

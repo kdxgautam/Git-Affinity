@@ -957,7 +957,7 @@ if (STATIC_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
 
-@app.get("/{path:path}", include_in_schema=False)
+@app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def spa(path: str) -> FileResponse:
     if path.split("/", 1)[0] in {"api", "auth"}:
         raise HTTPException(404, "Unknown endpoint.")
