@@ -494,7 +494,7 @@ select {
 .card[data-lang="go"] .card-tile { background: var(--tile-go); }
 
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.card-title-group { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.card-title-group { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 200px; }
 .org-badge {
   width: 32px;
   height: 32px;
@@ -687,31 +687,106 @@ select {
 .mine h2 { margin: 0 0 10px; font-size: 20px; }
 .mine > p { color: var(--muted); line-height: 1.5; }
 .mine > a.primary { display: inline-block; margin: 6px 0 6px; text-decoration: none; }
-.foryou-bar { max-width: none; margin: 0; padding: 12px 16px; text-align: left; }
-.foryou-bar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.mine.foryou-bar h2 { margin: 0; font-size: 17px; }
+.foryou-hero {
+  text-align: left;
+  margin-bottom: 12px;
+}
+.foryou-header {
+  padding: 2px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.foryou-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.foryou-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.foryou-hero h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.foryou-subtitle {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .foryou-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .foryou-bar-actions .pill-btn { padding: 6px 14px; font-size: 13px; min-height: 36px; }
-.foryou-bar .preferences { margin-top: 8px; }
+.foryou-header .preferences { margin-top: 10px; }
 .preferences { margin-top: 12px; }
-.preferences summary { cursor: pointer; color: var(--brand-blue); font-weight: 600; font-size: 14px; }
-.interests { display: flex; flex-direction: column; gap: 8px; max-width: 720px; margin: 14px auto 0; }
+.preferences summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--text-soft);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-elevated);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+.preferences summary::-webkit-details-marker { display: none; }
+.preferences summary::before {
+  content: "▸";
+  font-size: 11px;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+.preferences[open] summary::before { transform: rotate(90deg); }
+.preferences summary:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--pill-hover-bg);
+}
+.interests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+  margin: 12px 0 0;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--panel-elevated);
+  box-shadow: var(--shadow-sm);
+}
 .interests input, .interests textarea {
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
-  background: var(--panel-elevated);
+  background: var(--panel);
   outline: none;
   resize: vertical;
 }
-.interests input:focus, .interests textarea:focus { border-color: var(--accent); }
+.interests input:focus, .interests textarea:focus { border-color: var(--accent); background: var(--panel-elevated); }
 .interests label { text-align: left; font-size: 13px; color: var(--muted); margin-bottom: -4px; }
 
-.section-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
-.section-nav .pill-btn { padding: 6px 13px; font-size: 13px; font-weight: 600; }
-.rec-section { margin-top: 28px; scroll-margin-top: 16px; }
+.section-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+.section-nav .pill-btn {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--panel-elevated);
+  box-shadow: var(--shadow-sm);
+}
+.rec-section { margin-top: 22px; scroll-margin-top: 16px; }
+.rec-section:first-of-type { margin-top: 14px; }
 .rec-section-head { margin-bottom: 12px; }
-.rec-section-head h2 { margin: 0; font-size: 20px; }
+.rec-section-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
 .rec-section-head .summary { margin: 4px 0 0; }
 .section-more { display: block; margin: 16px auto 0; padding: 8px 18px; font-size: 13px; font-weight: 600; }
 
@@ -742,14 +817,43 @@ select {
 /* Developer profile panel */
 .dev-profile {
   border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-elevated);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 16px;
+  margin-bottom: 14px;
+}
+.dev-profile-open {
+  padding: 16px 18px;
   border-radius: 16px;
   background: var(--panel);
-  padding: 16px 18px;
-  margin-bottom: 18px;
 }
-.dev-profile-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.dev-profile-head h2 { margin: 0; font-size: 18px; }
-.profile-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.dev-profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+}
+.dev-profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.dev-profile-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  align-self: center;
+  flex-shrink: 0;
+}
+.dev-profile-head h2 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.dev-profile-open .dev-profile-head h2 { font-size: 17px; }
+.profile-sub { margin: 0; font-size: 13px; color: var(--muted); }
+.dev-profile-actions .pill-btn { padding: 5px 12px; font-size: 13px; min-height: 34px; }
 .profile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; margin-top: 14px; }
 .profile-card { border: 1px solid var(--border); border-radius: 12px; background: var(--panel-elevated); padding: 12px 14px; }
 .profile-card h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }

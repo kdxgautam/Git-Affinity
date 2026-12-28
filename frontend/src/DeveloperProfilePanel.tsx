@@ -193,17 +193,21 @@ export default function DeveloperProfilePanel({
 
   const panelId = useId();
   return (
-    <section className="dev-profile" aria-labelledby="dev-profile-heading">
+    <section
+      className={open ? "dev-profile dev-profile-open" : "dev-profile"}
+      aria-labelledby="dev-profile-heading"
+    >
       <div className="dev-profile-head">
-        <div>
+        <div className="dev-profile-meta">
+          <span className="dev-profile-dot" aria-hidden="true" />
           <h2 id="dev-profile-heading">Developer profile</h2>
           <p className="profile-sub">
             {profile
-              ? `Built from your public GitHub activity and your edits · synced ${timeAgo(profile.as_of) ?? "just now"}`
+              ? `Synced ${timeAgo(profile.as_of) ?? "just now"} · public GitHub activity & edits`
               : "Grounded in your public GitHub activity and explicit edits."}
           </p>
         </div>
-        <div className="row">
+        <div className="row dev-profile-actions">
           <button
             type="button"
             className="pill-btn"

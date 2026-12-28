@@ -568,9 +568,11 @@ export default function Recommend({
   return (
     <>
       <section className={signedIn ? "hero foryou-hero" : "hero"}>
-        <h1>For You</h1>
         {!signedIn && (
-          <p className="sub">Discover repositories matched to your GitHub activity and interests.</p>
+          <>
+            <h1>For You</h1>
+            <p className="sub">Discover repositories matched to your GitHub activity and interests.</p>
+          </>
         )}
 
         {!me ? (
@@ -592,9 +594,14 @@ export default function Recommend({
             {sessionExpired && <p className="notice small">Your session has expired. Please sign in again.</p>}
           </section>
         ) : (
-          <section className="mine foryou-bar" aria-labelledby="mine-title">
-            <div className="foryou-bar-row">
-              <h2 id="mine-title">Recommendations for @{me?.login}</h2>
+          <header className="foryou-header" aria-labelledby="mine-title">
+            <div className="foryou-header-top">
+              <div className="foryou-title-group">
+                <h1>For You</h1>
+                <h2 id="mine-title" className="foryou-subtitle">
+                  Recommendations for @{me?.login}
+                </h2>
+              </div>
               <div className="foryou-bar-actions">
                 <LanguageSelect
                   value={language}
@@ -669,7 +676,7 @@ export default function Recommend({
                 </div>
               </form>
             </details>
-          </section>
+          </header>
         )}
       </section>
 
