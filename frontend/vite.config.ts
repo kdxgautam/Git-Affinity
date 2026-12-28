@@ -4,6 +4,10 @@ import react from "@vitejs/plugin-react";
 const site = new URL(process.env.VITE_SITE_ORIGIN || "https://gitaffinity.kdxgautam.tech");
 if (!["https:", "http:"].includes(site.protocol)) throw new Error("Expected an HTTP(S) site origin");
 const pages = ["index.html", "privacy.html", "terms.html"];
+const analyticsSnippet =
+  process.env.VITE_SITE_ORIGIN === "https://gitaffinity.kdxgautam.tech"
+    ? `<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e4827c6ca5a54c409d4eaaa469c03185"}'></script><!-- End Cloudflare Web Analytics -->`
+    : "";
 
 export default defineConfig({
   plugins: [
@@ -11,7 +15,9 @@ export default defineConfig({
     {
       name: "public-pages",
       transformIndexHtml(html) {
-        return html.replaceAll("__SITE_ORIGIN__", site.origin);
+        return html
+          .replaceAll("__SITE_ORIGIN__", site.origin)
+          .replaceAll("<!-- __CLOUDFLARE_ANALYTICS__ -->", analyticsSnippet);
       },
       generateBundle() {
         this.emitFile({

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from git_affinity.config import Settings
-from git_affinity.embeddings.gemini import GeminiProvider
-from git_affinity.embeddings.openai_provider import OpenAIProvider
 from git_affinity.schemas.embedding_protocols import EmbeddingProvider
 from git_affinity.schemas.embeddings import Provider
 
@@ -18,5 +16,9 @@ def build_provider(name: Provider | str, settings: Settings) -> EmbeddingProvide
             f"unknown embedding provider {name!r} (expected one of: {choices})"
         ) from None
     if provider is Provider.GEMINI:
-        return GeminiProvider(settings)
-    return OpenAIProvider(settings)
+        from git_affinity.embeddings import gemini
+
+        return gemini.GeminiProvider(settings)
+    from git_affinity.embeddings import openai_provider
+
+    return openai_provider.OpenAIProvider(settings)

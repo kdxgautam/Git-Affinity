@@ -12,8 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from git_affinity.api.limits import allow
 from git_affinity.db.sessions import guard_write
-from git_affinity.recommend import engine as rec_engine
-from git_affinity.recommend.service import _load_policy_map
 
 MAX_BOOKMARKS = 20
 _MAX_BIGINT = 2**63
@@ -81,6 +79,9 @@ async def list_bookmarks(request: Request) -> JSONResponse:
     async with engine.connect() as conn:
         rows = (await conn.execute(_LIST_SQL, {"uid": uid})).mappings().all()
     repo_ids = [int(r["repository_id"]) for r in rows]
+    from git_affinity.recommend import engine as rec_engine
+    from git_affinity.recommend.service import _load_policy_map
+
     pv_label = os.environ.get("RECOMMEND_CONTRIB_POLICY_VERSION", "m20").lower()
     policy_version = rec_engine.CONTRIB_POLICY_V21 if pv_label == "v2.1" else "m20"
     policy_map = await _load_policy_map(engine, repo_ids, policy_version)

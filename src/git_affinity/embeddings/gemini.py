@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import httpx
-import httpx2
-from google import genai
-from google.auth import exceptions as auth_exceptions
-from google.genai import errors as genai_errors
-from google.genai import types
+
+if TYPE_CHECKING:
+    from google import genai
+    from google.genai import errors as genai_errors
 
 from git_affinity.config import Settings
 from git_affinity.embeddings.base import (
@@ -54,19 +54,6 @@ from git_affinity.schemas.embeddings import (
 
 GEMINI_MAX_BATCH = 250  # API maximum Content items per embed_content request
 
-_TIMEOUT_EXC: tuple[type[BaseException], ...] = (
-    httpx.TimeoutException,
-    httpx2.TimeoutException,
-    TimeoutError,  # asyncio.TimeoutError is TimeoutError on 3.11+
-    auth_exceptions.TimeoutError,
-)
-_CONNECTION_EXC: tuple[type[BaseException], ...] = (
-    httpx.TransportError,
-    httpx2.TransportError,
-    ConnectionError,
-    auth_exceptions.TransportError,
-)
-
 
 def _headers_of(exc: genai_errors.APIError) -> Mapping[str, str] | None:
     headers = getattr(getattr(exc, "response", None), "headers", None)
@@ -87,6 +74,22 @@ def map_gemini_error(exc: Exception) -> EmbeddingProviderError | None:
     """Translate SDK/transport exceptions; None means "not a provider error, re-raise"."""
     if isinstance(exc, EmbeddingProviderError):
         return exc
+    import httpx2
+    from google.auth import exceptions as auth_exceptions
+    from google.genai import errors as genai_errors
+
+    timeout_exc: tuple[type[BaseException], ...] = (
+        httpx.TimeoutException,
+        httpx2.TimeoutException,
+        TimeoutError,  # asyncio.TimeoutError is TimeoutError on 3.11+
+        auth_exceptions.TimeoutError,
+    )
+    connection_exc: tuple[type[BaseException], ...] = (
+        httpx.TransportError,
+        httpx2.TransportError,
+        ConnectionError,
+        auth_exceptions.TransportError,
+    )
     if isinstance(exc, genai_errors.APIError):
         code = exc.code if isinstance(exc.code, int) else None
         status = (exc.status or "").upper()
@@ -105,13 +108,13 @@ def map_gemini_error(exc: Exception) -> EmbeddingProviderError | None:
             return EmbeddingPermanentError(label, status_code=code)
         # 5xx, 499 CANCELLED and anything unclassifiable: may have been processed.
         return EmbeddingTransientError(label, status_code=code)
-    if isinstance(exc, _TIMEOUT_EXC):
+    if isinstance(exc, timeout_exc):
         return EmbeddingTimeoutError(f"gemini timeout ({type(exc).__name__})")
     if isinstance(exc, auth_exceptions.RefreshError | auth_exceptions.DefaultCredentialsError):
         if getattr(exc, "retryable", False):
             return EmbeddingTransientError(f"gemini credentials refresh ({type(exc).__name__})")
         return EmbeddingPermanentError(f"gemini credentials error ({type(exc).__name__})")
-    if isinstance(exc, _CONNECTION_EXC):
+    if isinstance(exc, connection_exc):
         return EmbeddingTransientError(f"gemini connection error ({type(exc).__name__})")
     return None
 
@@ -156,6 +159,9 @@ class GeminiProvider:
     # -- client -----------------------------------------------------------------------
     def _get_client(self) -> genai.Client:
         if self._client is None:
+            from google import genai
+            from google.genai import types
+
             timeout_ms = int(self._settings.embed_request_timeout_seconds * 1000)
             self._client = genai.Client(
                 vertexai=True,
@@ -201,6 +207,8 @@ class GeminiProvider:
         return await prepare_formatted(gemini_query(query), self.token_counter, self._limit)
 
     async def embed(self, inputs: Sequence[PreparedInput]) -> EmbedResponse:
+        from google.genai import types
+
         check_batch(inputs, self.max_batch_size)
         client = self._get_client()
         contents = [
