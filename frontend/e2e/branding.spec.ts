@@ -14,7 +14,7 @@ for (const vp of [{ width: 1280, height: 800 }, { width: 375, height: 812 }]) {
     expect(box && box.height).toBeGreaterThanOrEqual(24);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width);
     await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", "/favicon.svg");
-    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/brand\/og-image\.png$/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /\/brand\/og-image\.png(\?v=\d+)?$/);
     for (const url of ["/favicon.svg", "/favicon.ico", "/apple-touch-icon.png", "/brand/og-image.png", "/site.webmanifest"]) {
       const r = await page.request.get(url);
       expect(r.status(), url).toBe(200);
